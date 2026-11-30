@@ -1121,6 +1121,15 @@ function _reemplazarFooter(modal, viaje, authData) {
         }
     }
 
+    // ── 📄 BOTÓN PDF DEL GV (siempre visible, cualquier estado del viaje) ──
+    botonesHTML += `
+        <button onclick="descargarPdfGV(${viaje.id})"
+            style="background: white; color: #c62828; border: 1px solid #f5b5b5; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;"
+            onmouseover="this.style.background='#fff5f5'" onmouseout="this.style.background='white'">
+            <i class="fas fa-file-pdf"></i> PDF
+        </button>
+    `;
+
     // ── BOTÓN CERRAR (siempre visible) ───────────────────────────────
     botonesHTML += `
         <button onclick="cerrarModalLectura()"
@@ -1283,6 +1292,11 @@ async function abrirModalEdicion(idViaje) {
     } catch (e) {
         Swal.fire("Error de conexión", e.message, "error");
     }
+}
+
+// 📄 Abre el PDF del GV en otra pestaña (lo genera JourneyQueryController@pdf)
+function descargarPdfGV(idViaje) {
+    window.open(`/qhse/management/journeys/${idViaje}/pdf`, "_blank");
 }
 
 // Desde el botón "Editar GV" del modo lectura
@@ -4460,13 +4474,71 @@ function formatearKilometraje(input) {
 // ====================================================================
 // FUNCIÓN PARA CONVERTIR FOTOS A BASE64
 // ====================================================================
-function convertirArchivoABase64(file) {
+// ====================================================================
+// 📷 COMPRESIÓN DE FOTOS ANTES DE ENVIAR
+// Evita el error "The POST data is too large": una foto de celular
+// (3–8 MB) queda en ~200–400 KB, suficiente para evidencia.
+// ====================================================================
+const FOTO_MAX_LADO = 1600; // px del lado más largo
+const FOTO_CALIDAD = 0.72; // calidad JPEG (0 a 1)
+
+function _leerComoDataURL(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.readAsDataURL(file);
         reader.onload = () => resolve(reader.result);
         reader.onerror = (error) => reject(error);
     });
+}
+
+function _comprimirImagen(file) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+
+        img.onload = () => {
+            try {
+                let { naturalWidth: ancho, naturalHeight: alto } = img;
+                const escala = Math.min(1, FOTO_MAX_LADO / Math.max(ancho, alto));
+                ancho = Math.round(ancho * escala);
+                alto = Math.round(alto * escala);
+
+                const canvas = document.createElement("canvas");
+                canvas.width = ancho;
+                canvas.height = alto;
+                const ctx = canvas.getContext("2d");
+                // Fondo blanco por si la imagen es PNG con transparencia
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, ancho, alto);
+                ctx.drawImage(img, 0, 0, ancho, alto);
+
+                resolve(canvas.toDataURL("image/jpeg", FOTO_CALIDAD));
+            } catch (e) {
+                reject(e);
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        };
+
+        img.onerror = (e) => {
+            URL.revokeObjectURL(url);
+            reject(e);
+        };
+
+        img.src = url;
+    });
+}
+
+async function convertirArchivoABase64(file) {
+    // Solo se comprimen imágenes; los PDF se mandan tal cual
+    if (file && file.type && file.type.startsWith("image/")) {
+        try {
+            return await _comprimirImagen(file);
+        } catch (e) {
+            console.warn("No se pudo comprimir la imagen, se envía original:", e);
+        }
+    }
+    return _leerComoDataURL(file);
 }
 
 // ====================================================================
