@@ -462,6 +462,10 @@ Route::middleware(['web', 'auth'])->group(function () {
                         ->where('id', '[0-9]+')
                         ->name('management.show');
 
+                    Route::get('/journeys/{id}/pdf', 'pdf')
+                        ->where('id', '[0-9]+')
+                        ->name('management.pdf');
+                        
                     Route::get('/destinations', 'getDestinations')->name('management.destinations');
                     Route::get('/evidencia/{path}', 'showEvidence')->where('path', '.*')->name('management.evidencia');
                 });
