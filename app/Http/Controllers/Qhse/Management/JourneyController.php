@@ -253,6 +253,7 @@ class JourneyController extends Controller
 
             $ligeras = [];
             $pesadas = [];
+            $particulares = [];
             $clasificacion = [];
 
             // 2. NUEVA VARIABLE PARA DETALLES
@@ -277,6 +278,10 @@ class JourneyController extends Controller
                     $ligeras[] = $econ;
                 } elseif (stripos($type, 'pesada') !== false) {
                     $pesadas[] = $econ;
+                } elseif (stripos($type, 'particular') !== false) {
+                    // Autos particulares: se muestran en su propio grupo,
+                    // pero se inspeccionan como unidad ligera
+                    $particulares[] = $econ;
                 }
             }
 
@@ -284,9 +289,10 @@ class JourneyController extends Controller
                 'success' => true,
                 'ligeras' => $ligeras,
                 'pesadas' => $pesadas,
+                'particulares' => $particulares,
                 'clasificacion' => $clasificacion,
                 'detalles' => $detallesVehiculo, // 3. RETORNAMOS LOS DETALLES
-                'total' => count($ligeras) + count($pesadas),
+                'total' => count($ligeras) + count($pesadas) + count($particulares),
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -294,6 +300,7 @@ class JourneyController extends Controller
                 'message' => 'Error: '.$e->getMessage(),
                 'ligeras' => [],
                 'pesadas' => [],
+                'particulares' => [],
                 'clasificacion' => [],
                 'ownership' => [],
             ], 500);

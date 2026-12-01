@@ -2887,6 +2887,14 @@
     color: var(--primary-orange);
 }
 
+.tipo-particular {
+    color: #0d9488;
+}
+
+.vehicle-group-title.vehicle-group-particular {
+    color: #0d9488;
+}
+
 /* --- ESTILOS PARA EL SELECTOR DE VEHÍCULOS --- */
 /* El disparador (lo que parece el input) */
 .vehicle-select-trigger {

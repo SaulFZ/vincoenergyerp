@@ -545,6 +545,22 @@ let puntajeRiesgoTotal = 0;
 let clasificacionVehiculos = {};
 let vehiculosLigeros = [];
 let vehiculosPesados = [];
+let vehiculosParticulares = [];
+
+// Las unidades "Particular" (autos particulares) se inspeccionan y validan
+// igual que una unidad Ligera (licencia estatal, man. defensivo ligero).
+function _tipoInspeccionDe(tipo) {
+    const t = (tipo || "").toLowerCase();
+    if (t.includes("pesada")) return "Pesada";
+    if (t.includes("ligera") || t.includes("particular")) return "Ligera";
+    return "";
+}
+function _iconoTipoVehiculo(tipo) {
+    const t = (tipo || "").toLowerCase();
+    if (t.includes("pesada")) return "fa-truck";
+    if (t.includes("particular")) return "fa-car-side";
+    return "fa-car";
+}
 let conductoresGlobales = [];
 let datosConductoresGlobales = {};
 let datosDestinosGlobal = [];
@@ -1075,7 +1091,7 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
         if (vHidden) vHidden.value = u.economic_number || "";
         if (vTrigger && u.economic_number) {
             const tipo = clasificacionVehiculos[u.economic_number] || "";
-            const icono = tipo.toLowerCase().includes("pesada") ? "fa-truck" : "fa-car";
+            const icono = _iconoTipoVehiculo(tipo);
             vTrigger.innerHTML = `<i class="fas ${icono}"></i> ${u.economic_number}`;
             vTrigger.style.color = "#495057";
             vTrigger.style.fontWeight = "600";
@@ -1297,7 +1313,7 @@ function formatearHora(horaStr) {
 // ====================================================================
 function abrirInspeccionLectura(num) {
     const veh = document.getElementById(`vehicle-hidden-${num}`)?.value || "";
-    const tipo = clasificacionVehiculos[veh] || "";
+    const tipo = _tipoInspeccionDe(clasificacionVehiculos[veh]);
 
     if (tipo === "Ligera") {
         gestionarModalInspeccionLigera(true, num);
@@ -2727,6 +2743,7 @@ async function cargarVehiculosDesdeBD() {
         if (data.success) {
             vehiculosLigeros = data.ligeras || [];
             vehiculosPesados = data.pesadas || [];
+            vehiculosParticulares = data.particulares || [];
             clasificacionVehiculos = data.clasificacion || {};
 
             // AQUI GUARDAMOS LOS DETALLES QUE VIENEN DEL PHP
@@ -2738,6 +2755,7 @@ async function cargarVehiculosDesdeBD() {
         console.error("Error cargando vehículos:", error);
         vehiculosLigeros = [];
         vehiculosPesados = [];
+        vehiculosParticulares = [];
         clasificacionVehiculos = {};
         detallesVehiculos = {}; // Reiniciar en caso de error
         Swal.fire(
@@ -4194,7 +4212,7 @@ function inicializarSelectorVehiculo(unidadNumero) {
 
     const construirLista = () => {
         let htmlContent = "";
-        if (vehiculosLigeros.length === 0 && vehiculosPesados.length === 0) {
+        if (vehiculosLigeros.length === 0 && vehiculosPesados.length === 0 && vehiculosParticulares.length === 0) {
             htmlContent = `<div style="padding:10px; color:red;">Cargando datos... o sin vehículos.</div>`;
         } else {
             if (vehiculosLigeros.length > 0) {
@@ -4210,6 +4228,14 @@ function inicializarSelectorVehiculo(unidadNumero) {
                 vehiculosPesados.forEach((v) => {
                     htmlContent += `<div class="vehicle-option" data-value="${v}">
                                         <i class="fas fa-truck" style="color: #f08a1f;"></i> ${v}
+                                    </div>`;
+                });
+            }
+            if (vehiculosParticulares.length > 0) {
+                htmlContent += `<div class="vehicle-group-title vehicle-group-particular"><i class="fas fa-car-side"></i> Unidades Particulares</div>`;
+                vehiculosParticulares.forEach((v) => {
+                    htmlContent += `<div class="vehicle-option" data-value="${v}">
+                                        <i class="fas fa-car-side" style="color: #0d9488;"></i> ${v}
                                     </div>`;
                 });
             }
@@ -4305,6 +4331,8 @@ function actualizarTipoVehiculoCustom(unidadNumero, valorVehiculo) {
         labelTipo.classList.add("tipo-ligera");
     } else if (tipo.toLowerCase().includes("pesada")) {
         labelTipo.classList.add("tipo-pesada");
+    } else if (tipo.toLowerCase().includes("particular")) {
+        labelTipo.classList.add("tipo-particular");
     }
 
     const containerLicencia = inputVigenciaLic?.closest(".hour-input-group");
@@ -4942,7 +4970,7 @@ function abrirInspeccion(unidadNumero) {
         return;
     }
 
-    const tipo = clasificacionVehiculos[vehiculo] || "";
+    const tipo = _tipoInspeccionDe(clasificacionVehiculos[vehiculo]);
     if (tipo === "Ligera") {
         gestionarModalInspeccionLigera(true, unidadNumero);
     } else if (tipo === "Pesada") {
@@ -4950,7 +4978,7 @@ function abrirInspeccion(unidadNumero) {
     } else {
         Swal.fire({
             title: "Tipo de vehículo no reconocido",
-            text: "El vehículo seleccionado no está clasificado como ligero o pesado.",
+            text: "El vehículo seleccionado no está clasificado como ligero, pesado o particular.",
             icon: "warning",
             confirmButtonColor: "#0056b3",
         });

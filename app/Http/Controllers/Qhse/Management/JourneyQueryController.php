@@ -595,7 +595,8 @@ public function showEvidence($path)
         // ── Unidades ────────────────────────────────────────────────────
         $unidades = [];
         foreach ($journey->units->values() as $i => $unit) {
-            $esPesada = stripos((string) $unit->unit_type, 'pesad') !== false;
+            $esPesada     = stripos((string) $unit->unit_type, 'pesad') !== false;
+            $esParticular = stripos((string) $unit->unit_type, 'particular') !== false;
             $vehiculo = $vehiculos->get($unit->economic_number);
 
             $pasajeros = is_array($unit->passengers)
@@ -628,7 +629,7 @@ public function showEvidence($path)
             $unidades[] = [
                 'numero'       => $i + 1,
                 'eco'          => $txt($unit->economic_number),
-                'tipo'         => $esPesada ? 'Pesada' : 'Ligera',
+                'tipo'         => $esPesada ? 'Pesada' : ($esParticular ? 'Particular' : 'Ligera'),
                 'es_pesada'    => $esPesada,
                 'marca'        => $txt($vehiculo->brand ?? null),
                 'propiedad'    => $txt($vehiculo->ownership ?? null),
