@@ -18,8 +18,7 @@
 
     {{-- FontAwesome --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
 
     {{-- CSS Principal --}}
     <link href="{{ asset('assets/css/home.css') }}" rel="stylesheet">
@@ -1533,6 +1532,37 @@
                 transition-duration: 0.01ms !important;
             }
         }
+
+        /* ========== MARCA DE AGUA (logo de fondo) ========== */
+        .main-content {
+            position: relative;
+            min-height: calc(100vh - 70px);
+            isolation: isolate;
+        }
+
+        .main-watermark {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: url("{{ asset('assets/img/logovinco1.png') }}");
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: min(620px, 70%);
+            opacity: 0.40;               /* transparencia: sube o baja este valor */
+            filter: blur(0.5px);         /* difuminado muy ligero */
+        }
+
+        .main-content .content-wrapper {
+            position: relative;
+            z-index: 1;
+        }
+
+        @media (max-width: 768px) {
+            .main-watermark {
+                background-size: 85%;
+            }
+        }
     </style>
 </head>
 
@@ -1563,88 +1593,156 @@
         {{-- SIDEBAR --}}
         <aside class="sidebar" id="sidebar" aria-label="Menú principal">
             @php
-            $userPermissions = Auth::check()
-            ? \App\Models\Systems\UserManagement\UserPermission::getUserPermissions(Auth::id())
-            : [];
+                $userPermissions = Auth::check()
+                    ? \App\Models\Systems\UserManagement\UserPermission::getUserPermissions(Auth::id())
+                    : [];
 
-            // Definición del menú: grupo => título, icono e ítems (key = permiso)
-            $menu = [
-            'administration' => [
-            'title' => 'Administración',
-            'icon' => 'fa-building-columns',
-            'items' => [
-            ['key' => 'expense-claims', 'route' => '/administration/expense-claims', 'label' => 'Reembolsos', 'icon' => 'fa-hand-holding-dollar'],
-            ['key' => 'facturacion', 'route' => '/administration', 'label' => 'Facturación', 'icon' => 'fa-file-invoice-dollar'],
-            ],
-            ],
-            'rh' => [
-            'title' => 'Recursos Humanos',
-            'icon' => 'fa-users',
-            'items' => [
-            ['key' => 'loadchart', 'route' => '/rh/loadchart', 'label' => 'Mi LoadChart', 'icon' => 'fa-chart-column'],
-            ['key' => 'orgmanagement', 'route' => '/rh/orgmanagement', 'label' => 'Empleados', 'icon' => 'fa-address-card'],
-            ],
-            ],
-            'qhse' => [
-            'title' => 'QHSE',
-            'icon' => 'fa-shield-halved',
-            'items' => [
-            ['key' => 'management', 'route' => '/qhse/management', 'label' => 'VesDrive', 'icon' => 'fa-route'],
-            ['key' => 'incidents', 'route' => '/qhse/incidents', 'label' => 'Mis Incidencias', 'icon' => 'fa-triangle-exclamation'],
-            ['key' => 'vescap', 'route' => '/qhse/vescap', 'label' => 'VesCap', 'icon' => 'fa-helmet-safety'],
-            ],
-            ],
-            'systems' => [
-            'title' => 'Sistemas',
-            'icon' => 'fa-network-wired',
-            'items' => [
-            ['key' => 'user-management', 'route' => '/systems/user-management', 'label' => 'Roles y Permisos', 'icon' => 'fa-user-lock'],
-            ['key' => 'inventory-it', 'route' => '/systems/inventory-it', 'label' => 'Inventario TI', 'icon' => 'fa-boxes-stacked'],
-            ['key' => 'tickets', 'route' => '/systems/tickets', 'label' => 'Mis Tickets', 'icon' => 'fa-headset'],
-            ],
-            ],
-            'operations' => [
-            'title' => 'Operaciones',
-            'icon' => 'fa-gears',
-            'items' => [
-            ['key' => 'wells', 'route' => '/operations/wells', 'label' => 'Pozos', 'icon' => 'fa-oil-well'],
-            ['key' => 'sgc', 'route' => '/operations/sgc', 'label' => 'SGC', 'icon' => 'fa-award'],
-            ],
-            ],
-            ];
+                // Definición del menú: grupo => título, icono e ítems (key = permiso)
+                $menu = [
+                    'administration' => [
+                        'title' => 'Administración',
+                        'icon' => 'fa-building-columns',
+                        'items' => [
+                            [
+                                'key' => 'expense-claims',
+                                'route' => '/administration/expense-claims',
+                                'label' => 'Reembolsos',
+                                'icon' => 'fa-hand-holding-dollar',
+                            ],
+                            [
+                                'key' => 'facturacion',
+                                'route' => '/administration',
+                                'label' => 'Facturación',
+                                'icon' => 'fa-file-invoice-dollar',
+                            ],
+                        ],
+                    ],
+                    'rh' => [
+                        'title' => 'Recursos Humanos',
+                        'icon' => 'fa-users',
+                        'items' => [
+                            [
+                                'key' => 'loadchart',
+                                'route' => '/rh/loadchart',
+                                'label' => 'Mi LoadChart',
+                                'icon' => 'fa-chart-column',
+                            ],
+                            [
+                                'key' => 'orgmanagement',
+                                'route' => '/rh/orgmanagement',
+                                'label' => 'Empleados',
+                                'icon' => 'fa-address-card',
+                            ],
+                        ],
+                    ],
+                    'qhse' => [
+                        'title' => 'QHSE',
+                        'icon' => 'fa-shield-halved',
+                        'items' => [
+                            [
+                                'key' => 'management',
+                                'route' => '/qhse/management',
+                                'label' => 'VesDrive',
+                                'icon' => 'fa-route',
+                            ],
+                            [
+                                'key' => 'incidents',
+                                'route' => '/qhse/incidents',
+                                'label' => 'Mis Incidencias',
+                                'icon' => 'fa-triangle-exclamation',
+                            ],
+                            [
+                                'key' => 'vescap',
+                                'route' => '/qhse/vescap',
+                                'label' => 'VesCap',
+                                'icon' => 'fa-helmet-safety',
+                            ],
+                        ],
+                    ],
+                    'systems' => [
+                        'title' => 'Sistemas',
+                        'icon' => 'fa-network-wired',
+                        'items' => [
+                            [
+                                'key' => 'user-management',
+                                'route' => '/systems/user-management',
+                                'label' => 'Roles y Permisos',
+                                'icon' => 'fa-user-lock',
+                            ],
+                            [
+                                'key' => 'inventory-it',
+                                'route' => '/systems/inventory-it',
+                                'label' => 'Inventario TI',
+                                'icon' => 'fa-boxes-stacked',
+                            ],
+                            [
+                                'key' => 'tickets',
+                                'route' => '/systems/tickets',
+                                'label' => 'Mis Tickets',
+                                'icon' => 'fa-headset',
+                            ],
+                        ],
+                    ],
+                    'operations' => [
+                        'title' => 'Operaciones',
+                        'icon' => 'fa-gears',
+                        'items' => [
+                            [
+                                'key' => 'wells',
+                                'route' => '/operations/wells',
+                                'label' => 'Pozos',
+                                'icon' => 'fa-oil-well',
+                            ],
+                            ['key' => 'sgc', 'route' => '/operations/sgc', 'label' => 'SGC', 'icon' => 'fa-award'],
+                        ],
+                    ],
+                    'laboratory' => [
+                        'title' => 'Laboratorio',
+                        'icon' => 'fa-flask-vial',
+                        'items' => [
+                            [
+                                'key' => 'toolroom',
+                                'route' => '/laboratory/toolroom',
+                                'label' => 'Herranmientas y Equipos',
+                                'icon' => 'fa-toolbox',
+                            ],
+                        ],
+                    ],
+                ];
             @endphp
 
             <nav class="sidebar-nav" id="sidebarNav">
 
                 @foreach ($menu as $groupKey => $group)
-                @if (isset($userPermissions[$groupKey]))
-                @php $allowed = $userPermissions[$groupKey]; @endphp
-                <div class="nav-group" data-group="{{ $groupKey }}">
-                    <button type="button" class="nav-header" aria-expanded="true"
-                        aria-controls="nav-{{ $groupKey }}">
-                        <span class="nav-header-title">
-                            <i class="fas {{ $group['icon'] }}"></i>
-                            <span>{{ $group['title'] }}</span>
-                        </span>
-                        <i class="fas fa-chevron-down arrow-icon"></i>
-                    </button>
-                    <div class="nav-collapse" id="nav-{{ $groupKey }}">
-                        <ul class="nav-list">
-                            @foreach ($group['items'] as $item)
-                            @if (in_array($item['key'], $allowed) || empty($allowed))
-                            <li>
-                                <a class="nav-item" href="{{ url($item['route']) }}"
-                                    data-route="{{ $item['route'] }}" data-name="{{ $item['label'] }}">
-                                    <i class="fas {{ $item['icon'] }} nav-icon"></i>
-                                    <span class="nav-text">{{ $item['label'] }}</span>
-                                </a>
-                            </li>
-                            @endif
-                            @endforeach
-                        </ul>
-                    </div>
-                </div>
-                @endif
+                    @if (isset($userPermissions[$groupKey]))
+                        @php $allowed = $userPermissions[$groupKey]; @endphp
+                        <div class="nav-group" data-group="{{ $groupKey }}">
+                            <button type="button" class="nav-header" aria-expanded="true"
+                                aria-controls="nav-{{ $groupKey }}">
+                                <span class="nav-header-title">
+                                    <i class="fas {{ $group['icon'] }}"></i>
+                                    <span>{{ $group['title'] }}</span>
+                                </span>
+                                <i class="fas fa-chevron-down arrow-icon"></i>
+                            </button>
+                            <div class="nav-collapse" id="nav-{{ $groupKey }}">
+                                <ul class="nav-list">
+                                    @foreach ($group['items'] as $item)
+                                        @if (in_array($item['key'], $allowed) || empty($allowed))
+                                            <li>
+                                                <a class="nav-item" href="{{ url($item['route']) }}"
+                                                    data-route="{{ $item['route'] }}"
+                                                    data-name="{{ $item['label'] }}">
+                                                    <i class="fas {{ $item['icon'] }} nav-icon"></i>
+                                                    <span class="nav-text">{{ $item['label'] }}</span>
+                                                </a>
+                                            </li>
+                                        @endif
+                                    @endforeach
+                                </ul>
+                            </div>
+                        </div>
+                    @endif
                 @endforeach
             </nav>
         </aside>
@@ -2093,13 +2191,21 @@
             </div>
         </main>
         --}}
+
+        {{-- MAIN CONTENT (temporal, con logo de fondo) --}}
+        <main class="main-content">
+            <div class="main-watermark" aria-hidden="true"></div>
+            <div class="content-wrapper">
+                @yield('content')
+            </div>
+        </main>
     </div>
 
     {{-- SCRIPTS --}}
     @if (session('swal'))
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
                 Swal.fire({
                     icon: '{{ session('swal')['icon'] }}',
                     title: '{{ session('swal')['title'] }}',
@@ -2110,7 +2216,7 @@
                     position: 'top-end',
                 });
             });
-    </script>
+        </script>
     @endif
 
     <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
@@ -2127,8 +2233,18 @@
             const brandToggle = document.getElementById('brandToggle');
             const isDesktop = () => window.innerWidth > 768;
             const store = {
-                get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
-                set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
+                get: (k) => {
+                    try {
+                        return localStorage.getItem(k);
+                    } catch (e) {
+                        return null;
+                    }
+                },
+                set: (k, v) => {
+                    try {
+                        localStorage.setItem(k, v);
+                    } catch (e) {}
+                }
             };
 
             /* --- Tooltip flotante (modo contraído) --- */
@@ -2194,7 +2310,9 @@
             });
 
             /* --- Grupos colapsables (siempre inician abiertos) --- */
-            try { localStorage.removeItem('vh.navGroups'); } catch (e) {}
+            try {
+                localStorage.removeItem('vh.navGroups');
+            } catch (e) {}
 
             const setGroup = (group, collapsed) => {
                 group.classList.toggle('is-collapsed', collapsed);
@@ -2213,7 +2331,8 @@
             let best = null;
             document.querySelectorAll('.nav-item[data-route]').forEach(item => {
                 const route = item.dataset.route;
-                const match = route === '/' ? path === '/' : (path === route || path.startsWith(route + '/'));
+                const match = route === '/' ? path === '/' : (path === route || path.startsWith(route +
+                    '/'));
                 if (match && (!best || route.length > best.dataset.route.length)) best = item;
             });
             if (best) {
@@ -2470,7 +2589,8 @@
             feedGrid.addEventListener('click', (e) => {
                 const folleto = e.target.closest('.post-folleto-card');
                 if (!folleto) return;
-                const name = folleto.querySelector('.folleto-info strong')?.textContent.trim() || 'documento';
+                const name = folleto.querySelector('.folleto-info strong')?.textContent.trim() ||
+                    'documento';
                 Swal.fire({
                     title: 'Descarga iniciada',
                     text: `El archivo "${name}" se descargaría ahora.`,
@@ -2492,7 +2612,8 @@
                     this.style.borderColor = '#059669';
                     this.style.color = '#059669';
                     setTimeout(() => {
-                        this.innerHTML = '<i class="fas fa-chevron-down"></i> Ver más publicaciones';
+                        this.innerHTML =
+                            '<i class="fas fa-chevron-down"></i> Ver más publicaciones';
                         this.disabled = false;
                         this.style.borderColor = '';
                         this.style.color = '';
@@ -2567,7 +2688,8 @@
             document.querySelectorAll('[data-compose]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     abrirModal();
-                    if (btn.dataset.compose) document.getElementById('postTipo').value = btn.dataset.compose;
+                    if (btn.dataset.compose) document.getElementById('postTipo').value = btn.dataset
+                        .compose;
                 });
             });
 
@@ -2600,14 +2722,3 @@
 </body>
 
 </html>
-
-
-
-
-
-
-
-
-
-
-
