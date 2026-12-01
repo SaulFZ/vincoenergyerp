@@ -36,20 +36,30 @@
             ? '<img src="' . $doc['logo'] . '" alt="Vinco">'
             : '<strong style="font-size: 14pt;">VINCO</strong>';
 
-        return '<div class="encabezado"><table><tr>'
-            . '<td class="banda logo">' . $logo . '</td>'
-            . '<td class="banda titulo"><div class="t1">' . e($titulo) . '</div>'
-            . '<div class="t2">' . e($subtitulo) . '</div></td>'
-            . '<td class="banda folio"><div class="lbl">N° de Gerenciamiento</div>'
-            . '<div class="num">' . e($doc['folio']) . '</div></td>'
-            . '</tr></table><div class="linea"></div></div>';
+        return '<div class="encabezado"><table><tr>' .
+            '<td class="banda logo">' .
+            $logo .
+            '</td>' .
+            '<td class="banda titulo"><div class="t1">' .
+            e($titulo) .
+            '</div>' .
+            '<div class="t2">' .
+            e($subtitulo) .
+            '</div></td>' .
+            '<td class="banda folio"><div class="lbl">N° de Gerenciamiento</div>' .
+            '<div class="num">' .
+            e($doc['folio']) .
+            '</div></td>' .
+            '</tr></table><div class="linea"></div></div>';
     };
 
     // Hoja de anomalías solo para unidades con anomalías o evidencia adjunta
     $unidadesConAnomalias = array_filter(
         $doc['unidades'],
         fn($u) => $u['inspeccion'] &&
-            ($u['inspeccion']['tiene_anomalias'] || count($u['inspeccion']['fotos']) || count($u['inspeccion']['archivos'])),
+            ($u['inspeccion']['tiene_anomalias'] ||
+                count($u['inspeccion']['fotos']) ||
+                count($u['inspeccion']['archivos'])),
     );
 @endphp
 <!DOCTYPE html>
@@ -444,7 +454,10 @@
     </div>
 
     {{-- ═══════════════════════ HOJA 1: SOLICITUD ═══════════════════════ --}}
-    {!! $encabezado('Solicitud de Gerenciamiento de Viaje', 'Formato F-6.1-VINCO-04 · Vinco Energy Services, S.A. de C.V.') !!}
+    {!! $encabezado(
+        'Solicitud de Gerenciamiento de Viaje',
+        'Formato F-6.1-VINCO-04 · Vinco Energy Services, S.A. de C.V.',
+    ) !!}
     <div class="titulo-hoja">
         <div class="h">Datos generales, trayecto, unidades y autorización</div>
     </div>
@@ -455,7 +468,8 @@
             <td class="val">{{ $doc['fecha_solicitud'] }}</td>
             <td class="lbl">Estatus GV</td>
             <td class="val">
-                <span class="chip" style="color: {{ $ec[0] }}; background: {{ $ec[1] }};">{{ $doc['estado_gv'] }}</span>
+                <span class="chip"
+                    style="color: {{ $ec[0] }}; background: {{ $ec[1] }};">{{ $doc['estado_gv'] }}</span>
             </td>
             <td class="lbl">Estatus viaje</td>
             <td class="val">{{ $doc['estado_viaje'] }}</td>
@@ -468,10 +482,12 @@
         </tr>
         <tr>
             <td class="lbl">Tipo de viaje</td>
-            <td class="val">{{ $doc['tipo_flota'] }} ({{ $doc['total_unidades'] }} {{ $doc['total_unidades'] == 1 ? 'unidad' : 'unidades' }})</td>
+            <td class="val">{{ $doc['tipo_flota'] }} ({{ $doc['total_unidades'] }}
+                {{ $doc['total_unidades'] == 1 ? 'unidad' : 'unidades' }})</td>
             <td class="lbl">Nivel de riesgo</td>
             <td class="val">
-                <span class="chip" style="color: {{ $rc[0] }}; background: {{ $rc[1] }};">{{ $doc['riesgo']['texto'] }}</span>
+                <span class="chip"
+                    style="color: {{ $rc[0] }}; background: {{ $rc[1] }};">{{ $doc['riesgo']['texto'] }}</span>
             </td>
             <td class="lbl">Puntaje</td>
             <td class="val centro muted">-</td>
@@ -512,7 +528,8 @@
             </td>
         </tr>
     </table>
-    <div class="muted" style="margin-top: 4px; font-size: 7.4pt;">Duración estimada del trayecto: <strong style="color:#1f2937">{{ $doc['duracion'] }} hrs</strong></div>
+    <div class="muted" style="margin-top: 4px; font-size: 7.4pt;">Duración estimada del trayecto: <strong
+            style="color:#1f2937">{{ $doc['duracion'] }} hrs</strong></div>
 
     <div class="seccion">Eventos programados en ruta</div>
     @if (count($doc['eventos']))
@@ -541,7 +558,8 @@
                 <td class="sub" colspan="6">
                     Unidad {{ $u['numero'] }} · {{ $u['eco'] }}
                     <span class="muted" style="font-weight: normal;">
-                        &nbsp;|&nbsp; {{ $u['tipo'] }} &nbsp;|&nbsp; Marca: {{ $u['marca'] }} &nbsp;|&nbsp; {{ $u['propiedad'] }}
+                        &nbsp;|&nbsp; {{ $u['tipo'] }} &nbsp;|&nbsp; Marca: {{ $u['marca'] }} &nbsp;|&nbsp;
+                        {{ $u['propiedad'] }}
                     </span>
                 </td>
             </tr>
@@ -588,10 +606,13 @@
                         @if ($p['relevo'])
                             <div style="margin-bottom: 2px;">
                                 <strong>{{ $p['nombre'] }}</strong>
-                                <span class="chip" style="color:#2e7d32; background:#e8f5e9;">Segundo conductor</span>
+                                <span class="chip" style="color:#2e7d32; background:#e8f5e9;">Segundo
+                                    conductor</span>
                                 <div class="muted" style="font-size: 7pt;">
-                                    Alcoholimetría {{ $p['datos']['alcohol'] }}% · Presión {{ $p['datos']['presion'] }} ·
-                                    Medicamento {{ $p['datos']['medicamento'] }} · Durmió {{ $p['datos']['durmio'] }} /
+                                    Alcoholimetría {{ $p['datos']['alcohol'] }}% · Presión
+                                    {{ $p['datos']['presion'] }} ·
+                                    Medicamento {{ $p['datos']['medicamento'] }} · Durmió {{ $p['datos']['durmio'] }}
+                                    /
                                     Despertó {{ $p['datos']['desperto'] }} ({{ $p['datos']['hrs_dormidas'] }} hrs) ·
                                     Total activo {{ $p['datos']['total'] }} · Licencia {{ $p['datos']['vig_lic'] }} ·
                                     Man. def. {{ $p['datos']['vig_man'] }}
@@ -631,7 +652,10 @@
     {{-- ═════════════════ HOJAS: INSPECCIÓN POR UNIDAD ═════════════════ --}}
     @foreach ($doc['unidades'] as $u)
         <div class="hoja-nueva"></div>
-        {!! $encabezado('Inspección de Unidad ' . ($u['inspeccion']['tipo'] ?? $u['tipo']), 'Unidad ' . $u['numero'] . ' de ' . count($doc['unidades']) . ' · No. económico ' . $u['eco']) !!}
+        {!! $encabezado(
+            'Inspección de Unidad ' . ($u['inspeccion']['tipo'] ?? $u['tipo']),
+            'Unidad ' . $u['numero'] . ' de ' . count($doc['unidades']) . ' · No. económico ' . $u['eco'],
+        ) !!}
 
         @if (!$u['inspeccion'])
             <div class="caja muted">Esta unidad no tiene inspección registrada.</div>
@@ -691,10 +715,15 @@
                                 @endif
                                 @if (isset($par[$k]))
                                     @php $it = $par[$k]; @endphp
-                                    <td class="txt" style="{{ $it['valor'] === 'no' ? 'color:#c62828; font-weight:bold;' : '' }}">{{ $it['label'] }}</td>
-                                    <td class="m {{ $it['valor'] === 'si' ? 'm-si' : '' }}">{!! $marca($it['valor'], 'si') !!}</td>
-                                    <td class="m {{ $it['valor'] === 'no' ? 'm-no' : '' }}">{!! $marca($it['valor'], 'no') !!}</td>
-                                    <td class="m {{ $it['valor'] === 'na' ? 'm-na' : '' }}">{!! $marca($it['valor'], 'na') !!}</td>
+                                    <td class="txt"
+                                        style="{{ $it['valor'] === 'no' ? 'color:#c62828; font-weight:bold;' : '' }}">
+                                        {{ $it['label'] }}</td>
+                                    <td class="m {{ $it['valor'] === 'si' ? 'm-si' : '' }}">{!! $marca($it['valor'], 'si') !!}
+                                    </td>
+                                    <td class="m {{ $it['valor'] === 'no' ? 'm-no' : '' }}">{!! $marca($it['valor'], 'no') !!}
+                                    </td>
+                                    <td class="m {{ $it['valor'] === 'na' ? 'm-na' : '' }}">{!! $marca($it['valor'], 'na') !!}
+                                    </td>
                                 @else
                                     <td style="border:none;"></td>
                                     <td style="border:none;"></td>
@@ -709,28 +738,26 @@
 
             {{-- IV + compromiso van juntos: nunca se separan en otra hoja --}}
             <div class="no-cortar">
-            <div class="seccion compacta">IV. Anomalías y evidencia</div>
-            <table class="datos compacta">
-                <tr>
-                    <td class="lbl" style="width: 30%;">¿Anomalías, golpes o fallas?</td>
-                    <td class="val">
-                        @if ($ins['tiene_anomalias'])
-                            <strong class="alerta">Sí</strong>
-                            <span class="muted">— Ver hoja "Reporte de Anomalías" de esta unidad.</span>
-                        @else
-                            <strong style="color:#2e7d32;">No</strong>
-                        @endif
-                    </td>
-                </tr>
-            </table>
+                <div class="seccion compacta">IV. Anomalías y evidencia</div>
+                <table class="datos compacta">
+                    <tr>
+                        <td class="lbl" style="width: 30%;">¿Anomalías, golpes o fallas?</td>
+                        <td class="val">
+                            @if ($ins['tiene_anomalias'])
+                                <strong class="alerta">Sí</strong>
+                                <span class="muted">— Ver hoja "Reporte de Anomalías" de esta unidad.</span>
+                            @else
+                                <strong style="color:#2e7d32;">No</strong>
+                            @endif
+                        </td>
+                    </tr>
+                </table>
 
-            <div class="compromiso" style="margin-top: 5px; padding: 5px 9px; font-size: 7.2pt;">
-                Yo, conductor, me comprometo a realizar a conciencia la inspección de la unidad vehicular con la
-                finalidad de asegurar que está en condiciones de realizar un viaje seguro.
+                <div class="compromiso" style="margin-top: 5px; padding: 5px 9px; font-size: 7.2pt;">
+                    Yo, conductor, me comprometo a realizar a conciencia la inspección de la unidad vehicular con la
+                    finalidad de asegurar que está en condiciones de realizar un viaje seguro.
+                </div>
             </div>
-            </div>
-
-
         @endif
     @endforeach
 
@@ -738,7 +765,17 @@
     @foreach ($unidadesConAnomalias as $u)
         @php $ins = $u['inspeccion']; @endphp
         <div class="hoja-nueva"></div>
-        {!! $encabezado('Reporte de Anomalías', 'Unidad ' . $u['numero'] . ' · No. económico ' . $u['eco'] . ' · ' . $ins['tipo'] . ' · Inspección del ' . $ins['fecha']) !!}
+        {!! $encabezado(
+            'Reporte de Anomalías',
+            'Unidad ' .
+                $u['numero'] .
+                ' · No. económico ' .
+                $u['eco'] .
+                ' · ' .
+                $ins['tipo'] .
+                ' · Inspección del ' .
+                $ins['fecha'],
+        ) !!}
 
         <table class="datos">
             <tr>
@@ -771,8 +808,10 @@
                         @foreach ($fila as $idx => $foto)
                             <td>
                                 <div class="foto-marco no-cortar">
-                                    <img src="{{ $foto['src'] }}" width="{{ $foto['w'] }}" height="{{ $foto['h'] }}" alt="Evidencia">
-                                    <div class="foto-pie">Foto {{ $iFila * 2 + $idx + 1 }} · {{ $foto['nombre'] }}</div>
+                                    <img src="{{ $foto['src'] }}" width="{{ $foto['w'] }}"
+                                        height="{{ $foto['h'] }}" alt="Evidencia">
+                                    <div class="foto-pie">Foto {{ $iFila * 2 + $idx + 1 }} · {{ $foto['nombre'] }}
+                                    </div>
                                 </div>
                             </td>
                         @endforeach
@@ -792,19 +831,27 @@
                 @foreach ($ins['archivos'] as $a)
                     <div>&#8226; {{ $a }}</div>
                 @endforeach
-                <div class="muted" style="margin-top: 4px; font-size: 7pt;">Los archivos PDF se consultan desde el sistema.</div>
+                <div class="muted" style="margin-top: 4px; font-size: 7pt;">Los archivos PDF se consultan desde el
+                    sistema.</div>
             </div>
         @endif
     @endforeach
 
     {{-- ═══════════════════ HOJA: EVALUACIÓN DE RIESGO ═══════════════════ --}}
     <div class="hoja-nueva"></div>
-    {!! $encabezado('Evaluación de Riesgos del Viaje', 'Valoración por categoría y factores adicionales' . ($doc['evaluacion'] ? ' · Registrada el ' . $doc['evaluacion']['fecha'] : '')) !!}
+    {!! $encabezado(
+        'Evaluación de Riesgos del Viaje',
+        'Valoración por categoría y factores adicionales' .
+            ($doc['evaluacion'] ? ' · Registrada el ' . $doc['evaluacion']['fecha'] : ''),
+    ) !!}
 
     @if (!$doc['evaluacion'])
         <div class="caja muted">Este GV no tiene evaluación de riesgo registrada.</div>
     @else
-        @php $ev = $doc['evaluacion']; $erc = $riesgoColores[$ev['nivel']] ?? $riesgoColores['bajo']; @endphp
+        @php
+            $ev = $doc['evaluacion'];
+            $erc = $riesgoColores[$ev['nivel']] ?? $riesgoColores['bajo'];
+        @endphp
         <table class="datos">
             <tr>
                 <th style="width: 5%;" class="centro">#</th>
@@ -830,7 +877,8 @@
         <table class="check">
             @foreach ($ev['factores'] as $f)
                 <tr>
-                    <td class="txt" style="{{ $f['activo'] ? 'color:#c62828; font-weight:bold;' : '' }}">{{ $f['label'] }}</td>
+                    <td class="txt" style="{{ $f['activo'] ? 'color:#c62828; font-weight:bold;' : '' }}">
+                        {{ $f['label'] }}</td>
                     <td class="m {{ $f['activo'] ? 'm-no' : 'm-na' }}" style="width: 70px;">
                         {!! $f['activo'] ? '&#10004; Aplica' : 'No aplica' !!}
                     </td>
@@ -841,12 +889,15 @@
         <table class="resultado no-cortar">
             <tr>
                 <td style="width: 50%; background:#f4f6fa;">
-                    <div class="muted" style="font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px;">Puntaje total</div>
+                    <div class="muted" style="font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px;">
+                        Puntaje total</div>
                     <div style="font-size: 20pt; font-weight: bold; color:#1e2f5e;">{{ $ev['total'] }}</div>
                 </td>
                 <td style="background: {{ $erc[1] }};">
-                    <div class="muted" style="font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px;">Nivel de riesgo</div>
-                    <div style="font-size: 20pt; font-weight: bold; color: {{ $erc[0] }};">{{ strtoupper($ev['texto']) }}</div>
+                    <div class="muted" style="font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px;">
+                        Nivel de riesgo</div>
+                    <div style="font-size: 20pt; font-weight: bold; color: {{ $erc[0] }};">
+                        {{ strtoupper($ev['texto']) }}</div>
                 </td>
             </tr>
         </table>
@@ -900,7 +951,8 @@
             </tr>
             @foreach ($pc['items'] as $it)
                 <tr>
-                    <td class="txt" style="{{ !$it['valor'] ? 'color:#c62828; font-weight:bold;' : '' }}">{{ $it['label'] }}</td>
+                    <td class="txt" style="{{ !$it['valor'] ? 'color:#c62828; font-weight:bold;' : '' }}">
+                        {{ $it['label'] }}</td>
                     <td class="m {{ $it['valor'] ? 'm-si' : '' }}">{!! $it['valor'] ? '&#10004;' : '' !!}</td>
                     <td class="m {{ !$it['valor'] ? 'm-no' : '' }}">{!! !$it['valor'] ? '&#10008;' : '' !!}</td>
                 </tr>
