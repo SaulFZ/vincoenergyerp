@@ -7,6 +7,7 @@ use App\Models\Auth\User;
 use App\Models\Core\VehicleUnit;
 use App\Models\Employee;
 use App\Models\Qhse\Management\Destination;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class JourneyController extends Controller
@@ -71,7 +72,7 @@ class JourneyController extends Controller
     /**
      * Obtener usuarios autorizadores dependiendo del nivel de riesgo
      */
-    public function getAutorizadores($nivel)
+    public function getAutorizadores(Request $request, $nivel)
     {
         try {
             // 1. Mapear el nivel de riesgo con el nombre exacto de tu tabla permissions
@@ -92,6 +93,12 @@ class JourneyController extends Controller
             $usuarios = User::active()
                 ->whereHas('directPermissions', function ($query) use ($permisoRequerido) {
                     $query->where('name', $permisoRequerido);
+                })
+                // 🎓 DEMO GV: solo aprobadores del área de QHSE
+                ->when($request->boolean('demo'), function ($query) {
+                    $query->whereHas('employee.area', function ($q) {
+                        $q->where('name', 'like', '%QHSE%');
+                    });
                 })
                 ->with('employee') // Traemos la relación employee para sacar el nombre real y puesto
                 ->get();

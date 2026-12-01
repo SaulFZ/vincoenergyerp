@@ -445,6 +445,10 @@ Route::middleware(['web', 'auth'])->group(function () {
                     Route::put('/journeys/{id}/update', 'update')
                         ->where('id', '[0-9]+')
                         ->name('management.update');
+
+                    Route::post('/journeys/demo/notify', 'demoNotify')
+                      ->middleware('throttle:10,1')
+                      ->name('management.demo_notify');
                 });
 
 
@@ -465,7 +469,8 @@ Route::middleware(['web', 'auth'])->group(function () {
                     Route::get('/journeys/{id}/pdf', 'pdf')
                         ->where('id', '[0-9]+')
                         ->name('management.pdf');
-                        
+
+
                     Route::get('/destinations', 'getDestinations')->name('management.destinations');
                     Route::get('/evidencia/{path}', 'showEvidence')->where('path', '.*')->name('management.evidencia');
                 });

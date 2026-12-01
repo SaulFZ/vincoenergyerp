@@ -1,4 +1,530 @@
 // ====================================================================
+// 🎓 DEMO GV (MODO PRÁCTICA) — TODO VIVE EN MEMORIA DEL NAVEGADOR
+// --------------------------------------------------------------------
+// • Nada se guarda en la base de datos ni afecta el conteo de GV.
+// • Los GV demo usan id NEGATIVO (-1, -2, ...) y folio "GV-DEMO-01".
+// • Un "servidor simulado" responde las llamadas fetch de esos GV,
+//   así el formulario, modo lectura, bitácora de ruta e historial
+//   funcionan igual que con un GV real.
+// • Lo único que sí va al servidor real:
+//     - La lista de aprobadores (filtrada a QHSE con ?demo=1)
+//     - El correo de aviso al aprobador (POST /journeys/demo/notify)
+// • Al recargar o salir de la página, todo lo demo desaparece.
+// ====================================================================
+const DEMO = {
+    activo: false, // true mientras el formulario está en modo demo
+    abriendo: false, // evita que limpiarFormulario apague el modo al abrir
+    viajes: [], // GV demo creados en esta sesión de la página
+    siguienteId: -1,
+    consecutivo: 1,
+    aprobadores: [], // última lista de aprobadores QHSE consultada
+};
+
+const _fetchReal = window.fetch.bind(window);
+
+function _demoRespuesta(obj, status = 200) {
+    return new Response(JSON.stringify(obj), {
+        status,
+        headers: { "Content-Type": "application/json" },
+    });
+}
+
+function _demoAhora() {
+    return new Date().toISOString();
+}
+
+function _demoFolio() {
+    return `GV-DEMO-${String(DEMO.consecutivo).padStart(2, "0")}`;
+}
+
+function _demoUsuario() {
+    return document.getElementById("solicitante")?.value || "Usuario demo";
+}
+
+window.fetch = async function (input, init = {}) {
+    const url = typeof input === "string" ? input : input.url;
+    const metodo = (init.method || "GET").toUpperCase();
+
+    try {
+        // 1. Lista de viajes → se agregan los GV demo en la página 1
+        if (metodo === "GET" && /\/qhse\/management\/journeys\?/.test(url)) {
+            const resp = await _fetchReal(input, init);
+            if (!DEMO.viajes.length || !resp.ok) return resp;
+            const data = await resp.json();
+            const params = new URL(url, location.origin).searchParams;
+            if (data.success && (params.get("page") || "1") === "1") {
+                data.data = [..._demoFilasLista(params), ...(data.data || [])];
+            }
+            return _demoRespuesta(data, resp.status);
+        }
+
+        // 2. Formulario en modo demo
+        if (DEMO.activo) {
+            if (/\/journeys\/next-folio$/.test(url)) {
+                return _demoRespuesta({ success: true, next_folio: _demoFolio() });
+            }
+            if (/\/qhse\/management\/autorizadores\//.test(url)) {
+                const resp = await _fetchReal(url + (url.includes("?") ? "&" : "?") + "demo=1");
+                const data = await resp.json().catch(() => ({ success: false, data: [] }));
+                if (data?.success) DEMO.aprobadores = data.data || [];
+                return _demoRespuesta(data, resp.status || 200);
+            }
+            if (/\/journeys\/store$/.test(url) && metodo === "POST") {
+                return _demoRespuesta(await _demoCrear(JSON.parse(init.body || "{}")));
+            }
+        }
+
+        // 3. Acciones sobre un GV demo (id negativo)
+        const m = url.match(/\/qhse\/management\/journeys\/(-\d+)(?:\/([a-z-]+))?/);
+        if (m) {
+            const viaje = DEMO.viajes.find((v) => v.id === parseInt(m[1], 10));
+            if (!viaje) {
+                return _demoRespuesta({ success: false, message: "El GV demo ya no existe (se borra al recargar la página)." }, 404);
+            }
+            const body = init.body ? JSON.parse(init.body) : {};
+            return _demoRespuesta(_demoAccion(viaje, m[2] || "", metodo, body));
+        }
+    } catch (e) {
+        console.error("DEMO GV:", e);
+        return _demoRespuesta({ success: false, message: "Error en modo demo: " + e.message }, 500);
+    }
+
+    return _fetchReal(input, init);
+};
+
+// ── Abrir el Demo GV: primero se explica qué es, luego se abre el formulario ──
+function abrirDemoGV() {
+    Swal.fire({
+        title: '<span style="color:#1e2f5e;">¿Qué es el Demo GV?</span>',
+        iconHtml: '<i class="fas fa-graduation-cap"></i>',
+        icon: "info",
+        customClass: { icon: "demo-intro-icon", popup: "demo-intro-popup", title: "demo-intro-title" },
+        width: 560,
+        html: `
+            <div class="demo-intro">
+                <p class="demo-intro-lead">
+                    Es un <strong>modo de práctica</strong> para aprender a llenar una Solicitud de
+                    Gerenciamiento de Viaje <strong>sin crear un registro real</strong>.
+                </p>
+
+                <div class="demo-intro-bloque demo-intro-si">
+                    <div class="demo-intro-titulo"><i class="fas fa-check-circle"></i> Lo que puedes practicar</div>
+                    <ul>
+                        <li>Llenar el formulario completo: unidades, inspección, evaluación y pre-convoy.</li>
+                        <li>Elegir un aprobador de <strong>QHSE</strong> (le llegará un correo marcado como <em>práctica</em>).</li>
+                        <li>Usar la <strong>Bitácora de Ruta</strong> y el <strong>Historial</strong>.</li>
+                    </ul>
+                </div>
+
+                <div class="demo-intro-bloque demo-intro-aprob">
+                    <div class="demo-intro-titulo"><i class="fas fa-user-check"></i> Aprobación automática</div>
+                    <p>
+                        Al crear el demo queda <strong>Aprobado</strong> de inmediato para que puedas practicar la ruta.
+                        En un <strong>GV normal</strong> esto no pasa: la solicitud queda <strong>Pendiente</strong>
+                        hasta que el aprobador seleccionado la revise y la autorice.
+                    </p>
+                </div>
+
+                <div class="demo-intro-bloque demo-intro-no">
+                    <div class="demo-intro-titulo"><i class="fas fa-shield-alt"></i> Lo que NO afecta</div>
+                    <ul>
+                        <li>No se guarda en la base de datos ni consume folios reales.</li>
+                        <li>No cuenta en las estadísticas ni en el seguimiento de los GV.</li>
+                        <li>Las fotos se quedan en tu navegador; no se guardan en la base de datos.</li>
+                    </ul>
+                </div>
+
+                <div class="demo-intro-aviso">
+                    <i class="fas fa-clock"></i>
+                    <span>El registro es <strong>temporal</strong>: se borra solo al recargar o salir de la página.</span>
+                </div>
+
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: '<i class="fas fa-play"></i> Comenzar práctica',
+        cancelButtonText: "Cancelar",
+        confirmButtonColor: "#334c95",
+        cancelButtonColor: "#94a3b8",
+        reverseButtons: true,
+        focusConfirm: true,
+    }).then((r) => {
+        if (r.isConfirmed) _iniciarDemoGV();
+    });
+}
+
+// Abre el formulario en modo demo (lo llama abrirDemoGV al confirmar)
+function _iniciarDemoGV() {
+    modoLectura = false;
+    DEMO.activo = true;
+    DEMO.abriendo = true;
+    gestionarModalFormulario(true);
+    DEMO.abriendo = false;
+
+    const modal = document.getElementById("modalFormulario");
+    modal?.classList.add("modo-demo");
+
+    const subtitulo = modal?.querySelector(".form-header-title p");
+    if (subtitulo) {
+        if (!subtitulo.dataset.textoOriginal) subtitulo.dataset.textoOriginal = subtitulo.textContent;
+        subtitulo.innerHTML =
+            'Formato F-6.1-VINCO-04 · <span class="badge-demo-header"><i class="fas fa-graduation-cap"></i> MODO DEMO · NO SE GUARDA</span>';
+    }
+
+    const btnEnviar = document.getElementById("btnEnviarSolicitud");
+    if (btnEnviar) btnEnviar.innerHTML = '<i class="fas fa-graduation-cap"></i> Crear GV Demo';
+}
+
+// Lo llama limpiarFormulario: apaga el modo demo al cerrar el formulario
+function _salirModoDemoUI() {
+    if (!DEMO.abriendo) DEMO.activo = false;
+    document.getElementById("modalFormulario")?.classList.remove("modo-demo");
+}
+
+// ── Crear el GV demo (equivalente a JourneyStoreController@store) ───
+async function _demoCrear(d) {
+    const id = DEMO.siguienteId--;
+    const folio = _demoFolio();
+    DEMO.consecutivo++;
+
+    const usuario = d.solicitante || _demoUsuario();
+    const aprobador = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador_id));
+    const ahora = _demoAhora();
+
+    const unidades = (d.unidades || []).map((u, i) => _demoUnidad(u, i, folio));
+
+    const viaje = {
+        id,
+        es_demo: true,
+        folio,
+        request_date: d.fecha_solicitud || ahora.slice(0, 10),
+        creator_name: usuario,
+        area: d.area || "",
+        approval_status: "approved", // ✅ Se aprueba solo para poder practicar la ruta
+        journey_status: "not_started",
+        destination_region: d.destino_predefinido || "",
+        specific_destination: d.destino_especifico || "",
+        origin_address: d.origen || "",
+        destination_address: d.llegada || "",
+        start_date: d.fecha_inicio || null,
+        end_date: d.fecha_fin || null,
+        start_time: d.hora_inicio || "",
+        end_time: d.hora_fin || "",
+        has_stops: d.tiene_paradas === "si",
+        planned_stops: d.tiene_paradas === "si" ? d.paradas || [] : [],
+        total_units: unidades.length,
+        fleet_type: unidades.length > 1 ? "Convoy de Unidades" : "Unidad Única",
+        risk_score: d.riesgo_puntaje || 0,
+        risk_level: d.riesgo_nivel || "bajo",
+        approver_id: d.autorizador_id ? parseInt(d.autorizador_id, 10) : null,
+        approver: aprobador
+            ? { id: aprobador.id, name: aprobador.nombre, employee: { full_name: aprobador.nombre, position: aprobador.puesto } }
+            : null,
+        units: unidades,
+        risk_assessment: d.evaluacion_riesgo ? { ...d.evaluacion_riesgo, created_at: ahora } : null,
+        pre_convoy_meeting: d.reunion_pre_convoy
+            ? {
+                convoy_leader_id: d.reunion_pre_convoy.lider_convoy_id,
+                understand_stopping_points: d.reunion_pre_convoy.puntos_parada === "si",
+                know_convoy_break_protocol: d.reunion_pre_convoy.ruptura_convoy === "si",
+                documents_verified: d.reunion_pre_convoy.doc_vigente === "si",
+                accident_prevention_aware: d.reunion_pre_convoy.prevencion_acc === "si",
+                has_emergency_contacts: d.reunion_pre_convoy.contactos_emerg === "si",
+                leader_commitment_confirmed: d.reunion_pre_convoy.compromiso_lider === "si",
+                created_at: ahora,
+            }
+            : null,
+        created_at: ahora,
+        logs: [],
+    };
+
+    _demoLog(viaje, "created", "Solicitud Creada (DEMO)", "GV de práctica registrado. No se guarda en el sistema.", usuario);
+    _demoLog(
+        viaje,
+        "approved",
+        "Solicitud Aprobada (DEMO)",
+        "Aprobación automática del modo demo para poder practicar la bitácora de ruta.",
+        aprobador ? aprobador.nombre : "Sistema"
+    );
+
+    DEMO.viajes.unshift(viaje);
+
+    // 📧 Único envío real: correo de aviso al aprobador (marcado como DEMO)
+    let correo = "";
+    try {
+        const resp = await _fetchReal("/qhse/management/journeys/demo/notify", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')?.content,
+            },
+            body: JSON.stringify({
+                folio,
+                approver_id: viaje.approver_id,
+                riesgo_nivel: viaje.risk_level,
+                solicitante: usuario,
+                area: viaje.area,
+                destino: viaje.destination_region,
+                destino_especifico: viaje.specific_destination,
+                origen: viaje.origin_address,
+                llegada: viaje.destination_address,
+                fecha_inicio: formatearFechaDMA(viaje.start_date),
+                hora_inicio: viaje.start_time,
+                fecha_fin: formatearFechaDMA(viaje.end_date),
+                hora_fin: viaje.end_time,
+                unidades: unidades.map((u) => ({ eco: u.economic_number, conductor: u.driver_name })),
+            }),
+        });
+        const r = await resp.json().catch(() => ({}));
+        correo = r.success
+            ? `<br><small style="color:#2e7d32;"><i class="fas fa-envelope"></i> Se envió el correo de práctica al aprobador.</small>`
+            : `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica: ${r.message || "error"}</small>`;
+    } catch (e) {
+        correo = `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica.</small>`;
+    }
+
+    return {
+        success: true,
+        message:
+            "GV de práctica creado y <b>aprobado automáticamente</b>. Ya puedes practicar la bitácora de ruta." +
+            correo +
+            '<br><small style="color:#6c757d;">Se borrará al recargar o salir de la página.</small>',
+        journey_id: id,
+        folio,
+    };
+}
+
+function _demoUnidad(u, i, folio) {
+    const ligera = u.inspeccion_ligera ? _demoInspeccion(u.inspeccion_ligera, _DEMO_CAMPOS_LIGERA, "nivel_gasolina") : null;
+    const pesada = u.inspeccion_pesada ? _demoInspeccion(u.inspeccion_pesada, _DEMO_CAMPOS_PESADA, "nivel_diesel") : null;
+
+    return {
+        id: -(i + 1),
+        unit_type: u.tipo_vehiculo || "Ligera",
+        economic_number: u.vehiculo || "",
+        driver_id: u.conductor_id || null,
+        driver_name: u.conductor || "",
+        alcohol_pct: u.alcohol_pct ?? "0.0",
+        blood_pressure: u.presion_valor || "",
+        takes_medication: u.toma_medicamento || "no",
+        medication_name: u.medicamento_nombre || null,
+        state_license_validity: u.vigencia_lic || "",
+        light_defensive_driving_validity: u.vigencia_man || "",
+        federal_license_validity: u.licencia_federal || null,
+        heavy_defensive_driving_validity: u.curso_pesado || null,
+        sleep_at: u.hora_dormir || null,
+        wake_up_at: u.hora_levantar || null,
+        total_sleep_hours: u.total_dormidas || "0:00",
+        awake_hours_before: u.horas_despierto || "0:00",
+        journey_duration: u.horas_viaje || "0:00",
+        total_active_hours: u.total_finalizar || "0:00",
+        passengers: (u.pasajeros || []).map((p, k) => {
+            const relevo = !!p.es_relevo;
+            const base = {
+                Passenger: k + 1,
+                id: p.id || null,
+                name: p.nombre || "",
+                is_relay: relevo,
+                role: relevo ? "second_driver" : "passenger",
+            };
+            return relevo
+                ? {
+                    ...base,
+                    alcohol_pct: p.alcohol_pct ?? "0.0",
+                    blood_pressure: p.presion_valor || "",
+                    takes_medication: p.medicamento || "no",
+                    medication_name: p.medicamento_nombre || "",
+                    sleep_at: p.dormir || "",
+                    wake_up_at: p.levantar || "",
+                    total_sleep_hours: p.hrs_dormidas || "",
+                    awake_hours_before: p.hr_despierto || "",
+                    journey_duration: p.duracion_viaje || "",
+                    total_active_hours: p.total_hrs || "",
+                    state_license_val: p.vigencia_lic || "",
+                    light_course_val: p.vigencia_man || "",
+                }
+                : base;
+        }),
+        light_inspection: ligera,
+        heavy_inspection: pesada,
+    };
+}
+
+// Columnas de la BD ← campos del formulario (igual que JourneyStoreController)
+const _DEMO_CAMPOS_LIGERA = {
+    doc_registration_card: "doc_tarjeta", doc_insurance_policy: "doc_poliza", doc_emergency_phones: "doc_tel_emergencia",
+    vis_first_aid_kit: "vis_botiquin", vis_safety_triangles: "vis_triangulo", vis_fire_extinguisher: "vis_extintor",
+    vis_jack_wrench: "vis_gato", vis_jumper_cables: "vis_cables", vis_basic_tools: "vis_herramientas",
+    vis_flashlight: "vis_linterna", vis_mirrors: "vis_espejos", vis_spare_tire: "vis_refaccion",
+    vis_tires_condition: "vis_neumaticos", vis_paint_condition: "vis_pintura", vis_windshield_wipers: "vis_parabrisas",
+    vis_bumpers: "vis_defensas", vis_main_lights: "vis_luces_gral", vis_stop_reverse_lights: "vis_luces_stop",
+    vis_horn: "vis_claxon", vis_company_logos: "vis_logos", vis_seats_condition: "vis_asientos",
+    vis_dashboard_panel: "vis_panel", vis_seatbelts: "vis_cinturones", maint_leaks_check: "mant_fugas",
+    maint_fluid_levels: "mant_niveles", maint_belts_condition: "mant_bandas",
+};
+
+const _DEMO_CAMPOS_PESADA = {
+    doc_registration_card: "doc_tarjeta", doc_insurance_policy: "doc_poliza", doc_cargo_permit: "doc_permiso_carga",
+    doc_emissions_cert: "doc_bajos_contam", doc_mechanical_cert: "doc_fisico_mec", doc_waybill: "doc_carta_porte",
+    doc_emergency_phones: "doc_tel_emergencia", vis_first_aid_kit: "vis_botiquin", vis_safety_cones: "vis_conos",
+    vis_fire_extinguisher: "vis_extintor", vis_jack: "vis_gato", vis_jumper_cables: "vis_cables",
+    vis_flashlight: "vis_linterna", vis_mirrors: "vis_espejos", vis_spare_tire: "vis_refaccion",
+    vis_tires_condition: "vis_llantas_estado", vis_tires_calibrated: "vis_llantas_calib", vis_doors_windows: "vis_puertas",
+    vis_body_dents: "vis_golpes", vis_windshield_wipers: "vis_limpiaparabrisas", vis_air_conditioning: "vis_aire_acond",
+    vis_springs_suspension: "vis_resortes", vis_air_bags_suspension: "vis_bolsas_aire", vis_general_lights: "vis_luces_gral",
+    vis_horn: "vis_claxon", vis_reverse_alarm: "vis_alarma_reversa", vis_logos: "vis_logos", vis_seats: "vis_asientos",
+    vis_seatbelts: "vis_cinturones", vis_beacon_light: "vis_torreta", maint_engine_start: "mant_encendido",
+    maint_oil_pressure: "mant_presion_aceite", maint_engine_temp: "mant_temp_motor", maint_air_pressure: "mant_presion_aire",
+    maint_fan_clutch: "mant_fan_clutch", maint_batteries: "mant_baterias", maint_speedometer: "mant_velocimetro",
+    maint_rpm_indicator: "mant_rpm", maint_oil_level: "mant_nivel_aceite", maint_coolant_level: "mant_nivel_anticongelante",
+    maint_hydraulic_level: "mant_nivel_hidraulico", maint_diesel_level: "mant_nivel_diesel", maint_engine_brake: "mant_freno_motor",
+    maint_parking_brake: "mant_freno_parqueo", maint_belts: "mant_bandas", maint_air_tank_purge: "mant_purgado",
+};
+
+function _demoInspeccion(datos, campos, campoCombustible) {
+    const insp = {
+        fuel_level: datos[campoCombustible] || "",
+        mileage: parseInt(String(datos.kilometraje || "0").replace(/,/g, ""), 10) || 0,
+        has_anomalies: (datos.anomalias_detectadas || "no") === "si",
+        anomaly_comments: datos.comentarios || null,
+        created_at: datos.created_at || _demoAhora(),
+    };
+    Object.entries(campos).forEach(([col, campo]) => {
+        insp[col] = datos[campo] || "na";
+    });
+
+    // Las fotos se quedan en el navegador (base64), nunca se suben
+    const fotos = (datos.fotos || []).filter((f) => f.base64);
+    insp.photo_evidence = [];
+    insp.formatted_photos = fotos.map((f, i) => ({
+        id: `demo_foto_${Date.now()}_${i}`,
+        name: `evidencia_${i + 1}.jpg`,
+        url: f.base64,
+        type: "image/jpeg",
+    }));
+    return insp;
+}
+
+function _demoLog(viaje, tipo, titulo, descripcion, usuario, extra = {}) {
+    const ahora = _demoAhora();
+    const log = {
+        id: viaje.logs.length + 1,
+        journey_id: viaje.id,
+        event_type: tipo,
+        title: titulo,
+        description: descripcion,
+        event_time: ahora,
+        created_at: ahora,
+        user_name: usuario || _demoUsuario(),
+        ...extra,
+    };
+    viaje.logs.push(log);
+    return log;
+}
+
+// ── Acciones sobre un GV demo (show, ruta, historial, cancelar) ──────
+function _demoAccion(viaje, accion, metodo, body) {
+    const usuario = _demoUsuario();
+
+    if (accion === "" && metodo === "GET") {
+        return {
+            success: true,
+            data: viaje,
+            auth: { is_creator: true, can_approve: false, is_participant: true, can_edit: false },
+        };
+    }
+
+    if (accion === "journey-status") {
+        viaje.journey_status = body.journey_status;
+        const inicio = body.journey_status === "in_progress";
+        _demoLog(
+            viaje,
+            body.journey_status,
+            inicio ? "Viaje Iniciado" : "Viaje Finalizado",
+            inicio ? "La unidad ha comenzado la ruta operativa." : "El viaje ha concluido y la unidad llegó a su destino.",
+            usuario
+        );
+        return { success: true };
+    }
+
+    if (accion === "log-event") {
+        const log = _demoLog(viaje, body.event_type, body.title, body.description, usuario, {
+            delay_minutes: body.delay_minutes ?? null,
+        });
+        if (body.event_type === "detencion") viaje.journey_status = "stopped";
+        if (body.event_type === "reanudacion") viaje.journey_status = "in_progress";
+        return { success: true, data: log };
+    }
+
+    if (accion === "approval-status") {
+        viaje.approval_status = body.approval_status;
+        const textos = {
+            approved: ["Solicitud Aprobada", "El viaje ha sido autorizado y está listo para iniciar."],
+            rejected: ["Solicitud Rechazada", "El viaje ha sido rechazado."],
+            cancelled: ["Viaje Cancelado", "La solicitud ha sido cancelada."],
+        };
+        if (body.approval_status === "rejected") viaje.journey_status = "no_procede";
+        if (body.approval_status === "cancelled") viaje.journey_status = "cancelled";
+        const [t, dsc] = textos[body.approval_status] || ["Estado actualizado", ""];
+        _demoLog(viaje, body.approval_status, t, dsc, usuario);
+        return { success: true, message: "Estado actualizado" };
+    }
+
+    return { success: false, message: "Esta acción no está disponible en un GV demo." };
+}
+
+// ── Filas de la tabla para los GV demo (mismo formato que el index) ──
+function _demoFilasLista(params) {
+    const meses = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const fmt = (iso, conAnio) => {
+        if (!iso) return "";
+        const [y, m, d] = iso.split("T")[0].split("-");
+        return `${d} ${meses[parseInt(m, 10) - 1]}${conAnio ? " " + y : ""}`;
+    };
+    const riesgoTxt = { bajo: "Bajo", medio: "Medio", alto: "Alto", muy_alto: "Muy Alto" };
+    const riesgoCls = { bajo: "status-riesgo-bajo", medio: "status-riesgo-medio", alto: "status-riesgo-alto", muy_alto: "status-riesgo-muy-alto" };
+    const gvTxt = { pending: "Pendiente", approved: "Aprobado", rejected: "Rechazado", cancelled: "Cancelado" };
+    const viajeTxt = { not_started: "Por Iniciar", in_progress: "En Curso", stopped: "Detenido", completed: "Finalizado", cancelled: "Cancelado", no_procede: "No Procede" };
+    const cls = {
+        pending: "status-pendiente", approved: "status-aprobado", rejected: "status-rechazado", cancelled: "status-cancelado",
+        not_started: "status-poriniciar", in_progress: "status-encurso", stopped: "status-detenido", completed: "status-finalizado", no_procede: "status-noprocede",
+    };
+
+    const fGv = params.get("status_gv");
+    const fViaje = params.get("status_viaje");
+    const fRiesgo = params.get("risk_level");
+    const fBusca = (params.get("search") || "").toLowerCase();
+
+    return DEMO.viajes
+        .filter((v) => !fGv || fGv === "all" || v.approval_status === fGv)
+        .filter((v) => !fViaje || fViaje === "all" || v.journey_status === fViaje)
+        .filter((v) => !fRiesgo || fRiesgo === "all" || v.risk_level === fRiesgo)
+        .filter((v) => !fBusca || [v.folio, v.creator_name, v.area, v.destination_region, v.specific_destination].join(" ").toLowerCase().includes(fBusca))
+        .map((v) => ({
+            id: v.id,
+            es_demo: true,
+            folio: v.folio,
+            solicitante: v.creator_name,
+            area: v.area,
+            destino: v.destination_region,
+            destino_especifico: v.specific_destination,
+            fechas: v.start_date && v.end_date ? `${fmt(v.start_date)} al ${fmt(v.end_date, true)}` : "Fechas no disponibles",
+            fecha_solicitud: formatearFechaDMA(v.request_date),
+            tipo_viaje: v.fleet_type,
+            riesgo: { nivel: v.risk_level, texto: riesgoTxt[v.risk_level] || "No definido", clase: riesgoCls[v.risk_level] || "status-riesgo-bajo" },
+            estado_gv: { texto: gvTxt[v.approval_status] || "Pendiente", clase: cls[v.approval_status] || "status-pendiente" },
+            estado_viaje: { texto: viajeTxt[v.journey_status] || "Por Iniciar", clase: cls[v.journey_status] || "status-pendiente" },
+            is_creator: true,
+            can_approve: false,
+            can_see_history: true,
+            is_participant: true,
+            can_edit: false,
+            logs_count: v.logs.length,
+        }));
+}
+
+
+// ====================================================================
 // VARIABLES Y CONFIGURACIÓN GLOBAL
 // ====================================================================
 let cacheEstadoViajes = {};
@@ -303,9 +829,12 @@ function renderTablaViajes(viajes, container) {
         botonesAccion += `</div>`;
 
         // data-label: en celular cada fila se muestra como tarjeta con su etiqueta
+        const badgeDemo = viaje.es_demo
+            ? ` <span class="badge-demo" title="GV de práctica: no se guarda y se borra al recargar la página">DEMO</span>`
+            : "";
         html += `
-            <tr>
-                <td class="td-folio" data-label="Folio"><strong>${viaje.folio}</strong></td>
+            <tr class="${viaje.es_demo ? "fila-demo" : ""}">
+                <td class="td-folio" data-label="Folio"><strong>${viaje.folio}</strong>${badgeDemo}</td>
                 <td class="td-nombre" data-label="Solicitante">${viaje.solicitante}</td>
                 <td class="td-area" data-label="Área">${viaje.area}</td>
                 <td class="td-destino" data-label="Destino">${viaje.destino}</td>
@@ -1121,8 +1650,8 @@ function _reemplazarFooter(modal, viaje, authData) {
         }
     }
 
-    // ── 📄 BOTÓN PDF DEL GV (siempre visible, cualquier estado del viaje) ──
-    botonesHTML += `
+    // ── 📄 BOTÓN PDF DEL GV (cualquier estado; los GV demo no tienen PDF) ──
+    if (!viaje.es_demo) botonesHTML += `
         <button onclick="descargarPdfGV(${viaje.id})"
             style="background: white; color: #c62828; border: 1px solid #f5b5b5; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;"
             onmouseover="this.style.background='#fff5f5'" onmouseout="this.style.background='white'">
@@ -6893,6 +7422,7 @@ function limpiarFormulario() {
     contadorParadas = 0;
     modoLectura = false;
     _salirModoEdicionUI(); // ✏️ Quita el modo edición (textos, botón y variable global)
+    _salirModoDemoUI(); // 🎓 Quita el modo demo (si estaba activo)
     reunionPreConvoyGuardada = false;
     evaluacionRiesgoGuardada = false;
     puntajeRiesgoTotal = 0;
@@ -7562,6 +8092,7 @@ function convertirFechaParaMySQL(fechaDMA) {
 // ====================================================================
 function enviarSolicitudAJAX() {
     const esEdicion = !!(viajeEnEdicion && viajeEnEdicion.id);
+    const esDemo = DEMO.activo;
 
     Swal.fire({
         title: esEdicion ? "Guardando cambios..." : "Guardando solicitud...",
@@ -7696,10 +8227,10 @@ function enviarSolicitudAJAX() {
             // SI LLEGÓ AQUÍ, EL JSON ES VÁLIDO (AUNQUE PHP HAYA LLORADO)
             if (result.success) {
                 Swal.fire({
-                    title: esEdicion ? "¡GV Actualizado!" : "¡Viaje Registrado!",
+                    title: esDemo ? "¡GV Demo creado!" : esEdicion ? "¡GV Actualizado!" : "¡Viaje Registrado!",
                     html: esEdicion
                         ? `${result.message}<br><br><span style="font-size: 1.2em;">Folio: <strong>${result.folio}</strong></span><br><small style="color:#6c757d;">El cambio quedó registrado en el Historial de Actividad.</small>`
-                        : `${result.message}<br><br><span style="font-size: 1.2em;">Folio asignado: <strong>${result.folio}</strong></span>`,
+                        : `${result.message}<br><br><span style="font-size: 1.2em;">Folio${esDemo ? " de práctica" : " asignado"}: <strong>${result.folio}</strong></span>`,
                     icon: "success",
                     confirmButtonColor: "#0056b3",
                 }).then(() => {

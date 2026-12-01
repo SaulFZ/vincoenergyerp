@@ -484,6 +484,95 @@ class JourneyStoreController extends Controller
         return $cambios;
     }
 
+    // =====================================================================
+    // 🎓 DEMO GV: solo envía el correo de práctica al aprobador.
+    //    NO guarda nada en la base de datos ni consume folio.
+    // =====================================================================
+    public function demoNotify(Request $request)
+    {
+        $request->validate([
+            'approver_id'  => 'required|integer',
+            'riesgo_nivel' => 'required|in:bajo,medio,alto,muy_alto',
+            'folio'        => 'required|string|max:30',
+        ]);
+
+        // Solo aprobadores activos de QHSE con permiso para ese nivel de riesgo
+        $aprobador = User::active()
+            ->whereKey($request->approver_id)
+            ->whereHas('directPermissions', fn($q) => $q->where('name', 'aprobar_gv_' . $request->riesgo_nivel))
+            ->whereHas('employee.area', fn($q) => $q->where('name', 'like', '%QHSE%'))
+            ->with('employee')
+            ->first();
+
+        if (! $aprobador || ! $aprobador->email) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El aprobador no es válido para el modo demo (debe ser de QHSE).',
+            ], 422);
+        }
+
+        try {
+            $html = $this->htmlCorreoDemo($request->all(), $aprobador, Auth::user());
+
+            Mail::html($html, function ($mensaje) use ($aprobador, $request) {
+                $mensaje->to($aprobador->email)
+                    ->subject('[DEMO · Práctica] Solicitud de Gerenciamiento ' . $request->folio);
+            });
+
+            return response()->json(['success' => true, 'message' => 'Correo de práctica enviado.']);
+        } catch (\Exception $e) {
+            Log::error('Error enviando correo DEMO GV: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'No se pudo enviar el correo de práctica.'], 500);
+        }
+    }
+
+    /**
+     * Correo de práctica (HTML en línea para no crear archivos nuevos)
+     */
+    private function htmlCorreoDemo(array $d, $aprobador, $usuario): string
+    {
+        $e = fn($v) => e((string) ($v ?? '—'));
+        $riesgos = ['bajo' => 'Bajo', 'medio' => 'Medio', 'alto' => 'Alto', 'muy_alto' => 'Muy Alto'];
+        $nombreAprobador = $aprobador->employee->full_name ?? $aprobador->name;
+        $solicitante = $d['solicitante'] ?? ($usuario->employee->full_name ?? $usuario->name ?? '—');
+
+        $filasUnidades = '';
+        foreach (array_slice($d['unidades'] ?? [], 0, 5) as $i => $u) {
+            $filasUnidades .= '<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;">' . ($i + 1) . '</td>'
+                . '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;"><b>' . $e($u['eco'] ?? '') . '</b></td>'
+                . '<td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;">' . $e($u['conductor'] ?? '') . '</td></tr>';
+        }
+
+        $fila = fn($label, $valor) => '<tr><td style="padding:6px 10px;background:#f4f6fa;color:#475569;font-size:12px;width:38%;border-bottom:1px solid #e2e8f0;"><b>'
+            . $label . '</b></td><td style="padding:6px 10px;font-size:13px;border-bottom:1px solid #e2e8f0;">' . $valor . '</td></tr>';
+
+        return '<!DOCTYPE html><html lang="es"><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#1f2937;">'
+            . '<table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 0;"><tr><td align="center">'
+            . '<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;">'
+            . '<tr><td style="background:#334c95;color:#ffffff;padding:18px 24px;border-bottom:3px solid #f08a1f;">'
+            . '<div style="font-size:18px;font-weight:bold;">Solicitud de Gerenciamiento de Viaje</div>'
+            . '<div style="font-size:12px;opacity:.85;margin-top:2px;">Formato F-6.1-VINCO-04 · Folio ' . $e($d['folio']) . '</div></td></tr>'
+            . '<tr><td style="padding:14px 24px 0;"><div style="background:#eef1fa;border:1px dashed #a2b0dc;border-radius:8px;padding:10px 14px;font-size:13px;color:#1e2f5e;">'
+            . '<b>🎓 ESTO ES UNA PRÁCTICA (DEMO).</b> Se generó desde el modo de capacitación del sistema. '
+            . 'No existe en el sistema y <b>no requiere ninguna acción</b>. Así es como te llegaría una solicitud real.</div></td></tr>'
+            . '<tr><td style="padding:16px 24px 4px;font-size:14px;">Hola <b>' . $e($nombreAprobador) . '</b>, se generó una solicitud de gerenciamiento de práctica:</td></tr>'
+            . '<tr><td style="padding:8px 24px;"><table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:6px;">'
+            . $fila('Solicitante', $e($solicitante))
+            . $fila('Área', $e($d['area'] ?? null))
+            . $fila('Destino', $e($d['destino'] ?? null) . (! empty($d['destino_especifico']) ? ' · ' . $e($d['destino_especifico']) : ''))
+            . $fila('Salida', $e($d['origen'] ?? null) . ' — ' . $e($d['fecha_inicio'] ?? null) . ' ' . $e($d['hora_inicio'] ?? null))
+            . $fila('Llegada', $e($d['llegada'] ?? null) . ' — ' . $e($d['fecha_fin'] ?? null) . ' ' . $e($d['hora_fin'] ?? null))
+            . $fila('Nivel de riesgo', '<b>' . $e($riesgos[$d['riesgo_nivel']] ?? $d['riesgo_nivel']) . '</b>')
+            . '</table></td></tr>'
+            . ($filasUnidades ? '<tr><td style="padding:8px 24px;"><div style="font-size:12px;font-weight:bold;color:#334c95;margin-bottom:4px;">UNIDADES</div>'
+                . '<table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;font-size:13px;">'
+                . '<tr style="background:#1e2f5e;color:#fff;font-size:11px;"><td style="padding:6px 10px;">#</td><td style="padding:6px 10px;">No. económico</td><td style="padding:6px 10px;">Conductor</td></tr>'
+                . $filasUnidades . '</table></td></tr>' : '')
+            . '<tr><td style="padding:14px 24px 20px;font-size:11px;color:#64748b;">En modo demo la solicitud se aprueba automáticamente para practicar la bitácora de ruta. '
+            . 'Este correo fue generado por el sistema VesDrive · Vinco Energy Services.</td></tr>'
+            . '</table></td></tr></table></body></html>';
+    }
+
     /**
      * Crear el viaje principal
      */

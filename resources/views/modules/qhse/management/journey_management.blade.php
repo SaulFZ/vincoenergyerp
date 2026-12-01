@@ -151,6 +151,11 @@
                 <i class="fas fa-history"></i>Recientes
             </h3>
             <div class="header-actions">
+                {{-- 🎓 Demo GV: práctica para nuevos usuarios (no se guarda en la BD) --}}
+                <button type="button" class="btn-viajes btn-demo-gv" onclick="abrirDemoGV()"
+                    title="Practica el llenado de un GV. No se guarda y se borra al recargar la página.">
+                    <i class="fas fa-graduation-cap"></i> <span class="btn-demo-texto">Nuevo Demo GV</span>
+                </button>
                 <button type="button" class="btn-viajes btn-primary" onclick="gestionarModalFormulario(true)">
                     <i class="fas fa-plus-circle"></i> Nueva Solicitud
                 </button>
