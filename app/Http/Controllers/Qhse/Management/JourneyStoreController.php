@@ -116,20 +116,31 @@ class JourneyStoreController extends Controller
                 }
 
                 if (count($anomaliesList) > 0) {
+                    // IMPORTANTE: las anomalías solo se envían al correo de la EMPRESA (users.email).
+                    // Nunca al correo personal del empleado (employees.personal_email).
+                    $correoEmpresa = function ($employee) {
+                        $user = $employee ? $employee->user : null;
+                        $email = $user ? trim((string) $user->email) : '';
+                        return filter_var($email, FILTER_VALIDATE_EMAIL) ? strtolower($email) : null;
+                    };
+
                     // 7.1. Obtener correos de los de Mantenimiento / QHSE (Los mecánicos)
                     $recipientEmails = User::active()
                         ->whereHas('directPermissions', function ($query) {
                             $query->where('name', 'notificacion_anomalias');
                         })
                         ->pluck('email')
-                        ->filter()
+                        ->map(fn ($email) => strtolower(trim((string) $email)))
+                        ->filter(fn ($email) => filter_var($email, FILTER_VALIDATE_EMAIL))
+                        ->unique()
+                        ->values()
                         ->toArray();
 
                     // 7.2. Identificar el correo del Aprobador (para no mandarle doble si él mismo es el gerente)
                     $approverEmail = null;
                     if ($journey->approver_id) {
                         $approver      = User::find($journey->approver_id);
-                        $approverEmail = $approver ? $approver->email : null;
+                        $approverEmail = $approver ? strtolower(trim((string) $approver->email)) : null;
                     }
 
                     // 7.3. Extraer la jerarquía completa del Área del solicitante
@@ -139,7 +150,7 @@ class JourneyStoreController extends Controller
                         // A) El Jefe Directo (Ej. Encargado de Geociencias)
                         $areaManager = $area->responsible;
                         if ($areaManager) {
-                            $managerEmail = $areaManager->personal_email ?? ($areaManager->user ? $areaManager->user->email : null);
+                            $managerEmail = $correoEmpresa($areaManager);
                             if ($managerEmail && $managerEmail !== $approverEmail && ! in_array($managerEmail, $recipientEmails)) {
                                 $recipientEmails[] = $managerEmail;
                             }
@@ -148,7 +159,7 @@ class JourneyStoreController extends Controller
                         // B) El Jefe Superior / Director (Ej. Gerente de Operaciones que está en el parent_id)
                         if ($area->parentArea && $area->parentArea->responsible) {
                             $parentManager      = $area->parentArea->responsible;
-                            $parentManagerEmail = $parentManager->personal_email ?? ($parentManager->user ? $parentManager->user->email : null);
+                            $parentManagerEmail = $correoEmpresa($parentManager);
 
                             // Aseguramos de no meterlo si ya está en la lista o si es el aprobador
                             if ($parentManagerEmail && $parentManagerEmail !== $approverEmail && ! in_array($parentManagerEmail, $recipientEmails)) {

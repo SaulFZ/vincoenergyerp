@@ -17,7 +17,47 @@ class JourneyStatusController extends Controller
     {
         try {
             $journey = Journey::findOrFail($id);
-            $request->validate(['approval_status' => 'required|string']);
+            $request->validate([
+                'approval_status' => 'required|string|in:approved,rejected,cancelled',
+                'motivo'          => 'nullable|string|max:500',
+            ]);
+
+            // ── Reglas para CANCELAR (doble confirmación en pantalla + validación aquí) ──
+            if ($request->approval_status === 'cancelled') {
+                if (in_array($journey->journey_status, ['completed', 'cancelled', 'no_procede'])) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Este viaje ya está cerrado y no se puede cancelar.',
+                    ], 422);
+                }
+
+                $user          = auth()->user();
+                $esCreador     = (int) $journey->created_by === (int) $user->id;
+                $esAprobador   = (int) $journey->approver_id === (int) $user->id;
+                $esParticipante = $user->employee_id
+                    ? JourneyStoreController::isParticipant($journey->loadMissing('units'), $user->employee_id)
+                    : false;
+
+                if (! $esCreador && ! $esAprobador && ! $esParticipante) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Solo el solicitante, el aprobador o los participantes pueden cancelar este viaje.',
+                    ], 403);
+                }
+
+                if (! trim((string) $request->motivo)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Indica el motivo de la cancelación.',
+                    ], 422);
+                }
+            }
+
+            // Estado operativo antes del cambio (para dejarlo en el historial)
+            $estadoPrevio = [
+                'in_progress' => 'en ruta',
+                'stopped'     => 'con la unidad detenida',
+            ][$journey->journey_status] ?? ($journey->approval_status === 'approved' ? 'aprobado, antes de iniciar' : 'pendiente de aprobación');
 
             $journey->approval_status = $request->approval_status;
 
@@ -40,7 +80,7 @@ class JourneyStatusController extends Controller
 
             } elseif ($request->approval_status === 'cancelled') {
                 $titulo      = "Viaje Cancelado";
-                $descripcion = "La solicitud ha sido cancelada.";
+                $descripcion = 'Motivo: ' . trim((string) $request->motivo) . '. Cancelado con el viaje ' . $estadoPrevio . '.';
 
                 // 👇 NUEVO: Sincronizar el estado del viaje a "cancelled"
                 $journey->journey_status = 'cancelled';

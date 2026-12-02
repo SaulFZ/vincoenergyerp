@@ -21,7 +21,7 @@ class AdvanceEvaluatedNotification extends Mailable
 
     public function build()
     {
-        // ✅ Solo primera letra de cada palabra
+        // Solo primera letra de cada palabra
         $estado = Str::headline($this->advance->status);
         $asunto = "Dictamen de Anticipo: {$estado} | VesCore";
 

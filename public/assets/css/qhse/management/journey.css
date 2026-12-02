@@ -7649,3 +7649,1161 @@
         justify-content: center;
     }
 }
+
+/* ========================================================================== */
+/* RUTA OPERATIVA — REDISEÑO (resumen, estado, progreso, movimientos, cancelar) */
+/* ========================================================================== */
+#modalSeguimientoRuta .ruta-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    background: #f8fafc;
+}
+
+#modalSeguimientoRuta .ruta-body > .btn-ruta-action {
+    margin-bottom: 0;
+}
+
+/* 1. Resumen */
+.ruta-resumen {
+    background: #fff;
+    border: 1px solid var(--border-gray, #e2e8f0);
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.ruta-resumen-trayecto {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+}
+
+.ruta-resumen-punto {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.ruta-resumen-punto strong {
+    font-size: 14px;
+    color: #0f172a;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.ruta-resumen-punto small {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+.ruta-resumen-tag {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.ruta-resumen-tag.tag-salida { color: var(--primary-blue, #1e3c72); }
+.ruta-resumen-tag.tag-llegada { color: var(--primary-orange, #d67e29); }
+
+.ruta-resumen-flecha {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #eef2f7;
+    color: var(--primary-blue, #1e3c72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+}
+
+.ruta-resumen-unidades {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-gray, #e2e8f0);
+}
+
+.ruta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.ruta-chip i { color: var(--primary-blue, #1e3c72); }
+
+.ruta-chip small {
+    font-weight: 500;
+    color: #64748b;
+    font-size: 11.5px;
+}
+
+/* 2. Estado */
+.ruta-estado {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    background: #fff;
+    border: 1px solid var(--border-gray, #e2e8f0);
+    border-left: 5px solid #64748b;
+    border-radius: 10px;
+    padding: 12px 15px;
+}
+
+.ruta-estado[data-estado="en-curso"] { border-left-color: #2e7d32; background: #f6fbf6; }
+.ruta-estado[data-estado="detenido"] { border-left-color: #c62828; background: #fff6f6; }
+.ruta-estado[data-estado="finalizado"] { border-left-color: #166534; }
+
+.ruta-estado .status-indicator { gap: 12px; }
+
+.text-gray-500 { color: #64748b; }
+
+/* Bloques */
+.ruta-bloque {
+    background: #fff;
+    border: 1px solid var(--border-gray, #e2e8f0);
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.ruta-bloque-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--primary-blue, #1e3c72);
+    margin-bottom: 12px;
+}
+
+.ruta-bloque-titulo i { color: var(--primary-orange, #d67e29); }
+
+.ruta-bloque .btn-ruta-action:last-child { margin-bottom: 0; }
+
+.btn-ruta-action.ruta-btn-bloqueado {
+    opacity: 0.55;
+}
+
+/* Formulario de detención */
+.ruta-form-detencion {
+    background: #fff;
+    border: 1px solid #fecaca;
+    border-top: 4px solid #c62828;
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 4px 14px rgba(198, 40, 40, 0.08);
+}
+
+.det-encabezado {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.det-encabezado-icono {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #fee2e2;
+    color: #c62828;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+}
+
+.det-encabezado strong {
+    display: block;
+    font-size: 14px;
+    color: #0f172a;
+}
+
+.det-encabezado small {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.det-opciones {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.det-opcion {
+    position: relative;
+    cursor: pointer;
+    margin: 0;
+}
+
+.det-opcion input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.det-opcion span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 9px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    line-height: 1.25;
+    transition: all 0.15s ease;
+}
+
+.det-opcion span i {
+    width: 16px;
+    text-align: center;
+    color: #94a3b8;
+    flex-shrink: 0;
+}
+
+.det-opcion:hover span {
+    border-color: #fca5a5;
+    background: #fff;
+}
+
+.det-opcion input:checked + span {
+    border-color: #c62828;
+    background: #fff5f5;
+    color: #b71c1c;
+    box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.1);
+}
+
+.det-opcion input:checked + span i { color: #c62828; }
+
+.det-opcion input:focus-visible + span { outline: 2px solid #c62828; outline-offset: 2px; }
+
+.det-notas-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 5px;
+}
+
+.det-notas-label small { font-weight: 500; color: #64748b; }
+
+.ruta-form-detencion textarea.form-control {
+    font-size: 13px;
+    resize: vertical;
+    margin-bottom: 12px;
+}
+
+.ruta-form-detencion-acciones {
+    display: flex;
+    gap: 8px;
+}
+
+.btn-det-cancelar {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.btn-det-cancelar:hover { background: #e2e8f0; }
+
+.btn-ruta-confirmar-detencion {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #c62828;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.btn-ruta-confirmar-detencion:hover { background: #b71c1c; }
+
+/* 5. Progreso del trayecto */
+.ruta-progreso-badge {
+    margin-left: auto;
+    background: #eef2f7;
+    color: #334155;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.ruta-progreso-badge:empty { display: none; }
+
+.ruta-progreso-barra {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 14px;
+}
+
+.ruta-progreso-barra span {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--primary-blue, #1e3c72), #22c55e);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+
+.ruta-timeline {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.ruta-tl-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 14px;
+}
+
+.ruta-tl-item:last-of-type { padding-bottom: 0; }
+
+/* línea vertical entre puntos */
+.ruta-tl-item:not(:last-of-type)::before {
+    content: "";
+    position: absolute;
+    left: 15px;
+    top: 32px;
+    bottom: 0;
+    width: 2px;
+    background: #e2e8f0;
+}
+
+.ruta-tl-item.hecho:not(:last-of-type)::before { background: #86efac; }
+
+.ruta-tl-marca {
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #cbd5e1;
+    color: #94a3b8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    position: relative;
+    z-index: 1;
+}
+
+.ruta-tl-item.hecho .ruta-tl-marca {
+    background: #22c55e;
+    border-color: #22c55e;
+    color: #fff;
+}
+
+.ruta-tl-item.siguiente .ruta-tl-marca {
+    border-color: var(--primary-orange, #d67e29);
+    color: var(--primary-orange, #d67e29);
+    box-shadow: 0 0 0 4px rgba(214, 126, 41, 0.15);
+}
+
+.ruta-tl-cuerpo {
+    flex: 1;
+    min-width: 0;
+    padding-top: 2px;
+}
+
+.ruta-tl-titulo {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.ruta-tl-lugar {
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 2px;
+    overflow-wrap: anywhere;
+}
+
+.ruta-tl-lugar i { color: var(--primary-orange, #d67e29); font-size: 11px; }
+
+.ruta-tl-item.siguiente .ruta-tl-titulo::after {
+    content: "Siguiente";
+    margin-left: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--primary-orange, #d67e29);
+    background: #fff4e8;
+    border-radius: 999px;
+    padding: 1px 7px;
+    vertical-align: 1px;
+}
+
+.btn-tl-registrar {
+    flex-shrink: 0;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #fff;
+    color: var(--primary-blue, #1e3c72);
+    border: 1px solid var(--primary-blue, #1e3c72);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-tl-registrar:hover:not(:disabled) {
+    background: var(--primary-blue, #1e3c72);
+    color: #fff;
+}
+
+.btn-tl-registrar:disabled { opacity: 0.5; cursor: wait; }
+
+.ruta-vacio {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+    font-style: italic;
+}
+
+/* 6. Relevo */
+#seccionRelevoRuta .conductor-swap-box { margin-bottom: 6px; }
+
+.ruta-relevo-meta {
+    font-size: 11.5px;
+    color: #64748b;
+    text-align: center;
+}
+
+/* 7. Cancelar viaje */
+.ruta-zona-cancelar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #fff;
+    border: 1px dashed #ef9a9a;
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+
+.ruta-zona-cancelar-texto {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.ruta-zona-cancelar-texto strong { font-size: 13px; color: #c62828; }
+
+.ruta-zona-cancelar-texto span { font-size: 11.5px; color: #64748b; line-height: 1.35; }
+
+.btn-ruta-cancelar {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #fff;
+    color: #c62828;
+    border: 1px solid #c62828;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-ruta-cancelar:hover { background: #c62828; color: #fff; }
+
+/* SweetAlert de cancelación */
+.swal-cancelar { text-align: left; font-size: 14px; }
+
+.swal-cancelar-intro { margin: 0 0 12px; color: #334155; line-height: 1.45; }
+
+.swal-cancelar-alerta {
+    display: inline-block;
+    margin-top: 8px;
+    color: #c62828;
+    font-size: 13px;
+}
+
+.swal-cancelar label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    margin: 10px 0 5px;
+}
+
+.swal-cancelar label span { color: #c62828; }
+
+.swal-cancelar label small { font-weight: 500; color: #64748b; }
+
+.swal-cancelar-campo {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 9px 10px;
+    font-size: 14px;
+    font-family: inherit;
+    background: #fff;
+    color: #0f172a;
+}
+
+.swal-cancelar-campo:focus {
+    outline: none;
+    border-color: #c62828;
+    box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.12);
+}
+
+textarea.swal-cancelar-campo { resize: vertical; }
+
+.swal-cancelar-resumen {
+    background: #fff6f6;
+    border: 1px solid #f5c2c2;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.swal-cancelar-resumen div { display: flex; gap: 8px; font-size: 13px; }
+
+.swal-cancelar-resumen span {
+    flex: 0 0 56px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.swal-cancelar-resumen b { color: #0f172a; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+    #modalSeguimientoRuta .ruta-body { gap: 10px; }
+
+    .ruta-resumen-trayecto {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .ruta-resumen-flecha {
+        transform: rotate(90deg);
+        width: 26px;
+        height: 26px;
+        font-size: 11px;
+    }
+
+    .ruta-estado {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    /* Acción principal siempre a la mano en celular */
+    #modalSeguimientoRuta .ruta-body > #btnMainViaje {
+        position: sticky;
+        top: -12px;
+        z-index: 5;
+        min-height: 50px;
+    }
+
+    .btn-tl-registrar {
+        padding: 8px 10px;
+    }
+
+    .det-opciones { grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .det-opcion span { padding: 10px 9px; font-size: 12.5px; }
+
+    .ruta-form-detencion-acciones { flex-direction: column-reverse; }
+
+    .btn-det-cancelar,
+    .btn-ruta-confirmar-detencion { min-height: 44px; }
+
+    .ruta-zona-cancelar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .btn-ruta-cancelar {
+        justify-content: center;
+        min-height: 44px;
+    }
+
+    .swal-cancelar-campo { font-size: 16px; }
+}
+
+/* Las alertas (confirmaciones de ruta, cancelación) siempre por encima de los modales */
+.swal2-container {
+    z-index: 20000 !important;
+}
+
+/* ========================================================================== */
+/* HISTORIAL DE ACTIVIDAD — REDISEÑO                                          */
+/* ========================================================================== */
+#modalHistorialActividad .hist-body {
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.hist-resumen {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.hist-resumen:empty { display: none; }
+
+/* Lista por día */
+.hist-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.hist-dia-titulo {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary-blue, #1e3c72);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.hist-dia-titulo::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e2e8f0;
+}
+
+.hist-item {
+    position: relative;
+    display: flex;
+    gap: 12px;
+    padding-bottom: 10px;
+}
+
+.hist-item:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 14px;
+    top: 30px;
+    bottom: 0;
+    width: 2px;
+    background: #e2e8f0;
+}
+
+.hist-icono {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 3px #f8fafc;
+}
+
+.hist-card {
+    flex: 1;
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid var(--hist-color, #64748b);
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.hist-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.hist-card-top strong {
+    font-size: 13.5px;
+    color: #0f172a;
+}
+
+.hist-hora {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-desc {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.hist-cambios {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.5;
+}
+
+.hist-usuario {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #475569;
+    background: #f1f5f9;
+    border-radius: 999px;
+    padding: 2px 9px;
+}
+
+.hist-usuario i { font-size: 10px; color: #94a3b8; }
+
+.hist-vacio {
+    text-align: center;
+    padding: 24px 10px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.hist-error { color: #c62828; }
+
+@media (max-width: 600px) {
+    #modalHistorialActividad .hist-body { gap: 10px; }
+
+}
+
+/* Que ningún bloque se comprima dentro de los cuerpos con scroll */
+#modalHistorialActividad .hist-body > *,
+#modalSeguimientoRuta .ruta-body > * {
+    flex-shrink: 0;
+}
+
+/* ── Historial: estados, contadores y trayectoria ─────────────────────────── */
+.hist-estados {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.hist-estado {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 0;
+}
+
+.hist-estado-icono {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.hist-estado small {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+}
+
+.hist-estado b { font-size: 14.5px; color: #0f172a; }
+
+.hist-estado.pendiente .hist-estado-icono { background: #fff7ed; color: #c2410c; }
+.hist-estado.pendiente b { color: #c2410c; }
+.hist-estado.aprobado .hist-estado-icono { background: #ecfdf5; color: #047857; }
+.hist-estado.aprobado b { color: #047857; }
+.hist-estado.rechazado .hist-estado-icono { background: #fef2f2; color: #b91c1c; }
+.hist-estado.rechazado b { color: #b91c1c; }
+.hist-estado.finalizado .hist-estado-icono { background: #eff6ff; color: #1d4ed8; }
+.hist-estado.finalizado b { color: #1d4ed8; }
+
+.hist-contadores {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.hist-contadores > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 4px;
+    gap: 2px;
+}
+
+.hist-contadores > div + div { border-left: 1px solid #f1f5f9; }
+
+.hist-contadores b {
+    font-size: 19px;
+    line-height: 1.1;
+    color: var(--primary-blue, #1e3c72);
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-contadores span {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    color: #64748b;
+}
+
+.hist-contadores .alerta b { color: #c62828; }
+.hist-contadores .alerta { background: #fff7f7; }
+
+.hist-trayectoria {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+
+.hist-trayectoria-titulo {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--primary-blue, #1e3c72);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.hist-trayectoria-titulo i { color: var(--primary-orange, #d67e29); }
+
+.hist-tray-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.hist-tray-punto {
+    background: #f8fafc;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.hist-tray-tag {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.hist-tray-tag.salida { color: var(--primary-blue, #1e3c72); }
+.hist-tray-tag.llegada { color: var(--primary-orange, #d67e29); }
+
+.hist-tray-linea {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.hist-tray-linea small { font-size: 11.5px; color: #64748b; flex-shrink: 0; }
+
+.hist-tray-linea b {
+    font-size: 12.5px;
+    color: #0f172a;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.hist-tray-linea b.ok { color: #15803d; }
+.hist-tray-linea b.pend { color: #94a3b8; font-weight: 600; }
+
+.hist-duracion {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.hist-duracion-fila {
+    display: grid;
+    grid-template-columns: 62px 1fr auto;
+    align-items: center;
+    gap: 10px;
+}
+
+.hist-duracion-fila span {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.hist-duracion-fila b {
+    font-size: 13px;
+    color: #0f172a;
+    min-width: 58px;
+    text-align: right;
+}
+
+.hist-barra {
+    height: 8px;
+    background: #f1f5f9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.hist-barra i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: #94a3b8;
+}
+
+.hist-duracion-fila.real .hist-barra i { background: var(--primary-blue, #1e3c72); }
+.hist-duracion-fila.real.anticipado .hist-barra i { background: #059669; }
+.hist-duracion-fila.real.retraso .hist-barra i { background: #dc2626; }
+
+.hist-duracion .hist-diferencia {
+    margin: 2px 0 0;
+    justify-content: center;
+}
+
+.hist-duracion-nota {
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+/* ── Relevo: aviso cuando falta registrar el evento ────────────────────────── */
+.ruta-relevo-aviso {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin-top: 10px;
+    padding: 9px 11px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: #1e3a8a;
+    line-height: 1.4;
+}
+
+.ruta-relevo-aviso i { margin-top: 2px; }
+
+.btn-swap.bloqueado {
+    background: #94a3b8;
+    box-shadow: none;
+}
+
+.btn-swap.bloqueado:hover {
+    background: #94a3b8;
+    transform: none;
+}
+
+/* ── Pantallas pequeñas: un poco más compacto ─────────────────────────────── */
+@media (max-width: 600px) {
+    .hist-tray-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 400px) {
+    /* Encabezados de ruta e historial */
+    #modalSeguimientoRuta .form-header-modal h2,
+    #modalHistorialActividad .form-header-modal h2 {
+        font-size: 15px;
+    }
+
+    #modalSeguimientoRuta .form-header-modal p,
+    #modalHistorialActividad .form-header-modal p {
+        font-size: 11px;
+    }
+
+    #modalSeguimientoRuta .form-body,
+    #modalHistorialActividad .form-body {
+        padding: 10px !important;
+    }
+
+    #modalSeguimientoRuta .ruta-body,
+    #modalHistorialActividad .hist-body { gap: 8px; }
+
+    /* Ruta */
+    .ruta-resumen,
+    .ruta-bloque { padding: 11px; }
+
+    .ruta-resumen-punto strong { font-size: 13px; }
+
+    .ruta-chip { font-size: 11.5px; padding: 3px 8px; }
+
+    .ruta-chip small { font-size: 11px; }
+
+    .ruta-estado { padding: 10px 12px; }
+
+    .ruta-estado .status-value { font-size: 14px; }
+
+    .btn-ruta-action { font-size: 13px; padding: 11px; }
+
+    .ruta-bloque-titulo { font-size: 11.5px; margin-bottom: 10px; }
+
+    .ruta-tl-item { gap: 10px; }
+
+    .ruta-tl-marca {
+        flex-basis: 28px;
+        width: 28px;
+        height: 28px;
+        font-size: 11px;
+    }
+
+    .ruta-tl-item:not(:last-of-type)::before { left: 13px; top: 28px; }
+
+    .ruta-tl-titulo { font-size: 13px; }
+
+    .ruta-tl-lugar { font-size: 11.5px; }
+
+    .btn-tl-registrar { font-size: 12px; padding: 7px 9px; }
+
+    .conductor-swap-box { padding: 10px; }
+
+    .driver-info strong { font-size: 13.5px; }
+
+    .ruta-zona-cancelar { padding: 11px; }
+
+    /* Detención */
+    .ruta-form-detencion { padding: 11px; }
+
+    .det-opcion span { padding: 9px 8px; font-size: 12px; gap: 6px; }
+
+    .det-encabezado strong { font-size: 13.5px; }
+
+    /* Historial */
+    .hist-estados { gap: 8px; }
+
+    .hist-estado { padding: 9px 10px; gap: 8px; }
+
+    .hist-estado-icono { flex-basis: 30px; width: 30px; height: 30px; font-size: 13px; }
+
+    .hist-estado b { font-size: 13.5px; }
+
+    .hist-estado small { font-size: 9.5px; }
+
+    .hist-contadores b { font-size: 17px; }
+
+    .hist-contadores span { font-size: 9.5px; letter-spacing: 0; }
+
+    .hist-trayectoria { padding: 11px; }
+
+    .hist-duracion-fila { grid-template-columns: 54px 1fr auto; gap: 8px; }
+
+    .hist-item { gap: 9px; }
+
+    .hist-icono { flex-basis: 26px; width: 26px; height: 26px; font-size: 11px; }
+
+    .hist-item:not(:last-child)::before { left: 12px; top: 26px; }
+
+    .hist-card { padding: 9px 10px; }
+
+    .hist-card-top strong { font-size: 13px; }
+
+    .hist-desc,
+    .hist-cambios { font-size: 12px; }
+
+    /* Alertas de confirmación */
+    .swal2-popup { padding: 1em 0.9em 1.1em !important; }
+
+    .swal2-title { font-size: 1.35em !important; }
+
+    .swal2-icon { transform: scale(0.8); margin: 0.6em auto 0.2em !important; }
+}
+
+@media (max-width: 360px) {
+    .hist-estados { grid-template-columns: 1fr; }
+
+    .det-opciones { grid-template-columns: 1fr; }
+
+    .ruta-resumen-unidades .ruta-chip { width: 100%; }
+}
+
+.hist-diferencia {
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.hist-diferencia.anticipado { background: #ecfdf5; color: #047857; }
+.hist-diferencia.retraso { background: #fef2f2; color: #b91c1c; }
+.hist-diferencia.exacto { background: #eff6ff; color: #1d4ed8; }

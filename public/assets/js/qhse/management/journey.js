@@ -465,7 +465,8 @@ function _demoAccion(viaje, accion, metodo, body) {
         };
         if (body.approval_status === "rejected") viaje.journey_status = "no_procede";
         if (body.approval_status === "cancelled") viaje.journey_status = "cancelled";
-        const [t, dsc] = textos[body.approval_status] || ["Estado actualizado", ""];
+        let [t, dsc] = textos[body.approval_status] || ["Estado actualizado", ""];
+        if (body.approval_status === "cancelled" && body.motivo) dsc = `Motivo: ${body.motivo}`;
         _demoLog(viaje, body.approval_status, t, dsc, usuario);
         return { success: true, message: "Estado actualizado" };
     }
@@ -1639,11 +1640,19 @@ function _reemplazarFooter(modal, viaje, authData) {
             `;
         }
 
-        // ── BOTÓN CANCELAR (GLOBAL PARA TODOS LOS INVOLUCRADOS) ──────
-        // Creador, Aprobador, Conductores y Pasajeros pueden abortar el viaje si surge una eventualidad.
-        if (authData.can_approve || authData.is_creator || authData.is_participant) {
+        // ── BOTÓN CANCELAR ───────────────────────────────────────────
+        // Con el GV aprobado, la cancelación vive dentro de la Ruta Operativa.
+        // Aquí solo aparece si está Pendiente, o si el usuario (p. ej. el aprobador)
+        // no tiene acceso a la Ruta. Siempre con doble confirmación.
+        const puedeIrARuta = authData.is_creator || authData.is_participant;
+        const involucrado = authData.can_approve || authData.is_creator || authData.is_participant;
+        const cancelarAqui =
+            viaje.approval_status === "pending" ||
+            (viaje.approval_status === "approved" && !puedeIrARuta);
+        if (involucrado && cancelarAqui) {
+            const estadoCancel = _estadoRutaDesdeBD(viaje.journey_status);
             botonesHTML += `
-                <button onclick="gestionarEstadoViaje(${viaje.id}, 'cancelado')"
+                <button onclick="cancelarViajeConConfirmacion(${viaje.id}, '${_escaparHtml(viaje.folio || "")}', { estado: '${estadoCancel}' })"
                     style="background: #fd7e14; color: white; border: none; padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;"
                     onmouseover="this.style.background='#e86e12'" onmouseout="this.style.background='#fd7e14'">
                     <i class="fas fa-ban"></i> Cancelar Viaje
@@ -1651,9 +1660,9 @@ function _reemplazarFooter(modal, viaje, authData) {
             `;
         }
 
-        // ── BOTÓN IR A RUTA (Participantes) ──────────────────────────
+        // ── BOTÓN IR A RUTA (Participantes y creador) ────────────────
         if (
-            authData.is_participant &&
+            (authData.is_participant || authData.is_creator) &&
             viaje.approval_status === "approved"
         ) {
             botonesHTML += `
@@ -2008,6 +2017,9 @@ let viajeRutaActivoId = null;
 // ====================================================================
 function gestionarEstadoViaje(viajeId, accion) {
     if (!viajeId) return;
+
+    // La cancelación siempre pasa por la doble confirmación
+    if (accion === "cancelado") return cancelarViajeConConfirmacion(viajeId, "", {});
 
     let titulo = "";
     let texto = "";
@@ -8480,12 +8492,77 @@ function actualizarBotonEnviarSolicitud() {
     btnEnviar.disabled = false;
 }
 
-// ====== VARIABLES Y ESTADOS PARA SEGUIMIENTO ======
+// ====================================================================
+// RUTA OPERATIVA — estado, progreso del trayecto, movimientos y cancelación
+// ====================================================================
 let estadoViajeActual = "Por Iniciar";
+let viajeRutaActual = null; // viaje completo abierto en el modal de Ruta
+let authRutaActual = {};
+let _paradasRuta = []; // paradas programadas con su estado (registrada / pendiente)
 
-// ====== GESTIÓN DE MODALES DE SEGUIMIENTO ======
+const _ESTADOS_RUTA = {
+    "Por Iniciar": { clave: "por-iniciar", texto: "ESPERANDO SALIDA", dot: "status-dot-ruta", clase: "status-value text-gray-500" },
+    "En Curso": { clave: "en-curso", texto: "EN RUTA", dot: "status-dot-ruta pulsing-green", clase: "status-value text-green" },
+    "Detenido": { clave: "detenido", texto: "UNIDAD DETENIDA", dot: "status-dot-ruta pulsing-red", clase: "status-value text-red" },
+    "Finalizado": { clave: "finalizado", texto: "VIAJE FINALIZADO", dot: "status-dot-ruta", clase: "status-value text-green" },
+};
 
-// ====== GESTIÓN DE MODALES DE SEGUIMIENTO ======
+function _estadoRutaDesdeBD(journeyStatus) {
+    if (journeyStatus === "in_progress") return "En Curso";
+    if (journeyStatus === "stopped") return "Detenido";
+    if (journeyStatus === "completed") return "Finalizado";
+    return "Por Iniciar";
+}
+
+// Fecha segura para "2026-12-01 10:30:00" y para ISO (Safari no acepta el espacio)
+function _fechaRuta(valor) {
+    if (!valor) return null;
+    const d = new Date(String(valor).replace(" ", "T"));
+    return isNaN(d.getTime()) ? null : d;
+}
+
+function _fechaLogRuta(log) {
+    return _fechaRuta(log.event_time || log.created_at);
+}
+
+function _horaRuta(fecha) {
+    if (!fecha) return "";
+    return fecha.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+function _fechaDMARuta(valor) {
+    const m = String(valor || "").match(/(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+}
+
+function _horaTextoRuta(valor) {
+    const m = String(valor || "").match(/(\d{1,2}):(\d{2})/);
+    return m ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
+}
+
+function _duracionRuta(ms) {
+    if (ms == null || ms < 0) return "--:--";
+    const totalMin = Math.floor(ms / 60000);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`;
+}
+
+function _logsOrdenadosRuta(logs) {
+    return (Array.isArray(logs) ? logs.slice() : []).sort((a, b) => {
+        const fa = _fechaLogRuta(a)?.getTime() || 0;
+        const fb = _fechaLogRuta(b)?.getTime() || 0;
+        return fa - fb;
+    });
+}
+
+// ── Carga de datos ────────────────────────────────────────────────────
+async function _obtenerViajeRuta(idViaje) {
+    const response = await fetch(`/qhse/management/journeys/${idViaje}`);
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || "No se pudo cargar la información");
+    return { viaje: result.data, auth: result.auth || {} };
+}
 
 async function abrirModalRuta(idViaje, folioViaje) {
     Swal.fire({
@@ -8496,91 +8573,593 @@ async function abrirModalRuta(idViaje, folioViaje) {
     });
 
     try {
-        const response = await fetch(`/qhse/management/journeys/${idViaje}`);
-        const result = await response.json();
-
-        if (!result.success)
-            throw new Error(result.message || "No se pudo cargar la información");
-
-        const viaje = result.data;
-        const logs = viaje.logs || [];
-        viajeRutaActivoId = viaje.id;
-
-        const lblRutaViaje = document.getElementById("lblRutaViaje");
-        if (lblRutaViaje) lblRutaViaje.innerText = viaje.folio || folioViaje;
-
-        // 1. Determinar estado principal exacto desde la BD
-        if (viaje.journey_status === "in_progress") {
-            estadoViajeActual = "En Curso";
-        } else if (viaje.journey_status === "stopped") {
-            estadoViajeActual = "Detenido";
-        } else if (viaje.journey_status === "completed") {
-            estadoViajeActual = "Finalizado";
-        } else {
-            estadoViajeActual = "Por Iniciar";
-        }
-
-        actualizarBotonPrincipalRuta();
-
-        // 2. Determinar estado de movimiento visual
-        const dot = document.getElementById("dotEstado");
-        const txt = document.getElementById("txtEstadoActual");
-        const btnDetener = document.getElementById("btnDetenerMarcha");
-        const btnReanudar = document.getElementById("btnReanudarMarcha");
-        const formDetencion = document.getElementById("formDetencion");
-
-        if (formDetencion) formDetencion.style.display = "none"; // Ocultar formulario de detención por defecto
-
-        if (estadoViajeActual === "Por Iniciar") {
-            if (dot) {
-                dot.className = "status-dot-ruta";
-                dot.style.backgroundColor = "#64748b";
-            }
-            if (txt) {
-                txt.innerText = "ESPERANDO SALIDA";
-                txt.className = "status-value text-gray-500";
-            }
-            if (btnDetener) btnDetener.style.display = "flex";
-            if (btnReanudar) btnReanudar.style.display = "none";
-        } else if (estadoViajeActual === "Detenido") {
-            if (dot) {
-                dot.className = "status-dot-ruta pulsing-red";
-                dot.style.backgroundColor = "";
-            }
-            if (txt) {
-                txt.innerText = "UNIDAD DETENIDA";
-                txt.className = "status-value text-red";
-            }
-            if (btnDetener) btnDetener.style.display = "none";
-            if (btnReanudar) btnReanudar.style.display = "flex";
-        } else if (estadoViajeActual === "En Curso") {
-            if (dot) {
-                dot.className = "status-dot-ruta pulsing-green";
-                dot.style.backgroundColor = "";
-            }
-            if (txt) {
-                txt.innerText = "EN RUTA";
-                txt.className = "status-value text-green";
-            }
-            if (btnDetener) btnDetener.style.display = "flex";
-            if (btnReanudar) btnReanudar.style.display = "none";
-        }
-
-        // 3. Renderizar Paradas y Conductores PASANDO LOS LOGS
-        renderizarParadasRuta(viaje, logs);
-        renderizarConductoresRuta(viaje, logs);
+        const { viaje, auth } = await _obtenerViajeRuta(idViaje);
+        _renderRuta(viaje, auth, folioViaje);
 
         Swal.close();
         const modal = document.getElementById("modalSeguimientoRuta");
         if (modal) {
             modal.style.display = "flex";
             setTimeout(() => modal.classList.add("active"), 10);
+            const body = modal.querySelector(".ruta-body");
+            if (body) body.scrollTop = 0;
         }
     } catch (error) {
         Swal.fire("Error", error.message, "error");
     }
 }
-// Función maestra para guardar eventos (CON RETORNO DE PROMESA PARA BLOQUEAR DOBLE CLIC)
+
+// Vuelve a pedir el viaje y repinta todo (después de cada acción)
+async function _refrescarRuta() {
+    if (!viajeRutaActivoId) return;
+    try {
+        const { viaje, auth } = await _obtenerViajeRuta(viajeRutaActivoId);
+        _renderRuta(viaje, auth);
+    } catch (error) {
+        console.error("Error refrescando ruta:", error);
+    }
+}
+
+function _renderRuta(viaje, auth, folioViaje) {
+    viajeRutaActual = viaje;
+    authRutaActual = auth || {};
+    viajeRutaActivoId = viaje.id;
+
+    const logs = _logsOrdenadosRuta(viaje.logs);
+
+    const lblRutaViaje = document.getElementById("lblRutaViaje");
+    if (lblRutaViaje) lblRutaViaje.innerText = viaje.folio || folioViaje || "";
+
+    estadoViajeActual = _estadoRutaDesdeBD(viaje.journey_status);
+
+    _pintarResumenRuta(viaje);
+    _pintarEstadoRuta();
+    actualizarBotonPrincipalRuta();
+    renderizarParadasRuta(viaje, logs);
+    renderizarConductoresRuta(viaje, logs);
+    _pintarZonaCancelar(viaje, authRutaActual);
+}
+
+// ── 1. Resumen: Salida → Llegada y unidades ───────────────────────────
+function _pintarResumenRuta(viaje) {
+    const cont = document.getElementById("rutaResumen");
+    if (!cont) return;
+
+    const origen = viaje.origin_address || "Origen no especificado";
+    const destino =
+        viaje.destination_address || viaje.specific_destination || viaje.destination_region || "Destino no especificado";
+    const salida = [_fechaDMARuta(viaje.start_date), _horaTextoRuta(viaje.start_time)].filter(Boolean).join(" · ");
+    const llegada = [_fechaDMARuta(viaje.end_date), _horaTextoRuta(viaje.end_time)].filter(Boolean).join(" · ");
+
+    const unidades = (viaje.units || [])
+        .map((u) => {
+            const tipo = (u.unit_type || "").toLowerCase();
+            const icono = tipo.includes("pesada") ? "fa-truck" : tipo.includes("particular") ? "fa-car-side" : "fa-car";
+            return `<span class="ruta-chip"><i class="fas ${icono}"></i> ${_escaparHtml(u.economic_number || "S/N")}
+                        <small>${_escaparHtml(u.driver_name || "Sin conductor")}</small></span>`;
+        })
+        .join("");
+
+    cont.innerHTML = `
+        <div class="ruta-resumen-trayecto">
+            <div class="ruta-resumen-punto">
+                <span class="ruta-resumen-tag tag-salida"><i class="fas fa-circle-dot"></i> Salida</span>
+                <strong>${_escaparHtml(origen)}</strong>
+                ${salida ? `<small><i class="far fa-clock"></i> ${salida}</small>` : ""}
+            </div>
+            <div class="ruta-resumen-flecha" aria-hidden="true"><i class="fas fa-arrow-right"></i></div>
+            <div class="ruta-resumen-punto">
+                <span class="ruta-resumen-tag tag-llegada"><i class="fas fa-flag-checkered"></i> Llegada</span>
+                <strong>${_escaparHtml(destino)}</strong>
+                ${llegada ? `<small><i class="far fa-clock"></i> ${llegada}</small>` : ""}
+            </div>
+        </div>
+        ${unidades ? `<div class="ruta-resumen-unidades">${unidades}</div>` : ""}
+    `;
+}
+
+// ── 2. Estado actual + botones de incidencia ──────────────────────────
+function _pintarEstadoRuta() {
+    const cfg = _ESTADOS_RUTA[estadoViajeActual] || _ESTADOS_RUTA["Por Iniciar"];
+    const card = document.getElementById("rutaEstadoCard");
+    const dot = document.getElementById("dotEstado");
+    const txt = document.getElementById("txtEstadoActual");
+    const btnDetener = document.getElementById("btnDetenerMarcha");
+    const btnReanudar = document.getElementById("btnReanudarMarcha");
+    const formDetencion = document.getElementById("formDetencion");
+    const btnMain = document.getElementById("btnMainViaje");
+
+    if (card) card.dataset.estado = cfg.clave;
+    if (dot) {
+        dot.className = cfg.dot;
+        dot.style.backgroundColor = estadoViajeActual === "Por Iniciar" ? "#64748b" : "";
+    }
+    if (txt) {
+        txt.innerText = cfg.texto;
+        txt.className = cfg.clase;
+    }
+    if (formDetencion) formDetencion.style.display = "none";
+
+    const finalizado = estadoViajeActual === "Finalizado";
+    if (btnMain) btnMain.style.display = finalizado ? "none" : "flex";
+
+    if (btnDetener) {
+        btnDetener.style.display = estadoViajeActual === "Detenido" || finalizado ? "none" : "flex";
+        btnDetener.classList.toggle("ruta-btn-bloqueado", estadoViajeActual === "Por Iniciar");
+    }
+    if (btnReanudar) btnReanudar.style.display = estadoViajeActual === "Detenido" ? "flex" : "none";
+}
+
+// Se conserva por compatibilidad con llamadas antiguas
+function actualizarIndicadorEstadoUI() {
+    _pintarEstadoRuta();
+}
+
+function actualizarBotonPrincipalRuta() {
+    const btnMain = document.getElementById("btnMainViaje");
+    if (!btnMain) return;
+    if (estadoViajeActual === "Por Iniciar") {
+        btnMain.innerHTML = '<i class="fas fa-play"></i> Iniciar Viaje';
+        btnMain.style.background = "var(--primary-blue)";
+    } else {
+        btnMain.innerHTML = '<i class="fas fa-flag-checkered"></i> Finalizar Viaje';
+        btnMain.style.background = "#166534";
+    }
+}
+
+// ── 5. Progreso del trayecto: Salida → eventos programados → Llegada ──
+function renderizarParadasRuta(viaje, logs) {
+    const contenedor = document.getElementById("contenedorParadasProgramadas");
+    if (!contenedor) return;
+    logs = _logsOrdenadosRuta(logs);
+
+    let paradas = [];
+    try {
+        paradas = viaje.planned_stops
+            ? typeof viaje.planned_stops === "string"
+                ? JSON.parse(viaje.planned_stops)
+                : viaje.planned_stops
+            : [];
+    } catch (e) {
+        paradas = [];
+    }
+    if (!Array.isArray(paradas)) paradas = [];
+
+    // Cada registro de parada en la bitácora se asigna a UNA parada (sirve si hay lugares repetidos)
+    const logsParada = logs.filter((l) => l.event_type === "parada");
+    _paradasRuta = paradas.map((p, idx) => {
+        const lugar = p.lugar || `Evento ${idx + 1}`;
+        const pos = logsParada.findIndex((l) => (l.description || "").includes(lugar));
+        const log = pos >= 0 ? logsParada.splice(pos, 1)[0] : null;
+        return { idx, lugar, motivo: p.motivo || "", log, hecho: !!log };
+    });
+
+    const iniciado = estadoViajeActual !== "Por Iniciar";
+    const finalizado = estadoViajeActual === "Finalizado";
+
+    const items = [
+        {
+            tipo: "salida",
+            titulo: "Salida",
+            lugar: viaje.origin_address || "Origen",
+            hecho: iniciado,
+            icono: "fa-play",
+        },
+        ..._paradasRuta.map((p) => ({
+            tipo: "parada",
+            idx: p.idx,
+            titulo: p.motivo || "Evento programado",
+            lugar: p.lugar,
+            hecho: p.hecho,
+            icono: _iconoParadaRuta(p.motivo),
+        })),
+        {
+            tipo: "llegada",
+            titulo: "Llegada",
+            lugar: viaje.destination_address || viaje.specific_destination || viaje.destination_region || "Destino",
+            hecho: finalizado,
+            icono: "fa-flag-checkered",
+        },
+    ];
+
+    const siguiente = items.findIndex((it) => !it.hecho);
+    const hechos = items.filter((it) => it.hecho).length;
+
+    contenedor.innerHTML = items
+        .map((it, i) => {
+            const clases = ["ruta-tl-item", `tl-${it.tipo}`];
+            if (it.hecho) clases.push("hecho");
+            if (i === siguiente && iniciado && !finalizado) clases.push("siguiente");
+
+            const boton =
+                it.tipo === "parada" && !it.hecho && !finalizado
+                    ? `<button type="button" class="btn-tl-registrar" onclick="marcarParada(${it.idx}, this)">
+                           <i class="fas fa-check"></i> Registrar
+                       </button>`
+                    : "";
+
+            return `
+                <div class="${clases.join(" ")}">
+                    <div class="ruta-tl-marca"><i class="fas ${it.hecho ? "fa-check" : it.icono}"></i></div>
+                    <div class="ruta-tl-cuerpo">
+                        <div class="ruta-tl-titulo">${_escaparHtml(it.titulo)}</div>
+                        <div class="ruta-tl-lugar"><i class="fas fa-map-marker-alt"></i> ${_escaparHtml(it.lugar)}</div>
+                    </div>
+                    ${boton}
+                </div>`;
+        })
+        .join("");
+
+    if (_paradasRuta.length === 0) {
+        contenedor.insertAdjacentHTML(
+            "beforeend",
+            `<p class="ruta-vacio"><i class="fas fa-info-circle"></i> Este viaje no tiene eventos programados en ruta.</p>`
+        );
+    }
+
+    const badge = document.getElementById("rutaProgresoBadge");
+    const barra = document.getElementById("rutaProgresoBarra");
+    if (badge) {
+        const paradasHechas = _paradasRuta.filter((p) => p.hecho).length;
+        badge.innerText = _paradasRuta.length ? `${paradasHechas}/${_paradasRuta.length} eventos` : "";
+    }
+    if (barra) barra.style.width = `${Math.round((hechos / items.length) * 100)}%`;
+}
+
+function _iconoParadaRuta(motivo) {
+    const m = (motivo || "").toLowerCase();
+    if (m.includes("alimento")) return "fa-utensils";
+    if (m.includes("combustible")) return "fa-gas-pump";
+    if (m.includes("aseguramiento")) return "fa-shield-alt";
+    if (m.includes("descanso")) return "fa-bed";
+    return "fa-map-pin";
+}
+
+function marcarParada(idx, botonElemento) {
+    if (estadoViajeActual === "Por Iniciar")
+        return Swal.fire("Aviso", "Debes iniciar el viaje para registrar eventos.", "info");
+    if (estadoViajeActual === "Detenido")
+        return Swal.fire(
+            "Viaje Detenido",
+            "No puedes registrar eventos mientras la unidad tenga una incidencia. Reanuda la ruta primero.",
+            "warning"
+        );
+
+    const parada = _paradasRuta.find((p) => p.idx === idx);
+    if (!parada || parada.hecho) return;
+
+    Swal.fire({
+        title: "¿Confirmar evento?",
+        html: `Se registrará <b>${_escaparHtml(parada.motivo || "el evento")}</b> en <b>${_escaparHtml(parada.lugar)}</b>.`,
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonColor: "#1e3c72",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Sí, registrar",
+        cancelButtonText: "Regresar",
+        showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: async () => {
+            try {
+                return await guardarEventoBackend(
+                    "parada",
+                    "Evento Realizado",
+                    `Ubicación: ${parada.lugar} | Motivo: ${parada.motivo}`
+                );
+            } catch (error) {
+                Swal.showValidationMessage(`Error: ${error.message || error}`);
+            }
+        },
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        if (botonElemento) botonElemento.disabled = true;
+        cargarViajes(currentPage, true);
+        await _refrescarRuta();
+        _toastRuta("success", "Evento registrado");
+    });
+}
+
+// ── 6. Relevo de conductor (unidad 1) ─────────────────────────────────
+function renderizarConductoresRuta(viaje, logs) {
+    const seccionRelevo = document.getElementById("seccionRelevoRuta");
+    const contenedor = document.getElementById("contenedorRelevoConductor");
+    if (!seccionRelevo || !contenedor) return;
+    contenedor.innerHTML = "";
+
+    const unidad1 = viaje.units && viaje.units.length > 0 ? viaje.units[0] : null;
+    let passengers = unidad1?.passengers || [];
+    if (typeof passengers === "string") {
+        try {
+            passengers = JSON.parse(passengers);
+        } catch (e) {
+            passengers = [];
+        }
+    }
+    const relevoOriginal = Array.isArray(passengers)
+        ? passengers.find((p) => p.is_relay || p.role === "second_driver")
+        : null;
+
+    if (!unidad1 || !relevoOriginal || estadoViajeActual === "Finalizado") {
+        seccionRelevo.style.display = "none";
+        return;
+    }
+
+    seccionRelevo.style.display = "block";
+
+    // Número impar de cambios = va manejando el relevo; par = el conductor principal
+    const cambios = (logs || []).filter((l) => l.event_type === "relevo");
+    const conductorOriginal = unidad1.driver_name || "Conductor";
+    let alVolante = conductorOriginal;
+    let descansando = relevoOriginal.name || "Relevo";
+    if (cambios.length % 2 !== 0) {
+        alVolante = descansando;
+        descansando = conductorOriginal;
+    }
+
+    contenedor.innerHTML = `
+        <div class="conductor-swap-box" id="cajaRelevoActivo">
+            <div class="driver-info">
+                <span>Al volante</span>
+                <strong id="lblConductorAlVolante">${_escaparHtml(alVolante)}</strong>
+            </div>
+            <button type="button" class="btn-swap" onclick="ejecutarRelevo()"><i class="fas fa-exchange-alt"></i> Cambiar</button>
+            <div class="driver-info">
+                <span>Descansando</span>
+                <strong id="lblConductorDescansando">${_escaparHtml(descansando)}</strong>
+            </div>
+        </div>
+        <div class="ruta-relevo-meta">
+            ${cambios.length ? `${cambios.length} relevo(s) registrado(s)` : "Aún no se registran relevos"}
+        </div>
+        ${_avisoRelevoRuta()}
+    `;
+    const btnSwap = contenedor.querySelector(".btn-swap");
+    if (btnSwap) btnSwap.classList.toggle("bloqueado", !!contenedor.querySelector(".ruta-relevo-aviso"));
+}
+
+// El cambio de conductor solo se permite después de registrar un evento en ruta.
+// Regla: desde el último relevo (o desde la salida) debe existir al menos un evento registrado.
+// Si ya no quedan eventos pendientes (o el viaje no tiene eventos programados) se permite.
+function _validarRelevoRuta() {
+    const logs = _logsOrdenadosRuta(viajeRutaActual?.logs);
+    let desde = -1;
+    logs.forEach((l, i) => {
+        if (l.event_type === "relevo" || l.event_type === "in_progress") desde = i;
+    });
+    const eventoDesde = logs.slice(desde + 1).some((l) => l.event_type === "parada");
+    const pendiente = _paradasRuta.find((p) => !p.hecho) || null;
+    return { permitido: eventoDesde || !pendiente, pendiente };
+}
+
+function _avisoRelevoRuta() {
+    if (estadoViajeActual !== "En Curso") return "";
+    const { permitido, pendiente } = _validarRelevoRuta();
+    if (permitido) return "";
+    return `<div class="ruta-relevo-aviso"><i class="fas fa-circle-info"></i>
+                <span>Registra el evento <b>${_escaparHtml(pendiente.lugar)}</b> para habilitar el cambio de conductor.</span></div>`;
+}
+
+function ejecutarRelevo() {
+    if (estadoViajeActual === "Por Iniciar")
+        return Swal.fire("Aviso", "Inicia el viaje para registrar el relevo.", "info");
+    if (estadoViajeActual === "Detenido")
+        return Swal.fire("Viaje Detenido", "No puedes cambiar de conductor mientras la unidad esté detenida.", "warning");
+
+    const validacion = _validarRelevoRuta();
+    if (!validacion.permitido) {
+        const ev = validacion.pendiente;
+        return Swal.fire({
+            icon: "info",
+            title: "Primero registra el evento",
+            html: `El cambio de conductor se hace en un evento de la ruta.<br><br>
+                   Registra primero <b>${_escaparHtml(ev.motivo || "el evento")}</b> en <b>${_escaparHtml(ev.lugar)}</b>
+                   y después realiza el cambio de conductor.`,
+            confirmButtonColor: "#1e3c72",
+            confirmButtonText: "Entendido",
+        });
+    }
+
+    const lblDescansando = document.getElementById("lblConductorDescansando");
+    const proximoConductor = lblDescansando ? lblDescansando.innerText : "";
+
+    Swal.fire({
+        title: "¿Confirmar cambio?",
+        html: `Se registrará que <b>${_escaparHtml(proximoConductor)}</b> toma el volante.`,
+        icon: "question",
+        showCancelButton: true,
+        confirmButtonColor: "#d67e29",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Sí, cambiar",
+        cancelButtonText: "Regresar",
+        showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        preConfirm: async () => {
+            try {
+                return await guardarEventoBackend(
+                    "relevo",
+                    "Cambio de Conductor",
+                    `El conductor ${proximoConductor} ha tomado el volante.`
+                );
+            } catch (error) {
+                Swal.showValidationMessage(`Error: ${error.message || error}`);
+            }
+        },
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        cargarViajes(currentPage, true);
+        await _refrescarRuta();
+        _toastRuta("success", "Relevo registrado");
+    });
+}
+
+// ── 7. Zona de cancelación ────────────────────────────────────────────
+function _pintarZonaCancelar(viaje, auth) {
+    const zona = document.getElementById("rutaZonaCancelar");
+    if (!zona) return;
+    const vivo = !["completed", "cancelled", "no_procede"].includes(viaje.journey_status);
+    const involucrado = auth.is_creator || auth.is_participant || auth.can_approve;
+    zona.style.display = viaje.approval_status === "approved" && vivo && involucrado ? "flex" : "none";
+}
+
+function cancelarViajeDesdeRuta() {
+    if (!viajeRutaActual) return;
+    cancelarViajeConConfirmacion(viajeRutaActual.id, viajeRutaActual.folio, {
+        desdeRuta: true,
+        estado: estadoViajeActual,
+    });
+}
+
+function cerrarModalRuta() {
+    const modal = document.getElementById("modalSeguimientoRuta");
+    if (!modal) return;
+    modal.classList.remove("active");
+    setTimeout(() => {
+        modal.style.display = "none";
+        viajeRutaActual = null;
+        // RECARGAR LA TABLA HASTA QUE SE CIERRA EL MODAL
+        cargarViajes(currentPage);
+    }, 300);
+}
+
+function _toastRuta(icono, titulo) {
+    Swal.fire({
+        toast: true,
+        position: "top-end",
+        icon: icono,
+        title: titulo,
+        showConfirmButton: false,
+        timer: 2000,
+    });
+}
+
+// ====================================================================
+// CANCELAR VIAJE — DOBLE CONFIRMACIÓN (motivo + escribir CANCELAR)
+// Se usa desde la Ruta y desde el modal de lectura (GV pendiente)
+// ====================================================================
+const MOTIVOS_CANCELACION = [
+    "Operación cancelada por el cliente",
+    "Operación suspendida",
+    "Operación reprogramada",
+    "Cambio de planes operativos",
+    "Unidad no disponible",
+    "Falla mecánica",
+    "Personal no disponible",
+    "Condiciones climáticas adversas",
+    "Condiciones de seguridad en la ruta",
+    "Otro",
+];
+
+async function cancelarViajeConConfirmacion(viajeId, folio, opciones = {}) {
+    if (!viajeId) return;
+    const enRuta = opciones.estado === "En Curso" || opciones.estado === "Detenido";
+    const folioTxt = folio ? `<b>${_escaparHtml(folio)}</b>` : "este GV";
+
+    // ── PASO 1: motivo ──
+    const paso1 = await Swal.fire({
+        title: "Cancelar viaje",
+        icon: "warning",
+        html: `
+            <div class="swal-cancelar">
+                <p class="swal-cancelar-intro">
+                    Vas a cancelar ${folioTxt}.
+                    ${enRuta ? `<br><span class="swal-cancelar-alerta"><i class="fas fa-exclamation-triangle"></i> El viaje está <b>en ruta</b>: se cerrará la bitácora.</span>` : ""}
+                </p>
+                <label for="swalMotivoCancelar">Motivo de la cancelación <span>*</span></label>
+                <select id="swalMotivoCancelar" class="swal-cancelar-campo">
+                    <option value="">-- Selecciona un motivo --</option>
+                    ${MOTIVOS_CANCELACION.map((m) => `<option value="${m}">${m}</option>`).join("")}
+                </select>
+                <label for="swalDetalleCancelar">Detalle <small>(obligatorio si eliges "Otro")</small></label>
+                <textarea id="swalDetalleCancelar" class="swal-cancelar-campo" rows="3" maxlength="300"
+                    placeholder="Describe brevemente qué pasó"></textarea>
+            </div>`,
+        showCancelButton: true,
+        confirmButtonText: "Continuar",
+        cancelButtonText: "Regresar",
+        confirmButtonColor: "#c62828",
+        cancelButtonColor: "#6c757d",
+        focusConfirm: false,
+        preConfirm: () => {
+            const motivo = document.getElementById("swalMotivoCancelar").value;
+            const detalle = document.getElementById("swalDetalleCancelar").value.trim();
+            if (!motivo) {
+                Swal.showValidationMessage("Selecciona el motivo de la cancelación.");
+                return false;
+            }
+            if (motivo === "Otro" && detalle.length < 10) {
+                Swal.showValidationMessage("Describe el motivo (mínimo 10 caracteres).");
+                return false;
+            }
+            return { motivo, detalle };
+        },
+    });
+    if (!paso1.isConfirmed) return;
+
+    const { motivo, detalle } = paso1.value;
+    const textoMotivo = detalle ? (motivo === "Otro" ? detalle : `${motivo} — ${detalle}`) : motivo;
+
+    // ── PASO 2: confirmación final escribiendo CANCELAR ──
+    const paso2 = await Swal.fire({
+        title: "Confirmación final",
+        icon: "error",
+        html: `
+            <div class="swal-cancelar">
+                <div class="swal-cancelar-resumen">
+                    <div><span>GV</span><b>${folio ? _escaparHtml(folio) : "—"}</b></div>
+                    <div><span>Motivo</span><b>${_escaparHtml(textoMotivo)}</b></div>
+                </div>
+                <p class="swal-cancelar-intro">Esta acción <b>no se puede deshacer</b>. Escribe <b>CANCELAR</b> para confirmar.</p>
+            </div>`,
+        input: "text",
+        inputPlaceholder: "CANCELAR",
+        inputAttributes: { autocapitalize: "characters", autocomplete: "off", autocorrect: "off", spellcheck: "false" },
+        showCancelButton: true,
+        confirmButtonText: "Sí, cancelar definitivamente",
+        cancelButtonText: "No, regresar",
+        confirmButtonColor: "#c62828",
+        cancelButtonColor: "#6c757d",
+        showLoaderOnConfirm: true,
+        allowOutsideClick: () => !Swal.isLoading(),
+        inputValidator: (valor) =>
+            (valor || "").trim().toUpperCase() !== "CANCELAR" ? "Escribe CANCELAR para confirmar." : undefined,
+        preConfirm: async () => {
+            try {
+                const response = await fetch(`/qhse/management/journeys/${viajeId}/approval-status`, {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ approval_status: "cancelled", motivo: textoMotivo }),
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || data.success === false) {
+                    throw new Error(data.message || "No se pudo cancelar el viaje.");
+                }
+                return data;
+            } catch (error) {
+                Swal.showValidationMessage(error.message || String(error));
+            }
+        },
+    });
+    if (!paso2.isConfirmed) return;
+
+    await Swal.fire({
+        icon: "success",
+        title: "Viaje cancelado",
+        text: "Quedó registrado en el historial con el motivo indicado.",
+        confirmButtonColor: "#1e3c72",
+    });
+
+    if (opciones.desdeRuta) {
+        cerrarModalRuta(); // ya recarga la tabla al cerrar
+    } else {
+        cerrarModalLectura();
+        cargarViajes(currentPage);
+    }
+}
+
 async function guardarEventoBackend(tipo, titulo, descripcion) {
     if (!viajeRutaActivoId) throw new Error("Sin viaje activo");
 
@@ -8606,348 +9185,235 @@ async function guardarEventoBackend(tipo, titulo, descripcion) {
     }
     return await response.json();
 }
-function renderizarParadasRuta(viaje, logs) {
-    const contenedor = document.getElementById("contenedorParadasProgramadas");
-    contenedor.innerHTML = "";
+// ====================================================================
+// HISTORIAL DE ACTIVIDAD — resumen, filtros y eventos agrupados por día
+// ====================================================================
+const _HIST_TIPOS = {
+    created: { icono: "fa-file-signature", color: "#1d4ed8", grupo: "solicitud" },
+    approved: { icono: "fa-check", color: "#15803d", grupo: "solicitud" },
+    rejected: { icono: "fa-xmark", color: "#b91c1c", grupo: "solicitud" },
+    cancelled: { icono: "fa-ban", color: "#b91c1c", grupo: "solicitud" },
+    approver_changed: { icono: "fa-user-pen", color: "#1d4ed8", grupo: "solicitud" },
+    edited: { icono: "fa-pen-to-square", color: "#0f766e", grupo: "solicitud" },
+    in_progress: { icono: "fa-play", color: "#1e3a8a", grupo: "ruta" },
+    parada: { icono: "fa-location-dot", color: "#d67e29", grupo: "ruta" },
+    relevo: { icono: "fa-arrows-rotate", color: "#4f46e5", grupo: "ruta" },
+    completed: { icono: "fa-flag-checkered", color: "#166534", grupo: "ruta" },
+    detencion: { icono: "fa-hand", color: "#c62828", grupo: "incidencias" },
+    reanudacion: { icono: "fa-play", color: "#4d7c0f", grupo: "incidencias" },
+};
 
-    let paradas = [];
-    if (viaje.planned_stops) {
-        paradas =
-            typeof viaje.planned_stops === "string"
-                ? JSON.parse(viaje.planned_stops)
-                : viaje.planned_stops;
-    }
-
-    if (!paradas || paradas.length === 0) {
-        contenedor.innerHTML = `<p style="color:#64748b; font-size:13px; font-style:italic;">No hay eventos programados para este viaje.</p>`;
-        return;
-    }
-
-    paradas.forEach((parada, index) => {
-        let icon = "fa-map-pin";
-        if (parada.motivo.includes("Alimentos")) icon = "fa-utensils";
-        if (parada.motivo.includes("Combustible")) icon = "fa-gas-pump";
-        if (parada.motivo.includes("Aseguramiento")) icon = "fa-shield-alt";
-
-        // VERIFICAMOS EN LOS LOGS SI ESTA PARADA YA FUE MARCADA
-        const logParada = logs.find(
-            (l) => l.event_type === "parada" && l.description.includes(parada.lugar)
-        );
-        const isCompleted = !!logParada; // true si ya existe en la bitácora
-
-        const cardClass = isCompleted ? "parada-card completed" : "parada-card";
-        const btnDisabled = isCompleted ? "disabled" : "";
-        const btnIcon = isCompleted
-            ? '<i class="fas fa-check-double"></i>'
-            : '<i class="fas fa-check"></i>';
-
-        const cardHtml = `
-            <div class="${cardClass}" id="card-parada-${index}">
-                <div class="parada-info">
-                    <strong><i class="fas fa-map-marker-alt" style="color:var(--primary-orange)"></i> ${parada.lugar}</strong>
-                    <span><i class="fas ${icon}" style="color:#64748b;"></i> Motivo: ${parada.motivo}</span>
-                </div>
-                <button class="btn-check-parada" ${btnDisabled} onclick="marcarParada('card-parada-${index}', '${parada.lugar}', '${parada.motivo}', this)">
-                    ${btnIcon}
-                </button>
-            </div>
-        `;
-        contenedor.insertAdjacentHTML("beforeend", cardHtml);
-    });
-}
-function renderizarConductoresRuta(viaje, logs) {
-    const seccionRelevo = document.getElementById("seccionRelevoRuta");
-    const contenedor = document.getElementById("contenedorRelevoConductor");
-    contenedor.innerHTML = "";
-
-    const unidad1 = viaje.units && viaje.units.length > 0 ? viaje.units[0] : null;
-    if (!unidad1) {
-        seccionRelevo.style.display = "none";
-        return;
-    }
-
-    const conductorOriginal = unidad1.driver_name;
-    let relevoOriginal = null;
-
-    if (unidad1.passengers && Array.isArray(unidad1.passengers)) {
-        relevoOriginal = unidad1.passengers.find(
-            (p) => p.is_relay || p.role === "second_driver"
-        );
-    }
-
-    if (relevoOriginal) {
-        seccionRelevo.style.display = "block";
-
-        // CONTAMOS LOS CAMBIOS EN EL HISTORIAL PARA SABER QUIÉN ESTÁ AL VOLANTE
-        const cantidadCambios = logs.filter(
-            (l) => l.event_type === "relevo"
-        ).length;
-
-        // Si hay un número impar de cambios, el relevo va manejando. Si es par (0, 2, 4...), va el principal.
-        let actualAlVolante = conductorOriginal;
-        let actualDescansando = relevoOriginal.name;
-
-        if (cantidadCambios % 2 !== 0) {
-            actualAlVolante = relevoOriginal.name;
-            actualDescansando = conductorOriginal;
-        }
-
-        contenedor.innerHTML = `
-            <div class="conductor-swap-box" id="cajaRelevoActivo">
-                <div class="driver-info">
-                    <span>Al Volante</span>
-                    <strong id="lblConductorAlVolante">${actualAlVolante}</strong>
-                </div>
-                <button class="btn-swap" onclick="ejecutarRelevo()"><i class="fas fa-exchange-alt"></i> Cambiar</button>
-                <div class="driver-info">
-                    <span>Relevo</span>
-                    <strong id="lblConductorDescansando">${actualDescansando}</strong>
-                </div>
-            </div>
-        `;
-    } else {
-        seccionRelevo.style.display = "none";
-    }
-}
-// Actualiza el texto verde/rojo según el estado para mantener congruencia
-function actualizarIndicadorEstadoUI() {
-    const dot = document.getElementById("dotEstado");
-    const txt = document.getElementById("txtEstadoActual");
-
-    if (estadoViajeActual === "Por Iniciar") {
-        dot.className = "status-dot-ruta";
-        dot.style.backgroundColor = "#64748b"; // Gris
-        txt.innerText = "ESPERANDO SALIDA";
-        txt.className = "status-value text-gray-500";
-    } else if (estadoViajeActual === "En Curso") {
-        dot.className = "status-dot-ruta pulsing-green";
-        dot.style.backgroundColor = "";
-        txt.innerText = "EN RUTA";
-        txt.className = "status-value text-green";
-    }
-}
-
-// Y un ligero cambio en tu botón de Iniciar Viaje para que actualice el UI
-function cerrarModalRuta() {
-    const modal = document.getElementById("modalSeguimientoRuta");
-    modal.classList.remove("active");
-    setTimeout(() => {
-        modal.style.display = "none";
-        // RECARGAR LA TABLA HASTA QUE SE CIERRA EL MODAL
-        cargarViajes(currentPage);
-    }, 300);
-}
+let _histLogs = [];
 
 async function abrirModalHistorial(folioViaje) {
-    document.getElementById("lblHistorialViaje").innerText = folioViaje;
-    const modal = document.getElementById("modalHistorialActividad");
-    const timeline = document.getElementById("timelineHistorialGlobal");
+    const idViaje = arguments.length > 1 ? arguments[0] : folioViaje;
+    const folioReal = arguments.length > 1 ? arguments[1] : folioViaje;
 
-    timeline.innerHTML = `<div style="text-align:center; padding: 20px; color:#6c757d;"><i class="fas fa-spinner fa-spin"></i> Cargando historial...</div>`;
+    const modal = document.getElementById("modalHistorialActividad");
+    const lista = document.getElementById("timelineHistorialGlobal");
+    const resumen = document.getElementById("historialResumen");
+
+    document.getElementById("lblHistorialViaje").innerText = folioReal;
+    resumen.innerHTML = "";
+    lista.innerHTML = `<div class="hist-vacio"><i class="fas fa-spinner fa-spin"></i> Cargando historial...</div>`;
     modal.style.display = "flex";
     setTimeout(() => modal.classList.add("active"), 10);
 
     try {
-        const idViaje = arguments.length > 1 ? arguments[0] : folioViaje;
-        const folioReal = arguments.length > 1 ? arguments[1] : folioViaje;
-        document.getElementById("lblHistorialViaje").innerText = folioReal;
-
         const response = await fetch(`/qhse/management/journeys/${idViaje}`);
         const result = await response.json();
+        if (!result.success) throw new Error(result.message || "Sin datos");
 
-        timeline.innerHTML = "";
+        const viaje = result.data;
+        _histLogs = _logsOrdenadosRuta(viaje.logs);
 
-        if (result.success && result.data.logs && result.data.logs.length > 0) {
-            // 1. DIBUJAR LA LÍNEA DE TIEMPO NORMAL
-            result.data.logs.forEach((log) => {
-                let colorClass = "bg-blue-base";
-                let iconClass = "fas fa-info-circle";
-                let textColor = "#1d4ed8";
+        _pintarResumenHistorial(viaje, _histLogs);
 
-                if (log.event_type === "created") {
-                    colorClass = "bg-blue-base";
-                    iconClass = "fas fa-file-signature";
-                    textColor = "#1d4ed8";
-                }
-                if (log.event_type === "approved") {
-                    colorClass = "bg-green-approve";
-                    iconClass = "fas fa-check-circle";
-                    textColor = "#047857";
-                }
-                if (log.event_type === "rejected" || log.event_type === "cancelled") {
-                    colorClass = "bg-danger-red";
-                    iconClass = "fas fa-ban";
-                    textColor = "#b91c1c";
-                }
-                if (log.event_type === "in_progress") {
-                    colorClass = "bg-blue-dark";
-                    iconClass = "fas fa-truck-fast";
-                    textColor = "#1e3a8a";
-                }
-                if (log.event_type === "parada") {
-                    colorClass = "bg-warning-yellow";
-                    iconClass = "fas fa-location-dot";
-                    textColor = "#a16207";
-                }
-                if (log.event_type === "relevo") {
-                    colorClass = "bg-warning-orange";
-                    iconClass = "fas fa-users-gear";
-                    textColor = "#c2410c";
-                }
-                if (log.event_type === "detencion") {
-                    colorClass = "bg-danger-dark";
-                    iconClass = "fas fa-exclamation-triangle";
-                    textColor = "#7f1d1d";
-                }
-                if (log.event_type === "reanudacion") {
-                    colorClass = "bg-green-resume";
-                    iconClass = "fas fa-play-circle";
-                    textColor = "#4d7c0f";
-                }
-                if (log.event_type === "completed") {
-                    colorClass = "bg-green-finish";
-                    iconClass = "fas fa-flag-checkered";
-                    textColor = "#14532d";
-                }
-                if (log.event_type === "approver_changed") {
-                    colorClass = "bg-blue-base";
-                    iconClass = "fas fa-user-edit";
-                    textColor = "#1d4ed8";
-                }
-                // ✏️ NUEVO: Edición del GV
-                let iconStyle = "";
-                if (log.event_type === "edited") {
-                    colorClass = "";
-                    iconStyle = "background-color: #0f766e;";
-                    iconClass = "fas fa-pen-to-square";
-                    textColor = "#115e59";
-                }
-                const fechaObj = new Date(log.event_time || log.created_at);
-                const fechaFormat =
-                    fechaObj.toLocaleDateString("es-MX", {
-                        day: "2-digit",
-                        month: "short",
-                    }) +
-                    ", " +
-                    fechaObj.toLocaleTimeString("es-MX", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                    });
-
-                // 👤 NUEVO: Quién hizo la acción
-                const nombreUsuario = _escaparHtml(log.user_name || "Sistema");
-                const descripcionHtml = _escaparHtml(log.description || "").replace(/\n/g, "<br>");
-
-                const htmlExtra = `
-                    <div class="timeline-item">
-                        <div class="timeline-icon ${colorClass}" style="${iconStyle}">
-                            <i class="${iconClass}"></i>
-                        </div>
-                        <div class="timeline-content">
-                            <h4 style="color: ${textColor}">${_escaparHtml(log.title || "")}</h4>
-                            <span class="timeline-time" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-                                <span><i class="far fa-clock"></i> ${fechaFormat}</span>
-                                <span style="background: #f1f5f9; color: #334155; padding: 2px 8px; border-radius: 10px; font-weight: 600;">
-                                    <i class="fas fa-user"></i> ${nombreUsuario}
-                                </span>
-                            </span>
-                            <p>${descripcionHtml}</p>
-                        </div>
-                    </div>
-                `;
-                timeline.insertAdjacentHTML("beforeend", htmlExtra);
-            });
-
-            // ====================================================================
-            // 2. NUEVA LÓGICA: COMPARATIVA DE TIEMPOS (DISEÑO COMPACTO Y MODERNO)
-            // ====================================================================
-            const logInicio = result.data.logs.find(
-                (l) => l.event_type === "in_progress"
-            );
-            const logFin = result.data.logs.find((l) => l.event_type === "completed");
-            const tiempoEstimadoStr = result.data.estimated_duration;
-
-            if (logInicio && logFin && tiempoEstimadoStr) {
-                // Calcular tiempo real en minutos
-                const fechaInicio = new Date(logInicio.created_at);
-                const fechaFin = new Date(logFin.created_at);
-                const diffMs = fechaFin - fechaInicio;
-                const minutosReales = Math.floor(diffMs / 60000);
-
-                // Calcular tiempo estimado en minutos
-                const partesEstimado = tiempoEstimadoStr.split(":");
-                const minutosEstimados =
-                    (parseInt(partesEstimado[0]) || 0) * 60 +
-                    (parseInt(partesEstimado[1]) || 0);
-
-                // Comparativa
-                const diferencia = minutosReales - minutosEstimados;
-                let textoDiferencia = "";
-                let colorResumen = "";
-                let bgColor = "";
-                let borderColor = "";
-                let iconoResumen = "";
-
-                if (diferencia < -5) {
-                    textoDiferencia = `Anticipado por ${formatearMinutosAString(
-                        Math.abs(diferencia)
-                    )}`;
-                    colorResumen = "#059669"; // Verde esmeralda
-                    bgColor = "#ecfdf5";
-                    borderColor = "#a7f3d0";
-                    iconoResumen = "fa-tachometer-alt";
-                } else if (diferencia > 5) {
-                    textoDiferencia = `Retraso de ${formatearMinutosAString(diferencia)}`;
-                    colorResumen = "#dc2626"; // Rojo
-                    bgColor = "#fef2f2";
-                    borderColor = "#fecaca";
-                    iconoResumen = "fa-exclamation-circle";
-                } else {
-                    textoDiferencia = `Llegada exacta`;
-                    colorResumen = "#2563eb"; // Azul
-                    bgColor = "#eff6ff";
-                    borderColor = "#bfdbfe";
-                    iconoResumen = "fa-check-circle";
-                }
-
-                // Inyectar tarjeta súper compacta
-                const resumenHtml = `
-                    <div style="margin-top: 20px; border-radius: 8px; border: 1px solid ${borderColor}; background-color: ${bgColor}; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-
-                        <div style="display: flex; gap: 20px; align-items: center;">
-                            <div style="display: flex; flex-direction: column;">
-                                <span style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Tiempo Estimado</span>
-                                <strong style="font-size: 1.1rem; color: #0f172a; line-height: 1.2;">${formatearMinutosAString(
-                    minutosEstimados
-                )}</strong>
-                            </div>
-
-                            <div style="width: 1px; height: 28px; background-color: ${borderColor};"></div>
-
-                            <div style="display: flex; flex-direction: column;">
-                                <span style="font-size: 0.65rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">Tiempo en Ruta</span>
-                                <strong style="font-size: 1.1rem; color: #0f172a; line-height: 1.2;">${formatearMinutosAString(
-                    minutosReales
-                )}</strong>
-                            </div>
-                        </div>
-
-                        <div style="color: ${colorResumen}; background: #ffffff; padding: 6px 12px; border-radius: 6px; border: 1px solid ${borderColor}; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">
-                            <i class="fas ${iconoResumen}"></i> ${textoDiferencia}
-                        </div>
-
-                    </div>
-                `;
-                timeline.insertAdjacentHTML("beforeend", resumenHtml);
-            }
-        } else {
-            timeline.innerHTML = `<div style="text-align:center; padding: 20px; color:#6c757d;">No hay eventos registrados en este viaje.</div>`;
+        if (!_histLogs.length) {
+            lista.innerHTML = `<div class="hist-vacio"><i class="far fa-folder-open"></i> No hay eventos registrados en este viaje.</div>`;
+            return;
         }
+
+        _pintarListaHistorial();
     } catch (e) {
         console.error(e);
-        timeline.innerHTML = `<div style="color:red; text-align:center;">Error al cargar el historial</div>`;
+        lista.innerHTML = `<div class="hist-vacio hist-error"><i class="fas fa-triangle-exclamation"></i> Error al cargar el historial.</div>`;
     }
 }
+
+function _pintarResumenHistorial(viaje, logs) {
+    const cont = document.getElementById("historialResumen");
+    if (!cont) return;
+
+    const gv = {
+        pending: ["Pendiente", "pendiente", "fa-hourglass-half"],
+        approved: ["Aprobado", "aprobado", "fa-circle-check"],
+        rejected: ["Rechazado", "rechazado", "fa-circle-xmark"],
+        cancelled: ["Cancelado", "rechazado", "fa-ban"],
+    }[viaje.approval_status] || ["—", "neutro", "fa-circle"];
+
+    const estadoViaje = viaje.journey_status || "not_started";
+    const vj = {
+        not_started: ["Por iniciar", "neutro", "fa-clock"],
+        in_progress: ["En curso", "aprobado", "fa-truck-moving"],
+        stopped: ["Detenido", "rechazado", "fa-hand"],
+        completed: ["Finalizado", "finalizado", "fa-flag-checkered"],
+        cancelled: ["Cancelado", "rechazado", "fa-ban"],
+        no_procede: ["No procede", "rechazado", "fa-ban"],
+    }[estadoViaje] || ["Por iniciar", "neutro", "fa-clock"];
+
+    const incidencias = logs.filter((l) => l.event_type === "detencion").length;
+    const eventos = logs.filter((l) => l.event_type === "parada").length;
+    const relevos = logs.filter((l) => l.event_type === "relevo").length;
+
+    // ── Trayectoria: programado vs real ──
+    const logInicio = logs.find((l) => l.event_type === "in_progress");
+    const logFin = logs.slice().reverse().find((l) => l.event_type === "completed");
+    const inicioReal = logInicio ? _fechaLogRuta(logInicio) : null;
+    const finReal = logFin ? _fechaLogRuta(logFin) : null;
+
+    const fechaHora = (fecha) => {
+        if (!fecha) return "";
+        const dd = String(fecha.getDate()).padStart(2, "0");
+        const mm = String(fecha.getMonth() + 1).padStart(2, "0");
+        return `${dd}/${mm}/${fecha.getFullYear()} · ${_horaRuta(fecha)}`;
+    };
+    const programada = (f, h) => [_fechaDMARuta(f), _horaTextoRuta(h)].filter(Boolean).join(" · ") || "—";
+
+    const partes = String(viaje.estimated_duration || "").split(":");
+    const minutosEstimados = viaje.estimated_duration ? (parseInt(partes[0]) || 0) * 60 + (parseInt(partes[1]) || 0) : null;
+    const minutosReales = inicioReal && finReal ? Math.max(0, Math.floor((finReal - inicioReal) / 60000)) : null;
+
+    let comparativa = "";
+    if (minutosEstimados && minutosReales !== null) {
+        const diferencia = minutosReales - minutosEstimados;
+        let clase = "exacto", texto = "Llegó en el tiempo estimado", icono = "fa-circle-check";
+        if (diferencia < -5) {
+            clase = "anticipado";
+            texto = `Llegó ${formatearMinutosAString(Math.abs(diferencia))} antes de lo estimado`;
+            icono = "fa-gauge-high";
+        } else if (diferencia > 5) {
+            clase = "retraso";
+            texto = `Tardó ${formatearMinutosAString(diferencia)} más de lo estimado`;
+            icono = "fa-clock";
+        }
+        const pct = Math.min(100, Math.round((minutosReales / Math.max(minutosEstimados, minutosReales)) * 100));
+        const pctEst = Math.min(100, Math.round((minutosEstimados / Math.max(minutosEstimados, minutosReales)) * 100));
+        comparativa = `
+            <div class="hist-duracion">
+                <div class="hist-duracion-fila">
+                    <span>Estimado</span>
+                    <div class="hist-barra"><i style="width:${pctEst}%"></i></div>
+                    <b>${formatearMinutosAString(minutosEstimados)}</b>
+                </div>
+                <div class="hist-duracion-fila real ${clase}">
+                    <span>Real</span>
+                    <div class="hist-barra"><i style="width:${pct}%"></i></div>
+                    <b>${formatearMinutosAString(minutosReales)}</b>
+                </div>
+                <div class="hist-diferencia ${clase}"><i class="fas ${icono}"></i> ${texto}</div>
+            </div>`;
+    } else if (minutosEstimados) {
+        comparativa = `<div class="hist-duracion-nota"><i class="far fa-clock"></i> Duración estimada: <b>${formatearMinutosAString(minutosEstimados)}</b></div>`;
+    }
+
+    cont.innerHTML = `
+        <div class="hist-estados">
+            <div class="hist-estado ${gv[1]}">
+                <span class="hist-estado-icono"><i class="fas ${gv[2]}"></i></span>
+                <div><small>Estado del GV</small><b>${gv[0]}</b></div>
+            </div>
+            <div class="hist-estado ${vj[1]}">
+                <span class="hist-estado-icono"><i class="fas ${vj[2]}"></i></span>
+                <div><small>Estado del viaje</small><b>${vj[0]}</b></div>
+            </div>
+        </div>
+
+        <div class="hist-contadores">
+            <div><b>${logs.length}</b><span>Movimientos</span></div>
+            <div><b>${eventos}</b><span>Eventos</span></div>
+            <div><b>${relevos}</b><span>Relevos</span></div>
+            <div class="${incidencias ? "alerta" : ""}"><b>${incidencias}</b><span>Incidencias</span></div>
+        </div>
+
+        <div class="hist-trayectoria">
+            <div class="hist-trayectoria-titulo"><i class="fas fa-route"></i> Trayectoria</div>
+            <div class="hist-tray-grid">
+                <div class="hist-tray-punto">
+                    <span class="hist-tray-tag salida"><i class="fas fa-circle-dot"></i> Salida</span>
+                    <div class="hist-tray-linea"><small>Programada</small><b>${programada(viaje.start_date, viaje.start_time)}</b></div>
+                    <div class="hist-tray-linea"><small>Real</small><b class="${inicioReal ? "ok" : "pend"}">${inicioReal ? fechaHora(inicioReal) : "Sin iniciar"}</b></div>
+                </div>
+                <div class="hist-tray-punto">
+                    <span class="hist-tray-tag llegada"><i class="fas fa-flag-checkered"></i> Llegada</span>
+                    <div class="hist-tray-linea"><small>Programada</small><b>${programada(viaje.end_date, viaje.end_time)}</b></div>
+                    <div class="hist-tray-linea"><small>Real</small><b class="${finReal ? "ok" : "pend"}">${finReal ? fechaHora(finReal) : inicioReal ? "En camino" : "—"}</b></div>
+                </div>
+            </div>
+            ${comparativa}
+        </div>
+    `;
+}
+
+function _diaHistorial(fecha) {
+    if (!fecha) return "Sin fecha";
+    const hoy = new Date();
+    const ayer = new Date();
+    ayer.setDate(hoy.getDate() - 1);
+    const mismoDia = (a, b) => a.toDateString() === b.toDateString();
+    if (mismoDia(fecha, hoy)) return "Hoy";
+    if (mismoDia(fecha, ayer)) return "Ayer";
+    const txt = fecha.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    return txt.charAt(0).toUpperCase() + txt.slice(1);
+}
+
+function _descripcionHistorial(log) {
+    const desc = String(log.description || "").trim();
+    if (!desc) return "";
+    const lineas = desc.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    if (lineas.length > 1) {
+        const encabezado = lineas[0].endsWith(":") ? lineas.shift() : "";
+        return `${encabezado ? `<p class="hist-desc">${_escaparHtml(encabezado)}</p>` : ""}
+            <ul class="hist-cambios">${lineas.map((l) => `<li>${_escaparHtml(l.replace(/^[-•]\s*/, ""))}</li>`).join("")}</ul>`;
+    }
+    return `<p class="hist-desc">${_escaparHtml(desc)}</p>`;
+}
+
+function _pintarListaHistorial() {
+    const lista = document.getElementById("timelineHistorialGlobal");
+    if (!lista) return;
+
+    const visibles = _histLogs;
+
+    let html = "";
+    let diaActual = null;
+    visibles.forEach((log) => {
+        const fecha = _fechaLogRuta(log);
+        const dia = _diaHistorial(fecha);
+        if (dia !== diaActual) {
+            if (diaActual !== null) html += `</div>`;
+            html += `<div class="hist-dia"><div class="hist-dia-titulo">${dia}</div>`;
+            diaActual = dia;
+        }
+        const tipo = _HIST_TIPOS[log.event_type] || { icono: "fa-circle-info", color: "#64748b" };
+        html += `
+            <div class="hist-item">
+                <span class="hist-icono" style="background:${tipo.color}"><i class="fas ${tipo.icono}"></i></span>
+                <div class="hist-card" style="--hist-color:${tipo.color}">
+                    <div class="hist-card-top">
+                        <strong>${_escaparHtml(log.title || "Movimiento")}</strong>
+                        <span class="hist-hora">${_horaRuta(fecha)}</span>
+                    </div>
+                    ${_descripcionHistorial(log)}
+                    <span class="hist-usuario"><i class="fas fa-user"></i> ${_escaparHtml(log.user_name || "Sistema")}</span>
+                </div>
+            </div>`;
+    });
+    if (diaActual !== null) html += `</div>`;
+
+    lista.innerHTML = html || `<div class="hist-vacio">No hay movimientos registrados.</div>`;
+}
+
 function formatearMinutosAString(totalMinutos) {
     if (isNaN(totalMinutos) || totalMinutos < 0) return "0m";
     const horas = Math.floor(totalMinutos / 60);
@@ -8972,17 +9438,6 @@ function agregarEventoTimelineGlobal() {
 }
 
 // ====== LÓGICA DEL BOTÓN: INICIAR / FINALIZAR VIAJE ======
-function actualizarBotonPrincipalRuta() {
-    const btnMain = document.getElementById("btnMainViaje");
-    if (estadoViajeActual === "Por Iniciar") {
-        btnMain.innerHTML = '<i class="fas fa-play"></i> Iniciar Viaje';
-        btnMain.style.background = "var(--primary-blue)";
-    } else {
-        btnMain.innerHTML = '<i class="fas fa-flag-checkered"></i> Finalizar Viaje';
-        btnMain.style.background = "#166534";
-    }
-}
-
 function toggleEstadoViaje() {
     const esInicio = estadoViajeActual === "Por Iniciar";
     if (!esInicio && estadoViajeActual === "Detenido") {
@@ -8993,153 +9448,118 @@ function toggleEstadoViaje() {
             confirmButtonColor: "#f08a1f",
         });
     }
+
+    // Al finalizar, avisar si quedaron eventos programados sin registrar
+    const pendientes = _paradasRuta.filter((p) => !p.hecho);
+    let textoFinal = "La bitácora se cerrará y el viaje pasará al Historial.";
+    if (!esInicio && pendientes.length) {
+        textoFinal = `Hay <b>${pendientes.length}</b> evento(s) programado(s) sin registrar: ${pendientes
+            .map((p) => _escaparHtml(p.lugar))
+            .join(", ")}.<br><br>Si finalizas, quedarán sin registro en la bitácora.`;
+    }
+
     Swal.fire({
-        title: esInicio ? "¿Quieres iniciar el viaje?" : "¿Finalizar Viaje?",
-        text: esInicio
-            ? "El estado pasará a 'En Curso' y la unidad estará en ruta."
-            : "La bitácora se cerrará y el viaje pasará al Historial.",
+        title: esInicio ? "¿Quieres iniciar el viaje?" : "¿Finalizar viaje?",
+        html: esInicio ? "El estado pasará a <b>En Curso</b> y la unidad estará en ruta." : textoFinal,
         icon: esInicio ? "question" : "warning",
         showCancelButton: true,
         confirmButtonColor: esInicio ? "#1e3c72" : "#166534",
-        cancelButtonColor: esInicio ? "#6c757d" : "#d33",
+        cancelButtonColor: "#6c757d",
         confirmButtonText: esInicio ? "Sí, iniciar" : "Sí, finalizar",
-        cancelButtonText: "Cancelar",
+        cancelButtonText: "Regresar",
         showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: async () => {
             try {
-                const response = await fetch(
-                    `/qhse/management/journeys/${viajeRutaActivoId}/journey-status`,
-                    {
-                        method: "PUT",
-                        headers: {
-                            "Content-Type": "application/json",
-                            "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')
-                                .content,
-                        },
-                        body: JSON.stringify({
-                            journey_status: esInicio ? "in_progress" : "completed",
-                        }),
-                    }
-                );
+                const response = await fetch(`/qhse/management/journeys/${viajeRutaActivoId}/journey-status`, {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ journey_status: esInicio ? "in_progress" : "completed" }),
+                });
                 if (!response.ok) throw new Error("Error actualizando estado");
                 return await response.json();
             } catch (error) {
-                Swal.showValidationMessage(`Fallo de red: ${error}`);
+                Swal.showValidationMessage(`Fallo de red: ${error.message || error}`);
             }
         },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // 👇 ¡MAGIA: RECARGA LA TABLA TRASERA DE FORMA INVISIBLE!
-            cargarViajes(currentPage, true);
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        cargarViajes(currentPage, true);
 
-            if (esInicio) {
-                estadoViajeActual = "En Curso";
-                actualizarBotonPrincipalRuta();
-                document.getElementById("dotEstado").className =
-                    "status-dot-ruta pulsing-green";
-                document.getElementById("txtEstadoActual").innerText = "EN RUTA";
-                document.getElementById("txtEstadoActual").className =
-                    "status-value text-green";
-                document.getElementById("btnDetenerMarcha").style.display = "flex";
-                Swal.fire({
-                    toast: true,
-                    position: "top-end",
-                    icon: "success",
-                    title: "Viaje Iniciado",
-                    showConfirmButton: false,
-                    timer: 2000,
-                });
-            } else {
-                Swal.fire(
-                    "¡Finalizado!",
-                    "El viaje ha terminado exitosamente.",
-                    "success"
-                ).then(() => {
-                    cerrarModalRuta();
-                });
-            }
+        if (esInicio) {
+            await _refrescarRuta();
+            _toastRuta("success", "Viaje iniciado");
+        } else {
+            Swal.fire("¡Finalizado!", "El viaje ha terminado exitosamente.", "success").then(() => cerrarModalRuta());
         }
     });
 }
 
-// ====== LÓGICA DE DETENCIÓN E INCIDENCIAS CON ALERTA ======
+// ====== LÓGICA DE DETENCIÓN E INCIDENCIAS ======
 function abrirFormularioDetencion() {
     if (estadoViajeActual === "Por Iniciar") {
-        return Swal.fire(
-            "Aviso",
-            "Debes Iniciar el Viaje antes de poder registrar incidencias.",
-            "info"
-        );
+        return Swal.fire("Aviso", "Debes iniciar el viaje antes de poder registrar incidencias.", "info");
     }
     document.getElementById("btnDetenerMarcha").style.display = "none";
     document.getElementById("formDetencion").style.display = "block";
+
+    // "Otro" hace obligatorias las notas
+    const ayuda = document.getElementById("notasDetencionAyuda");
+    document.querySelectorAll('input[name="motivoDetencion"]').forEach((radio) => {
+        radio.onchange = () => {
+            if (ayuda) ayuda.textContent = radio.value === "Otro" ? "(obligatorio)" : "(opcional)";
+        };
+    });
 }
 
 function cancelarDetencion() {
     document.getElementById("formDetencion").style.display = "none";
-    document.getElementById("btnDetenerMarcha").style.display = "flex";
-    document.getElementById("motivoDetencionSelect").value = "";
+    if (estadoViajeActual !== "Detenido" && estadoViajeActual !== "Finalizado") {
+        document.getElementById("btnDetenerMarcha").style.display = "flex";
+    }
+    document.querySelectorAll('input[name="motivoDetencion"]').forEach((r) => (r.checked = false));
     document.getElementById("notasDetencion").value = "";
+    const ayuda = document.getElementById("notasDetencionAyuda");
+    if (ayuda) ayuda.textContent = "(opcional)";
 }
 
 function confirmarDetencion() {
-    const selector = document.getElementById("motivoDetencionSelect");
-    const motivo = selector.value;
-    const notas = document.getElementById("notasDetencion").value;
+    const motivo = document.querySelector('input[name="motivoDetencion"]:checked')?.value || "";
+    const notas = document.getElementById("notasDetencion").value.trim();
     if (!motivo)
-        return Swal.fire({
-            icon: "warning",
-            title: "Atención",
-            text: "Seleccione un motivo de detención.",
-        });
+        return Swal.fire({ icon: "warning", title: "Atención", text: "Selecciona el motivo de la detención." });
+    if (motivo === "Otro" && !notas)
+        return Swal.fire({ icon: "warning", title: "Atención", text: "Describe el motivo en las notas." });
 
     Swal.fire({
-        title: "¿Notificar Incidencia?",
-        text: `Se registrará una alerta por: ${motivo}`,
+        title: "¿Notificar incidencia?",
+        html: `Se registrará una alerta por: <b>${_escaparHtml(motivo)}</b>`,
         icon: "warning",
         showCancelButton: true,
         confirmButtonColor: "#d32f2f",
         cancelButtonColor: "#6c757d",
         confirmButtonText: "Sí, notificar",
+        cancelButtonText: "Regresar",
         showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: async () => {
             try {
                 const textoDescripcion = notas ? `${motivo} - Notas: ${notas}` : motivo;
-                return await guardarEventoBackend(
-                    "detencion",
-                    "Incidencia / Unidad Detenida",
-                    textoDescripcion
-                );
+                return await guardarEventoBackend("detencion", "Incidencia / Unidad Detenida", textoDescripcion);
             } catch (error) {
-                Swal.showValidationMessage(`Error: ${error}`);
+                Swal.showValidationMessage(`Error: ${error.message || error}`);
             }
         },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // 👇 RECARGA SILENCIOSA
-            cargarViajes(currentPage, true);
-            estadoViajeActual = "Detenido"; // Asegurar estado
-
-            document.getElementById("dotEstado").className =
-                "status-dot-ruta pulsing-red";
-            document.getElementById("txtEstadoActual").innerText = "UNIDAD DETENIDA";
-            document.getElementById("txtEstadoActual").className =
-                "status-value text-red";
-            document.getElementById("formDetencion").style.display = "none";
-            document.getElementById("btnReanudarMarcha").style.display = "flex";
-            selector.value = "";
-            document.getElementById("notasDetencion").value = "";
-            Swal.fire({
-                toast: true,
-                position: "top-end",
-                icon: "error",
-                title: "Detención notificada",
-                showConfirmButton: false,
-                timer: 2000,
-            });
-        }
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        cargarViajes(currentPage, true);
+        estadoViajeActual = "Detenido";
+        cancelarDetencion();
+        await _refrescarRuta();
+        _toastRuta("error", "Detención notificada");
     });
 }
 
@@ -9152,270 +9572,21 @@ function confirmarReanudacion() {
         confirmButtonColor: "#28a745",
         cancelButtonColor: "#6c757d",
         confirmButtonText: "Sí, reanudar",
+        cancelButtonText: "Regresar",
         showLoaderOnConfirm: true,
         allowOutsideClick: () => !Swal.isLoading(),
         preConfirm: async () => {
             try {
-                return await guardarEventoBackend(
-                    "reanudacion",
-                    "Ruta Reanudada",
-                    "La unidad ha retomado su trayecto."
-                );
+                return await guardarEventoBackend("reanudacion", "Ruta Reanudada", "La unidad ha retomado su trayecto.");
             } catch (error) {
-                Swal.showValidationMessage(`Error: ${error}`);
+                Swal.showValidationMessage(`Error: ${error.message || error}`);
             }
         },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // 👇 RECARGA SILENCIOSA
-            cargarViajes(currentPage, true);
-            estadoViajeActual = "En Curso"; // Asegurar estado
-
-            document.getElementById("dotEstado").className =
-                "status-dot-ruta pulsing-green";
-            document.getElementById("txtEstadoActual").innerText = "EN RUTA";
-            document.getElementById("txtEstadoActual").className =
-                "status-value text-green";
-            document.getElementById("btnReanudarMarcha").style.display = "none";
-            document.getElementById("btnDetenerMarcha").style.display = "flex";
-            Swal.fire({
-                toast: true,
-                position: "top-end",
-                icon: "success",
-                title: "Ruta reanudada",
-                showConfirmButton: false,
-                timer: 2000,
-            });
-        }
-    });
-}
-// ====================================================================
-// PARADAS PROGRAMADAS EN RUTA
-// ====================================================================
-function renderizarParadasRuta(viaje, logs) {
-    const contenedor = document.getElementById("contenedorParadasProgramadas");
-    contenedor.innerHTML = "";
-
-    let paradas = [];
-    if (viaje.planned_stops) {
-        paradas =
-            typeof viaje.planned_stops === "string"
-                ? JSON.parse(viaje.planned_stops)
-                : viaje.planned_stops;
-    }
-
-    if (!paradas || paradas.length === 0) {
-        contenedor.innerHTML = `<p style="color:#64748b; font-size:13px; font-style:italic;">No hay eventos programados para este viaje.</p>`;
-        return;
-    }
-
-    paradas.forEach((parada, index) => {
-        let icon = "fa-map-pin";
-        if (parada.motivo.includes("Alimentos")) icon = "fa-utensils";
-        if (parada.motivo.includes("Combustible")) icon = "fa-gas-pump";
-        if (parada.motivo.includes("Aseguramiento")) icon = "fa-shield-alt";
-
-        // VERIFICAMOS EN EL HISTORIAL DE LA BD SI ESTA PARADA YA FUE MARCADA
-        const logParada = logs.find(
-            (l) => l.event_type === "parada" && l.description.includes(parada.lugar)
-        );
-        const isCompleted = !!logParada;
-
-        const cardClass = isCompleted ? "parada-card completed" : "parada-card";
-        const btnDisabled = isCompleted ? "disabled" : "";
-        const btnIcon = isCompleted
-            ? '<i class="fas fa-check-double"></i>'
-            : '<i class="fas fa-check"></i>';
-
-        const cardHtml = `
-            <div class="${cardClass}" id="card-parada-${index}">
-                <div class="parada-info">
-                    <strong><i class="fas fa-map-marker-alt" style="color:var(--primary-orange)"></i> ${parada.lugar}</strong>
-                    <span><i class="fas ${icon}" style="color:#64748b;"></i> Motivo: ${parada.motivo}</span>
-                </div>
-                <button class="btn-check-parada" ${btnDisabled} onclick="marcarParada('card-parada-${index}', '${parada.lugar}', '${parada.motivo}', this)">
-                    ${btnIcon}
-                </button>
-            </div>
-        `;
-        contenedor.insertAdjacentHTML("beforeend", cardHtml);
-    });
-}
-
-function marcarParada(idCard, ubicacion, motivo, botonElemento) {
-    if (estadoViajeActual === "Por Iniciar")
-        return Swal.fire(
-            "Aviso",
-            "Debes Iniciar el viaje para registrar evento.",
-            "info"
-        );
-    if (estadoViajeActual === "Detenido")
-        return Swal.fire(
-            "Viaje Detenido",
-            "No puedes registrar eventos mientras la unidad tenga una incidencia.",
-            "warning"
-        );
-
-    Swal.fire({
-        title: "¿Confirmar Evento?",
-        text: `¿Estás seguro de registrar el evento en ${ubicacion}?`,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonColor: "#1e3c72",
-        cancelButtonColor: "#6c757d",
-        confirmButtonText: "Sí, confirmar",
-        showLoaderOnConfirm: true,
-        allowOutsideClick: () => !Swal.isLoading(),
-        preConfirm: async () => {
-            try {
-                return await guardarEventoBackend(
-                    "parada",
-                    "Evento Alcanzada",
-                    `Ubicación: ${ubicacion} | Motivo: ${motivo}`
-                );
-            } catch (error) {
-                Swal.showValidationMessage(`Error: ${error}`);
-            }
-        },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // 👇 RECARGA SILENCIOSA
-            cargarViajes(currentPage, true);
-
-            const card = document.getElementById(idCard);
-            card.classList.add("completed");
-            botonElemento.disabled = true;
-            botonElemento.innerHTML = '<i class="fas fa-check-double"></i>';
-            Swal.fire({
-                toast: true,
-                position: "top-end",
-                icon: "success",
-                title: "Parada confirmada",
-                showConfirmButton: false,
-                timer: 2000,
-            });
-        }
-    });
-}
-
-// ====================================================================
-// CAMBIO DE CONDUCTOR (RELEVOS)
-// ====================================================================
-function renderizarConductoresRuta(viaje, logs) {
-    const seccionRelevo = document.getElementById("seccionRelevoRuta");
-    const contenedor = document.getElementById("contenedorRelevoConductor");
-    contenedor.innerHTML = "";
-
-    const unidad1 = viaje.units && viaje.units.length > 0 ? viaje.units[0] : null;
-    if (!unidad1) {
-        seccionRelevo.style.display = "none";
-        return;
-    }
-
-    const conductorOriginal = unidad1.driver_name;
-    let relevoOriginal = null;
-
-    if (unidad1.passengers && Array.isArray(unidad1.passengers)) {
-        relevoOriginal = unidad1.passengers.find(
-            (p) => p.is_relay || p.role === "second_driver"
-        );
-    }
-
-    if (relevoOriginal) {
-        seccionRelevo.style.display = "block";
-
-        // CONTAMOS LOS CAMBIOS EN EL HISTORIAL PARA SABER QUIÉN ESTÁ AL VOLANTE
-        const cantidadCambios = logs.filter(
-            (l) => l.event_type === "relevo"
-        ).length;
-
-        let actualAlVolante = conductorOriginal;
-        let actualDescansando = relevoOriginal.name;
-
-        // Si han cambiado un número impar de veces, el relevo va manejando
-        if (cantidadCambios % 2 !== 0) {
-            actualAlVolante = relevoOriginal.name;
-            actualDescansando = conductorOriginal;
-        }
-
-        contenedor.innerHTML = `
-            <div class="conductor-swap-box" id="cajaRelevoActivo">
-                <div class="driver-info">
-                    <span>Al Volante</span>
-                    <strong id="lblConductorAlVolante">${actualAlVolante}</strong>
-                </div>
-                <button class="btn-swap" onclick="ejecutarRelevo()"><i class="fas fa-exchange-alt"></i> Cambiar</button>
-                <div class="driver-info">
-                    <span>Relevo</span>
-                    <strong id="lblConductorDescansando">${actualDescansando}</strong>
-                </div>
-            </div>
-        `;
-    } else {
-        seccionRelevo.style.display = "none";
-    }
-}
-function ejecutarRelevo() {
-    if (estadoViajeActual === "Por Iniciar")
-        return Swal.fire(
-            "Aviso",
-            "Inicia el viaje para registrar el relevo.",
-            "info"
-        );
-    if (estadoViajeActual === "Detenido")
-        return Swal.fire(
-            "Viaje Detenido",
-            "No puedes cambiar de conductor mientras la unidad esté detenida.",
-            "warning"
-        );
-
-    const lblAlVolante = document.getElementById("lblConductorAlVolante");
-    const lblDescansando = document.getElementById("lblConductorDescansando");
-    const proximoConductor = lblDescansando.innerText;
-
-    Swal.fire({
-        title: "¿Confirmar Cambio?",
-        text: `Se registrará que ${proximoConductor} toma el volante.`,
-        icon: "question",
-        showCancelButton: true,
-        confirmButtonColor: "#d67e29",
-        cancelButtonColor: "#6c757d",
-        confirmButtonText: "Sí, cambiar",
-        showLoaderOnConfirm: true,
-        allowOutsideClick: () => !Swal.isLoading(),
-        preConfirm: async () => {
-            try {
-                return await guardarEventoBackend(
-                    "relevo",
-                    "Cambio de Conductor",
-                    `El conductor ${proximoConductor} ha tomado el volante.`
-                );
-            } catch (error) {
-                Swal.showValidationMessage(`Error: ${error}`);
-            }
-        },
-    }).then((result) => {
-        if (result.isConfirmed) {
-            // 👇 RECARGA SILENCIOSA
-            cargarViajes(currentPage, true);
-
-            const temp = lblAlVolante.innerText;
-            lblAlVolante.innerText = lblDescansando.innerText;
-            lblDescansando.innerText = temp;
-            const caja = document.querySelector(".conductor-swap-box");
-            if (caja) {
-                caja.style.transform = "scale(0.96)";
-                setTimeout(() => (caja.style.transform = "scale(1)"), 150);
-            }
-            Swal.fire({
-                toast: true,
-                position: "top-end",
-                icon: "success",
-                title: "Relevo registrado",
-                showConfirmButton: false,
-                timer: 2000,
-            });
-        }
+    }).then(async (result) => {
+        if (!result.isConfirmed) return;
+        cargarViajes(currentPage, true);
+        await _refrescarRuta();
+        _toastRuta("success", "Ruta reanudada");
     });
 }
 

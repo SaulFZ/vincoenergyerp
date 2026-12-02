@@ -208,12 +208,12 @@
 
 @section('modals')
     <div id="modalSeguimientoRuta" class="modal-overlay">
-        <div class="modal-content" style="max-width: 700px;">
+        <div class="modal-content" style="max-width: 720px;">
             <div class="form-header-modal">
                 <div class="form-header-info">
                     <div class="form-header-title">
                         <h2>Bitácora de Ruta <span id="lblRutaViaje" class="form-code-value">GV-000</span></h2>
-                        <p>Notificación de eventos, relevos e incidencias operativas</p>
+                        <p>Seguimiento del trayecto, eventos, relevos e incidencias</p>
                     </div>
                 </div>
                 <button type="button" class="btn-camara-close" onclick="cerrarModalRuta()"
@@ -222,97 +222,146 @@
                 </button>
             </div>
 
-            <div class="form-body" style="padding: 20px;">
-                <div class="ruta-grid">
-                    <div class="form-section" style="margin-bottom: 0;">
+            <div class="form-body ruta-body">
 
-                        <button type="button" class="btn-ruta-action btn-main-viaje" id="btnMainViaje"
-                            onclick="toggleEstadoViaje()">
-                            <i class="fas fa-play"></i> Iniciar Viaje
-                        </button>
+                {{-- 1. RESUMEN DEL VIAJE (lo llena journey.js) --}}
+                <div class="ruta-resumen" id="rutaResumen"></div>
 
-                        <div class="status-panel">
-                            <div class="status-indicator">
-                                <span class="status-dot-ruta pulsing-green" id="dotEstado"></span>
-                                <div class="status-texts">
-                                    <span class="status-label">ESTADO ACTUAL DEL VIAJE</span>
-                                    <strong class="status-value text-green" id="txtEstadoActual">Por Iniciar</strong>
-                                </div>
-                            </div>
+                {{-- 2. ESTADO ACTUAL + TIEMPO EN RUTA --}}
+                <div class="ruta-estado" id="rutaEstadoCard" data-estado="por-iniciar">
+                    <div class="status-indicator">
+                        <span class="status-dot-ruta" id="dotEstado"></span>
+                        <div class="status-texts">
+                            <span class="status-label">ESTADO ACTUAL DEL VIAJE</span>
+                            <strong class="status-value" id="txtEstadoActual">Por Iniciar</strong>
                         </div>
-
-                        <div class="quick-actions-box">
-                            <h4 class="box-subtitle"><i class="fas fa-exclamation-triangle"></i> Incidencias en Ruta</h4>
-
-                            <button type="button" class="btn-ruta-action btn-stop" id="btnDetenerMarcha"
-                                onclick="abrirFormularioDetencion()">
-                                <i class="fas fa-hand-paper"></i> Notificar Detención / Retraso
-                            </button>
-
-                            <div id="formDetencion"
-                                style="display: none; margin-top: 10px; padding: 15px; background: #ffebee; border-radius: 6px; border: 1px dashed #ef5350;">
-                                <label style="font-size: 11px; font-weight: 600; color: #c62828;">Seleccione el motivo de
-                                    la detención:</label>
-                                <select id="motivoDetencionSelect" class="form-control"
-                                    style="margin-bottom: 10px; font-size: 13px;">
-                                    <option value="" disabled selected>-- Elija una opción --</option>
-                                    <option value="Tráfico Pesado / Embotellamiento">Tráfico Pesado / Embotellamiento
-                                    </option>
-                                    <option value="Carretera Cerrada / Manifestación">Carretera Cerrada / Manifestación
-                                    </option>
-                                    <option value="Retén / Inspección de Autoridad">Retén / Inspección de Autoridad
-                                    </option>
-                                    <option value="Accidente en la Vía">Accidente en la Vía</option>
-                                    <option value="Falla Mecánica / Ponchadura">Falla Mecánica / Ponchadura</option>
-                                    <option value="Condiciones Climáticas Adversas">Condiciones Climáticas Adversas
-                                    </option>
-                                    <option value="Otro">Otro (Especificar en notas)</option>
-                                </select>
-                                <input type="text" id="notasDetencion" class="form-control form-control-sm"
-                                    placeholder="Notas adicionales (Opcional)" style="margin-bottom: 10px;">
-                                <div style="display: flex; gap: 5px;">
-                                    <button type="button" class="btn-action-small btn-edit"
-                                        style="width: 100%; justify-content: center; background: #d32f2f;"
-                                        onclick="confirmarDetencion()">Confirmar Detención</button>
-                                    <button type="button" class="btn-action-small btn-cancel"
-                                        onclick="cancelarDetencion()"><i class="fas fa-times"></i></button>
-                                </div>
-                            </div>
-
-                            <button type="button" class="btn-ruta-action btn-resume" id="btnReanudarMarcha"
-                                style="display: none;" onclick="confirmarReanudacion()">
-                                <i class="fas fa-play"></i> Reanudando Ruta
-                            </button>
-                        </div>
-
-                        <hr class="section-divider">
-
-                        <div class="form-section-title" style="border-bottom: none; margin-bottom: 10px;">
-                            <h3 style="font-size: 14px;"><i class="fas fa-map-marked-alt"></i> Eventos Programadas</h3>
-                        </div>
-                        <div class="paradas-list" id="contenedorParadasProgramadas"></div>
-
-                        <div id="seccionRelevoRuta" style="display: none;">
-                            <div class="form-section-title"
-                                style="border-bottom: none; margin-bottom: 10px; margin-top: 10px;">
-                                <h3 style="font-size: 14px;"><i class="fas fa-users"></i> Relevo de Conductor</h3>
-                            </div>
-                            <div id="contenedorRelevoConductor"></div>
-                        </div>
-
                     </div>
                 </div>
+
+                {{-- 3. ACCIÓN PRINCIPAL --}}
+                <button type="button" class="btn-ruta-action btn-main-viaje" id="btnMainViaje"
+                    onclick="toggleEstadoViaje()">
+                    <i class="fas fa-play"></i> Iniciar Viaje
+                </button>
+
+                {{-- 4. INCIDENCIAS --}}
+                <div class="ruta-bloque">
+                    <div class="ruta-bloque-titulo"><i class="fas fa-exclamation-triangle"></i> Incidencias en ruta</div>
+
+                    <button type="button" class="btn-ruta-action btn-stop" id="btnDetenerMarcha"
+                        onclick="abrirFormularioDetencion()">
+                        <i class="fas fa-hand-paper"></i> Notificar Detención
+                    </button>
+
+                    <div id="formDetencion" class="ruta-form-detencion" style="display: none;">
+                        <div class="det-encabezado">
+                            <span class="det-encabezado-icono"><i class="fas fa-hand-paper"></i></span>
+                            <div>
+                                <strong>¿Por qué se detuvo la unidad?</strong>
+                                <small>Selecciona el motivo principal</small>
+                            </div>
+                        </div>
+                        <div class="det-opciones" id="opcionesDetencion">
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Tráfico pesado">
+                                <span><i class="fas fa-car-side"></i> Tráfico pesado</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Embotellamiento">
+                                <span><i class="fas fa-traffic-light"></i> Embotellamiento</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Carretera cerrada">
+                                <span><i class="fas fa-road-barrier"></i> Carretera cerrada</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Manifestación">
+                                <span><i class="fas fa-people-group"></i> Manifestación</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Retén de autoridad">
+                                <span><i class="fas fa-user-shield"></i> Retén de autoridad</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Inspección de autoridad">
+                                <span><i class="fas fa-clipboard-check"></i> Inspección de autoridad</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Accidente en la vía">
+                                <span><i class="fas fa-car-burst"></i> Accidente en la vía</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Falla mecánica">
+                                <span><i class="fas fa-wrench"></i> Falla mecánica</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Ponchadura">
+                                <span><i class="fas fa-circle-dot"></i> Ponchadura</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Condiciones climáticas adversas">
+                                <span><i class="fas fa-cloud-showers-heavy"></i> Condiciones climáticas adversas</span>
+                            </label>
+                            <label class="det-opcion">
+                                <input type="radio" name="motivoDetencion" value="Otro">
+                                <span><i class="fas fa-ellipsis"></i> Otro</span>
+                            </label>
+                        </div>
+                        <label class="det-notas-label" for="notasDetencion">Notas <small id="notasDetencionAyuda">(opcional)</small></label>
+                        <textarea id="notasDetencion" class="form-control" rows="2" maxlength="250"
+                            placeholder="Ej. km 45, se espera liberar el paso en 30 min"></textarea>
+                        <div class="ruta-form-detencion-acciones">
+                            <button type="button" class="btn-det-cancelar" onclick="cancelarDetencion()">Cancelar</button>
+                            <button type="button" class="btn-ruta-confirmar-detencion" onclick="confirmarDetencion()">
+                                <i class="fas fa-bell"></i> Notificar detención
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn-ruta-action btn-resume" id="btnReanudarMarcha"
+                        style="display: none;" onclick="confirmarReanudacion()">
+                        <i class="fas fa-play"></i> Reanudar Ruta
+                    </button>
+                </div>
+
+                {{-- 5. PROGRESO DEL TRAYECTO (Salida → eventos → Llegada) --}}
+                <div class="ruta-bloque">
+                    <div class="ruta-bloque-titulo">
+                        <i class="fas fa-map-marked-alt"></i> Progreso del trayecto
+                        <span class="ruta-progreso-badge" id="rutaProgresoBadge"></span>
+                    </div>
+                    <div class="ruta-progreso-barra"><span id="rutaProgresoBarra"></span></div>
+                    <div class="ruta-timeline" id="contenedorParadasProgramadas"></div>
+                </div>
+
+                {{-- 6. RELEVO DE CONDUCTOR --}}
+                <div id="seccionRelevoRuta" class="ruta-bloque" style="display: none;">
+                    <div class="ruta-bloque-titulo"><i class="fas fa-users"></i> Relevo de conductor</div>
+                    <div id="contenedorRelevoConductor"></div>
+                </div>
+
+                {{-- 7. CANCELAR VIAJE (doble confirmación) --}}
+                <div class="ruta-zona-cancelar" id="rutaZonaCancelar" style="display: none;">
+                    <div class="ruta-zona-cancelar-texto">
+                        <strong><i class="fas fa-ban"></i> Cancelar viaje</strong>
+                        <span>Úsalo solo si el viaje ya no se realizará. Se pedirá el motivo y una segunda confirmación; no se puede deshacer.</span>
+                    </div>
+                    <button type="button" class="btn-ruta-cancelar" onclick="cancelarViajeDesdeRuta()">
+                        <i class="fas fa-ban"></i> Cancelar viaje
+                    </button>
+                </div>
+
             </div>
         </div>
     </div>
 
     <div id="modalHistorialActividad" class="modal-overlay">
-        <div class="modal-content" style="max-width: 650px;">
+        <div class="modal-content" style="max-width: 680px;">
             <div class="form-header-modal header-history">
                 <div class="form-header-info">
                     <div class="form-header-title">
                         <h2>Historial de Actividad <span id="lblHistorialViaje" class="form-code-value">GV-000</span></h2>
-                        <p>Registro completo de eventos y auditoría del viaje</p>
+                        <p>Registro completo de movimientos del viaje</p>
                     </div>
                 </div>
                 <button type="button" class="btn-camara-close" onclick="cerrarModalHistorial()"
@@ -321,22 +370,12 @@
                 </button>
             </div>
 
-            <div class="form-body" style="padding: 20px;">
-                <div class="form-section" style="background: #f8fafc; margin-bottom: 0;">
+            <div class="form-body hist-body">
+                {{-- Resumen (estado, conteo de eventos, tiempos) — lo llena journey.js --}}
+                <div class="hist-resumen" id="historialResumen"></div>
 
-                    <div class="timeline-container" id="timelineHistorialGlobal">
-                        <div class="timeline-item">
-                            <div class="timeline-icon" style="background-color: #2e7d32;"><i class="fas fa-check"></i>
-                            </div>
-                            <div class="timeline-content">
-                                <h4 style="color: #2e7d32;">Solicitud Aprobada</h4>
-                                <span class="timeline-time"><i class="far fa-clock"></i> Ayer, 10:00 AM</span>
-                                <p>El viaje fue autorizado y está listo (Por Iniciar).</p>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
+                {{-- Eventos agrupados por día --}}
+                <div class="hist-lista" id="timelineHistorialGlobal"></div>
             </div>
         </div>
     </div>
