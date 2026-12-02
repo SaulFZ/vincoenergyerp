@@ -23,9 +23,6 @@
     --approved-green: #26b30e;
     --rejected-red: #f55134e5;
 
-    --missing-day: #BD0003;
-
-
     /* UI General */
     --dark-blue: #2c3e50;
     --medium-blue: #34495e;
@@ -2786,8 +2783,17 @@ select option:disabled {
 # DÍAS SIN REGISTRAR (días anteriores a hoy sin actividad)
 ===================================================================
 */
+:root {
+    --missing-day: #BD0003;
+}
+
 .status-indicator.status-missing,
 .legend-color.status-missing {
     background-color: var(--missing-day);
     color: #ffffff;
+}
+
+/* Sin controles (solo lectura sin motivo de rechazo): no dejar espacio vacío */
+.item-card-controls:empty {
+    display: none;
 }
