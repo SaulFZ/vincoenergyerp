@@ -69,7 +69,8 @@ function initializeApprovalTable() {
     if (typeof canSeeFilters !== 'undefined' && canSeeFilters) {
         const assignmentFilter = document.getElementById('assignment-filter');
         if (assignmentFilter) {
-            assignmentFilter.value = 'assigned';
+            // Con ver_filtros se muestra a todos por defecto.
+            assignmentFilter.value = 'all';
         }
         populatePositionFilter();
     }
@@ -85,7 +86,7 @@ function initializeApprovalTable() {
             setAuxiliarPalMode(!returning);
             if (returning) {
                 const assignment = document.getElementById('assignment-filter');
-                if (assignment) assignment.value = 'assigned';
+                if (assignment) assignment.value = 'all';
             }
             applyFilters();
         });
@@ -253,7 +254,14 @@ function updateTableBody(employeesData, monthlyDaysData) {
     tbody.appendChild(frag);
 }
 
+// Fecha de hoy en formato YYYY-MM-DD con la hora local (no UTC).
+function getTodayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function renderEmployeeWorkLog() {
+    const todayStr = getTodayStr();
     document.querySelectorAll('#approval-table-body .activity-row').forEach(row => {
         row.setAttribute('data-has-items', 'false');
         row.style.display = 'none';
@@ -350,6 +358,13 @@ function renderEmployeeWorkLog() {
             if (comidaCells[index]) comidaCells[index].textContent = '0';
             if (fieldBonusCells[index]) fieldBonusCells[index].textContent = '0';
             if (servicioCells[index]) servicioCells[index].textContent = '0';
+
+            // Día anterior a hoy sin actividad registrada: se marca en rojo.
+            const hasMainActivity = dailyActivity && dailyActivity.activity_type;
+            if (statusIndicator && !hasMainActivity && dateAttr < todayStr) {
+                statusIndicator.classList.add('status-missing');
+                statusIndicator.title = 'Día sin registrar';
+            }
 
             if (dailyActivity) {
                 if (statusIndicator && dailyActivity.activity_type) {
@@ -826,13 +841,15 @@ function handleTableClick(event) {
         const date = cell.getAttribute('data-date');
 
         const employeeAssignment = loadChartAssignments.find(a => a.employee_id.toString() === employeeId);
-        const isReviewerForEmployee = employeeAssignment && employeeAssignment.reviewer_id === currentUserId;
-        const isApproverForEmployee = employeeAssignment && employeeAssignment.approver_id === currentUserId;
+        const isReviewerForEmployee = employeeAssignment && sameId(employeeAssignment.reviewer_id, currentUserId);
+        const isApproverForEmployee = employeeAssignment && sameId(employeeAssignment.approver_id, currentUserId);
+        // Con ver_filtros se puede consultar el detalle de cualquier empleado (solo lectura).
+        const canViewReadOnly = typeof canSeeFilters !== 'undefined' && canSeeFilters;
 
         const employeeData = workLogsData.find(log => log.employee_id.toString() === employeeId);
         const dailyActivity = employeeData?.daily_activities.find(act => act.date === date);
 
-        if (!isReviewerForEmployee && !isApproverForEmployee) {
+        if (!isReviewerForEmployee && !isApproverForEmployee && !canViewReadOnly) {
             if (dailyActivity) {
                 showSwalNotification('Acceso Denegado', 'Solo puede abrir el detalle de actividad para los empleados que tiene asignados como Revisor o Aprobador.', 'error');
             } else {
@@ -980,7 +997,7 @@ function addItemCard(concept, details, identifier, additionalDetails, itemType, 
     let controlsHTML = '';
     if (effectivelyLocked) {
         let lockMsg = '';
-        if (isLockedNoRole) lockMsg = `<i class="fas fa-lock" style="font-size:11px;"></i> ${getStatusLabel(safeStatus)}`;
+        if (isLockedNoRole) lockMsg = `<i class="fas fa-eye" style="font-size:11px;"></i> Solo lectura — ${getStatusLabel(safeStatus)}`;
         else if (safeStatus === 'approved') lockMsg = `<i class="fas fa-lock" style="font-size:11px; color:#64946f;"></i> Aprobado — solo el Aprobador puede modificar`;
         else lockMsg = `<i class="fas fa-exclamation-triangle" style="font-size:11px; color:#f35900;"></i> Rechazado — esperando corrección del empleado`;
 
@@ -1086,12 +1103,17 @@ function openApprovalModal(employeeData, dailyActivity) {
     currentModalData.date = dailyActivity.date;
     currentModalData.dailyActivities = dailyActivity;
 
-    const assignment = loadChartAssignments.find(a => a.employee_id === employeeData.employee_id);
-    const isReviewer = assignment && sameId(assignment.reviewer_id, currentUserId);
-    const isApprover = assignment && sameId(assignment.approver_id, currentUserId);
+    const assignment = loadChartAssignments.find(a => sameId(a.employee_id, employeeData.employee_id));
+    const isReviewer = Boolean(assignment && sameId(assignment.reviewer_id, currentUserId));
+    const isApprover = Boolean(assignment && sameId(assignment.approver_id, currentUserId));
+    const isReadOnly = !isReviewer && !isApprover;
 
-    subtitle.textContent = `${employeeName} — ${formattedDate}`;
+    subtitle.textContent = `${employeeName} — ${formattedDate}${isReadOnly ? ' · Solo lectura' : ''}`;
     itemsList.innerHTML = '';
+
+    // Sin rol sobre el empleado: no se puede guardar (las tarjetas ya salen bloqueadas).
+    const saveBtn = document.getElementById('modal-save-btn');
+    if (saveBtn) saveBtn.style.display = isReadOnly ? 'none' : '';
 
     if (dailyActivity.activity_type) {
         const actStatus = (dailyActivity.activity_status ?? 'under_review').toLowerCase();
@@ -1246,7 +1268,7 @@ async function handleApprove() {
     const fortnight = currentView;
 
     const employeeAssignment = loadChartAssignments.find(a => a.employee_id.toString() === employeeId);
-    const isApproverForEmployee = employeeAssignment && employeeAssignment.approver_id === currentUserId;
+    const isApproverForEmployee = employeeAssignment && sameId(employeeAssignment.approver_id, currentUserId);
 
     if (!isApproverForEmployee) {
         showNotification('No tiene permisos para aprobar este registro.', 'error');
@@ -1305,7 +1327,7 @@ async function handleReview() {
     const fortnight = currentView;
 
     const employeeAssignment = loadChartAssignments.find(a => a.employee_id.toString() === employeeId);
-    const isReviewerForEmployee = employeeAssignment && employeeAssignment.reviewer_id === currentUserId;
+    const isReviewerForEmployee = employeeAssignment && sameId(employeeAssignment.reviewer_id, currentUserId);
 
     if (!isReviewerForEmployee) {
         showNotification('No tiene permisos para revisar este registro.', 'error');

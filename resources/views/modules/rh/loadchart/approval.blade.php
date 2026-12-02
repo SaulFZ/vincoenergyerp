@@ -58,8 +58,8 @@
                     <div class="filter-group">
                         <label for="assignment-filter">Asignación</label>
                         <select id="assignment-filter" class="filter-select">
-                            <option value="all">Todos los Empleados</option>
-                            <option value="assigned" selected>Ver solo personal a mi cargo</option>
+                            <option value="all" selected>Todos los Empleados</option>
+                            <option value="assigned">Ver solo personal a mi cargo</option>
                         </select>
                     </div>
 
@@ -99,6 +99,7 @@
                 <div class="legend-item"><div class="legend-color" style="background-color: var(--permission);">PE</div><span>Permiso</span></div>
                 <div class="legend-item"><div class="legend-color" style="background-color: var(--absence);">A</div><span>Ausencia</span></div>
                 <div class="legend-item"><div class="legend-color" style="background-color: var(--gray);">N</div><span>Sin Act.</span></div>
+                <div class="legend-item"><div class="legend-color status-missing">N</div><span>Sin registrar</span></div>
                 <div class="legend-divider"></div>
                 <div class="legend-item"><div class="legend-color under-review-border"></div><span>Bajo Revisión</span></div>
                 <div class="legend-item"><div class="legend-color reviewed-border"></div><span>Revisado</span></div>
@@ -415,9 +416,3 @@
     <script src="{{ asset('assets/js/rh/loadchart/approval.js') }}"></script>
     <script src="{{ asset('assets/js/rh/loadchart/approvalModals.js') }}"></script>
 @endsection
-
-
-
-
-
-

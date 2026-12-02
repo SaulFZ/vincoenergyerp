@@ -23,6 +23,9 @@
     --approved-green: #26b30e;
     --rejected-red: #f55134e5;
 
+    --missing-day: #BD0003;
+
+
     /* UI General */
     --dark-blue: #2c3e50;
     --medium-blue: #34495e;
@@ -562,21 +565,20 @@
 # ANIMACIÓN DE FILAS — ENTRADA ESCALONADA
 ===================================================================
 */
-.approval-table tbody tr {
-    animation: fadeInDataRow 0.35s ease-out forwards;
-    opacity: 0;
+/*
+   ⚠️ La animación por fila (opacity + transform en cada <tr>) se eliminó:
+   convertía cada fila en un "stacking context" propio, y las filas de
+   detalle (Comida/Bono/Servicio) se pintaban ENCIMA de las celdas sticky
+   con rowspan (Nombre/KPI) al hacer scroll horizontal.
+   Ahora se anima el <tbody> completo, que no rompe el sticky.
+*/
+#approval-table-body {
+    animation: fadeInTableBody 0.3s ease-out;
 }
 
-.approval-table tbody tr:nth-child(1) { animation-delay: 0.03s; }
-.approval-table tbody tr:nth-child(2) { animation-delay: 0.06s; }
-.approval-table tbody tr:nth-child(3) { animation-delay: 0.09s; }
-.approval-table tbody tr:nth-child(4) { animation-delay: 0.12s; }
-.approval-table tbody tr:nth-child(5) { animation-delay: 0.15s; }
-.approval-table tbody tr:nth-child(n+6) { animation-delay: 0.18s; }
-
-@keyframes fadeInDataRow {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
+@keyframes fadeInTableBody {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
 /*
@@ -2778,4 +2780,14 @@ select option:disabled {
         font-size: 0.7rem;
         min-width: 30px;
     }
+}
+/*
+===================================================================
+# DÍAS SIN REGISTRAR (días anteriores a hoy sin actividad)
+===================================================================
+*/
+.status-indicator.status-missing,
+.legend-color.status-missing {
+    background-color: var(--missing-day);
+    color: #ffffff;
 }
