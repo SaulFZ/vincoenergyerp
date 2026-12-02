@@ -997,11 +997,12 @@ function addItemCard(concept, details, identifier, additionalDetails, itemType, 
     let controlsHTML = '';
     if (effectivelyLocked) {
         let lockMsg = '';
-        if (isLockedNoRole) lockMsg = `<i class="fas fa-eye" style="font-size:11px;"></i> Solo lectura — ${getStatusLabel(safeStatus)}`;
+        // Sin rol (solo lectura): no se muestra mensaje; el estado ya aparece en el badge.
+        if (isLockedNoRole) lockMsg = '';
         else if (safeStatus === 'approved') lockMsg = `<i class="fas fa-lock" style="font-size:11px; color:#64946f;"></i> Aprobado — solo el Aprobador puede modificar`;
         else lockMsg = `<i class="fas fa-exclamation-triangle" style="font-size:11px; color:#f35900;"></i> Rechazado — esperando corrección del empleado`;
 
-        controlsHTML = `<div class="item-card-controls"><span class="locked-status-display">${lockMsg}</span>`;
+        controlsHTML = `<div class="item-card-controls">${lockMsg ? `<span class="locked-status-display">${lockMsg}</span>` : ''}`;
         if (rejectionReason) {
             controlsHTML += `<div class="item-card-details"><span class="rejection-reason-chip"><i class="fas fa-comment" style="font-size:10px;"></i> ${rejectionReason}</span></div>`;
         }
