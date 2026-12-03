@@ -5,9 +5,9 @@
    tipo de equipo en datos generales y registro de accesorios
    o componentes incluidos con su marca, modelo y N/S.
 
-   - "Estado del equipo" = Nuevo, Seminuevo, Usado, Reacondicionado
-   - "Condición" = Excelente, Bueno, Regular, Con detalles, Dañado
-   - "Estatus" = Disponible, Asignado, En préstamo, Reservado,
+- "Estado del equipo" = Nuevo, Seminuevo, Usado, Reacondicionado
+- "Condición" = Excelente, Bueno, Regular, Con detalles, Dañado
+- "Estatus" = Disponible, Asignado, En préstamo, Reservado,
                  En mantenimiento, En garantía, Deshabilitado,
                  Extraviado, Robado, Baja
    ======================================================= */
@@ -1140,7 +1140,7 @@
     }
 
     /* ---------------------------------------------------
-       1. Estado del equipo (Nuevo, Seminuevo, Usado, Reacondicionado)
+1. Estado del equipo (Nuevo, Seminuevo, Usado, Reacondicionado)
     --------------------------------------------------- */
 
     const ESTADOS = {
@@ -1163,7 +1163,7 @@
     };
 
     /* ---------------------------------------------------
-       2. Condición (Excelente, Bueno, Regular, Con detalles, Dañado)
+2. Condición (Excelente, Bueno, Regular, Con detalles, Dañado)
     --------------------------------------------------- */
 
     const CONDICIONES = {
@@ -1190,7 +1190,7 @@
     };
 
     /* ---------------------------------------------------
-       3. Estatus
+3. Estatus
     --------------------------------------------------- */
 
     const ESTATUS_DEFAULT = 'disponible';
@@ -2922,20 +2922,18 @@
             activarSeccion(modal, tab.dataset.section);
         });
 
-        // Cerrar modales
+        // Cerrar modales únicamente con los botones de cerrar o cancelar
         root.addEventListener('click', (ev) => {
-            const backdrop = ev.target.closest('.modal-backdrop');
-            if (!backdrop) return;
+            const closeBtn = ev.target.closest('[data-close]');
+            if (!closeBtn) return;
 
-            if (ev.target.closest('[data-close]') || ev.target === backdrop) {
+            const backdrop = closeBtn.closest('.modal-backdrop');
+            if (backdrop) {
                 cerrarModal(backdrop);
             }
         });
 
         document.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Escape' && modalActivo) {
-                cerrarModal(modalActivo);
-            }
             atraparTab(ev);
         });
     }
