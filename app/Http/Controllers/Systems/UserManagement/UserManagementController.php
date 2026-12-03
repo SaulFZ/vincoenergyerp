@@ -17,6 +17,100 @@ use Illuminate\Support\Str;
 
 class UserManagementController extends Controller
 {
+    /**
+     * Catálogo único de módulos y submódulos del ERP.
+     * - La vista lo usa para pintar las tarjetas de "Accesos por módulo".
+     * - El JS lo usa para nombres, íconos y para agrupar los permisos directos
+     *   (Permission::system_name debe coincidir con la clave del módulo).
+     * Para agregar un módulo/submódulo nuevo, solo se edita aquí.
+     */
+    public const MODULES = [
+        'administration' => [
+            'label'       => 'Administración',
+            'icon'        => 'fa-cogs',
+            'permissions' => [
+                'expense-claims' => 'Gestión de reembolsos',
+            ],
+        ],
+        'qhse' => [
+            'label'       => 'QHSE',
+            'icon'        => 'fa-shield-alt',
+            'permissions' => [
+                'management' => 'VesDrive (Gerenciamiento de viajes)',
+                'vescap'     => 'VESCAP',
+                'incidents'  => 'Incidencias',
+                'auditorias' => 'Auditorías',
+            ],
+        ],
+        'ventas' => [
+            'label'       => 'Ventas',
+            'icon'        => 'fa-chart-line',
+            'permissions' => [
+                'clientes'      => 'Clientes',
+                'cotizaciones'  => 'Cotizaciones',
+                'oportunidades' => 'Oportunidades',
+            ],
+        ],
+        'rh' => [
+            'label'       => 'Recursos Humanos',
+            'icon'        => 'fa-users',
+            'permissions' => [
+                'orgmanagement' => 'Altas de empleados',
+                'loadchart'     => 'L&O Chart',
+            ],
+        ],
+        'systems' => [
+            'label'       => 'Sistemas',
+            'icon'        => 'fa-laptop-code',
+            'permissions' => [
+                'user-management' => 'Gestión de usuarios',
+                'inventory-it'    => 'Inventario TI',
+                'tickets'         => 'Gestión de tickets',
+            ],
+        ],
+        'suministro' => [
+            'label'       => 'Suministro',
+            'icon'        => 'fa-truck',
+            'permissions' => [
+                'pedidos' => 'Pedidos',
+            ],
+        ],
+        'operations' => [
+            'label'       => 'Operaciones',
+            'icon'        => 'fa-industry',
+            'permissions' => [
+                'sgc'   => 'SGC VES',
+                'fleet' => 'Flota VES (Unidades y Cabinas)',
+            ],
+        ],
+        'laboratory' => [
+            'label'       => 'Laboratorio',
+            'icon'        => 'fa-flask',
+            'permissions' => [
+                'toolroom' => 'Tool Room',
+            ],
+        ],
+        'almacen' => [
+            'label'       => 'Almacén',
+            'icon'        => 'fa-warehouse',
+            'permissions' => [
+                'inventario' => 'Inventario',
+            ],
+        ],
+        'geociencias' => [
+            'label'       => 'Geociencias',
+            'icon'        => 'fa-globe-americas',
+            'permissions' => [
+                'exploraciones' => 'Exploraciones',
+                'analisis'      => 'Análisis',
+            ],
+        ],
+    ];
+
+    // =================================================================
+    // VISTA + LISTADO DE USUARIOS
+    // =================================================================
+
     public function index(Request $request)
     {
         if ($request->expectsJson() || $request->ajax()) {
@@ -26,6 +120,7 @@ class UserManagementController extends Controller
                 'role',
                 'directPermissions',
             ])
+                ->orderBy('id') // del primer usuario registrado al último
                 ->get()
                 ->map(function ($user) {
                     return [
@@ -35,20 +130,17 @@ class UserManagementController extends Controller
                         'email'              => $user->email,
                         'status'             => $user->status ?? 'inactive',
                         'employee_id'        => $user->employee_id,
-                        'employee_name'      => $user->employee
-                            ? $user->employee->full_name
-                            : null,
-                        'employee_photo'     => $user->employee ? $user->employee->photo : null,
+                        'employee_name'      => $user->employee?->full_name,
+                        'employee_photo'     => $user->employee?->photo,
                         'role_id'            => $user->role_id,
-                        'role_name'          => $user->role ? $user->role->name : null,
+                        'role_name'          => $user->role?->name,
                         'permissions'        => $user->permissions,
-                        'direct_permissions' => $user->directPermissions->map(function ($perm) {
-                            return [
-                                'id'           => $perm->id,
-                                'name'         => $perm->name,
-                                'display_name' => $perm->display_name,
-                            ];
-                        }),
+                        'direct_permissions' => $user->directPermissions->map(fn ($perm) => [
+                            'id'           => $perm->id,
+                            'name'         => $perm->name,
+                            'display_name' => $perm->display_name,
+                            'system_name'  => $perm->system_name,
+                        ])->values(),
                         'created_at'         => $user->created_at,
                         'updated_at'         => $user->updated_at,
                     ];
@@ -60,57 +152,40 @@ class UserManagementController extends Controller
             ]);
         }
 
-        $users = User::with([
-            'permissions',
-            'employee',
-            'role',
-            'directPermissions',
-        ])->get();
-        $roles = Role::getRolesForSelect();
-
-        return view(
-            'modules.systems.user-management.index',
-            compact('users', 'roles')
-        );
+        // La vista no consulta usuarios: el JS los carga por fetch.
+        return view('modules.systems.user-management.users', [
+            'roles'   => Role::getRolesForSelect(),
+            'modules' => self::MODULES,
+        ]);
     }
 
     public function searchEmployees(Request $request)
     {
-        $query = $request->input('query');
+        $query = trim((string) $request->input('query'));
 
-        if (empty($query)) {
+        if ($query === '') {
             return response()->json([]);
         }
 
         $employees = Employee::query()
-            ->where('full_name', 'like', '%' . $query . '%')
+            ->where(function ($q) use ($query) {
+                $q->where('full_name', 'like', '%' . $query . '%')
+                  ->orWhere('employee_number', 'like', '%' . $query . '%');
+            })
+            ->orderBy('full_name')
             ->limit(10)
-            ->get(['id', 'full_name', 'photo']);
+            ->get(['id', 'full_name', 'employee_number', 'position', 'photo']);
 
         return response()->json($employees);
     }
 
-    public function create()
-    {
-        $roles = Role::getRolesForSelect();
-        return view('modules.systems.user-management.index', compact('roles'));
-    }
+    // =================================================================
+    // CRUD
+    // =================================================================
 
     public function store(Request $request)
     {
-        $validated = validator($request->all(), [
-            'name'                 => 'required|string|max:255',
-            'username'             => 'required|string|max:255|unique:users',
-            'email'                => 'required|email|unique:users',
-            'password'             => 'required|string|min:8',
-            'status'               => 'required|in:active,inactive',
-            'employee_id'          => 'nullable|exists:employees,id',
-            'role_id'              => 'required|exists:roles,id',
-            'permissions'          => 'nullable|array',
-            'direct_permissions'   => 'sometimes|array',
-            'direct_permissions.*' => 'exists:permissions,id',
-            'photo'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-        ])->validate();
+        $validated = validator($request->all(), $this->rules(), $this->messages())->validate();
 
         DB::beginTransaction();
         try {
@@ -124,31 +199,14 @@ class UserManagementController extends Controller
                 'role_id'     => $validated['role_id'],
             ]);
 
-            $employee = null;
-            if ($user->employee_id) {
-                $employee = Employee::find($user->employee_id);
+            $employee = $this->syncEmployeePhoto($request, $user->employee_id);
 
-                if ($employee && $request->hasFile('photo')) {
-                    $file = $request->file('photo');
-                    $this->deleteOldPhoto($employee->photo);
+            UserPermission::updatePermissions(
+                $user->id,
+                $this->formatPermissionsForStorage($validated['permissions'] ?? [])
+            );
 
-                    $extension = $file->getClientOriginalExtension();
-                    $fileName  = Str::slug($employee->employee_number) . '_' . time() . '.' . $extension;
-                    $photoPath = $file->storeAs('rh/employees/photos', $fileName, 'public');
-
-                    $employee->photo = $photoPath;
-                    $employee->save();
-                }
-            }
-
-            $formattedPermissions = $this->formatPermissionsForStorage($validated['permissions'] ?? []);
-            UserPermission::updatePermissions($user->id, $formattedPermissions);
-
-            if (! empty($validated['direct_permissions'])) {
-                $user->directPermissions()->sync($validated['direct_permissions']);
-            } else {
-                $user->directPermissions()->detach();
-            }
+            $user->directPermissions()->sync($validated['direct_permissions'] ?? []);
 
             DB::commit();
 
@@ -156,90 +214,49 @@ class UserManagementController extends Controller
                 'success'        => true,
                 'message'        => 'Usuario y permisos guardados correctamente',
                 'user'           => $user,
-                'employee_photo' => $employee->photo ?? null,
+                'employee_photo' => $employee?->photo,
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Error al guardar permisos: ' . $e->getMessage(),
+                'message' => 'Error al guardar el usuario: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    public function edit($id)
-    {
-        $user        = User::with(['employee', 'role'])->findOrFail($id);
-        $permissions = UserPermission::getUserPermissions($id);
-        $roles       = Role::getRolesForSelect();
-
-        return view('modules.systems.user-management.index', compact('user', 'permissions', 'roles'));
-    }
-
     public function update(Request $request, $id)
     {
-        $validatedData = validator($request->all(), [
-            'name'                 => 'required|string|max:255',
-            'username'             => 'required|string|max:255|unique:users,username,' . $id,
-            'email'                => 'required|string|email|max:255|unique:users,email,' . $id,
-            'password'             => 'nullable|string|min:5',
-            'status'               => 'required|in:active,inactive',
-            'employee_id'          => 'nullable|exists:employees,id',
-            'role_id'              => 'required|exists:roles,id',
-            'permissions'          => 'nullable|array',
-            'direct_permissions'   => 'sometimes|array',
-            'direct_permissions.*' => 'exists:permissions,id',
-            'photo'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-        ])->validate();
+        $validated = validator($request->all(), $this->rules($id), $this->messages())->validate();
 
+        DB::beginTransaction();
         try {
-            DB::beginTransaction();
-
             $user              = User::findOrFail($id);
-            $user->name        = $validatedData['name'];
-            $user->username    = $validatedData['username'];
-            $user->email       = $validatedData['email'];
-            $user->status      = $validatedData['status'];
-            $user->employee_id = $validatedData['employee_id'] ?? null;
-            $user->role_id     = $validatedData['role_id'];
+            $user->name        = $validated['name'];
+            $user->username    = $validated['username'];
+            $user->email       = $validated['email'];
+            $user->status      = $validated['status'];
+            $user->employee_id = $validated['employee_id'] ?? null;
+            $user->role_id     = $validated['role_id'];
 
-            if (! empty($validatedData['password'])) {
-                $user->password = Hash::make($validatedData['password']);
+            if (! empty($validated['password'])) {
+                $user->password = Hash::make($validated['password']);
             }
 
             $user->save();
 
-            $employee = null;
-            if ($user->employee_id) {
-                $employee = Employee::find($user->employee_id);
+            $employee = $this->syncEmployeePhoto(
+                $request,
+                $user->employee_id,
+                $request->input('remove_photo') === '1'
+            );
 
-                if ($employee) {
-                    if ($request->hasFile('photo')) {
-                        $file = $request->file('photo');
-                        $this->deleteOldPhoto($employee->photo);
+            UserPermission::updatePermissions(
+                $user->id,
+                $this->formatPermissionsForStorage($validated['permissions'] ?? [])
+            );
 
-                        $extension = $file->getClientOriginalExtension();
-                        $fileName  = Str::slug($employee->employee_number) . '_' . time() . '.' . $extension;
-                        $photoPath = $file->storeAs('rh/employees/photos', $fileName, 'public');
-
-                        $employee->photo = $photoPath;
-                        $employee->save();
-                    } elseif ($request->input('remove_photo') === '1') {
-                        $this->deleteOldPhoto($employee->photo);
-                        $employee->photo = null;
-                        $employee->save();
-                    }
-                }
-            }
-
-            $formattedPermissions = $this->formatPermissionsForStorage($validatedData['permissions'] ?? []);
-            UserPermission::updatePermissions($id, $formattedPermissions);
-
-            if (isset($validatedData['direct_permissions'])) {
-                $user->directPermissions()->sync($validatedData['direct_permissions']);
-            } else {
-                $user->directPermissions()->detach();
-            }
+            $user->directPermissions()->sync($validated['direct_permissions'] ?? []);
 
             DB::commit();
 
@@ -247,24 +264,31 @@ class UserManagementController extends Controller
                 'success'        => true,
                 'message'        => 'Usuario y permisos actualizados correctamente',
                 'user'           => $user,
-                'employee_photo' => $employee->photo ?? null,
+                'employee_photo' => $employee?->photo,
             ]);
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Error al actualizar el usuario y permisos: ' . $e->getMessage(),
+                'message' => 'Error al actualizar el usuario: ' . $e->getMessage(),
             ], 500);
         }
     }
 
     public function destroy($id)
     {
+        if ((int) $id === (int) auth()->id()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No puedes eliminar tu propio usuario.',
+            ], 422);
+        }
+
+        DB::beginTransaction();
         try {
-            DB::beginTransaction();
             $user = User::findOrFail($id);
             UserPermission::where('user_id', $id)->delete();
+            $user->directPermissions()->detach();
             $user->delete();
             DB::commit();
 
@@ -281,34 +305,26 @@ class UserManagementController extends Controller
         }
     }
 
-    private function formatPermissionsForStorage(array $permissions)
-    {
-        $formattedPermissions = [];
-        foreach ($permissions as $module => $modulePermissions) {
-            if (! empty($modulePermissions) && is_array($modulePermissions)) {
-                $formattedPermissions[$module] = [];
-                foreach ($modulePermissions as $permission => $value) {
-                    if ($value) {
-                        $formattedPermissions[$module][] = $permission;
-                    }
-                }
-            } else {
-                $formattedPermissions[$module] = [];
-            }
-        }
-        return $formattedPermissions;
-    }
+    // =================================================================
+    // CATÁLOGOS (AJAX)
+    // =================================================================
 
+    /**
+     * Permisos directos. Se incluye system_name para que el JS los agrupe por módulo.
+     */
     public function getPermissions()
     {
-        $permissions = Permission::all()->map(function ($permission) {
-            return [
+        $permissions = Permission::query()
+            ->orderBy('system_name')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($permission) => [
                 'id'           => $permission->id,
                 'name'         => $permission->name,
                 'display_name' => $permission->display_name,
                 'description'  => $permission->description,
-            ];
-        });
+                'system_name'  => $permission->system_name,
+            ]);
 
         return response()->json([
             'success'     => true,
@@ -316,23 +332,11 @@ class UserManagementController extends Controller
         ]);
     }
 
-    private function deleteOldPhoto($photoPath)
-    {
-        if (! $photoPath) {
-            return;
-        }
-
-        if (Storage::disk('public')->exists($photoPath)) {
-            Storage::disk('public')->delete($photoPath);
-        }
-    }
-
     public function getRoles()
     {
-        $roles = Role::getRolesForSelect();
         return response()->json([
             'success' => true,
-            'roles'   => $roles,
+            'roles'   => Role::getRolesForSelect(),
         ]);
     }
 
@@ -346,63 +350,61 @@ class UserManagementController extends Controller
             abort(404, 'Imagen no encontrada.');
         }
 
-        $fullPath = Storage::disk('public')->path($path);
-
-        return response()->file($fullPath, [
+        return response()->file(Storage::disk('public')->path($path), [
             'Cache-Control' => 'public, max-age=2592000',
         ]);
     }
 
     // =================================================================
-    // TARJETAS QR DE EMPLEADOS
+    // CREDENCIALES QR DE EMPLEADOS
     // =================================================================
 
     /**
- * Vista HTML del directorio de credenciales QR.
- * No consulta empleados: el JS los carga desde employeeCardsData().
- */
-public function employeeCards()
-{
-    return view('modules.systems.user-management.employee_card');
-}
-
+     * Vista HTML del directorio de credenciales QR.
+     * No consulta empleados: el JS los carga desde employeeCardsData().
+     */
+    public function employeeCards()
+    {
+        return view('modules.systems.user-management.employee-cards');
+    }
 
     /**
- * JSON del directorio de credenciales QR (lo consume el fetch del JS).
- * Solo lectura: 2 consultas fijas, sin importar cuántos empleados haya.
- */
-public function employeeCardsData()
-{
-    $employees = Employee::query()
-        ->select(['id', 'full_name', 'employee_number', 'position', 'employment_status'])
-        ->orderBy('full_name')
-        ->get();
+     * JSON del directorio de credenciales QR.
+     * Solo lectura: 2 consultas fijas, sin importar cuántos empleados haya.
+     */
+    public function employeeCardsData()
+    {
+        $employees = Employee::query()
+            ->select(['id', 'full_name', 'employee_number', 'position', 'employment_status'])
+            ->orderBy('full_name')
+            ->get();
 
-    $cards = EmployeeCard::query()
-        ->select(['id', 'employee_id', 'token', 'is_active'])
-        ->whereIn('employee_id', $employees->pluck('id'))
-        ->get()
-        ->keyBy('employee_id');
+        $cards = EmployeeCard::query()
+            ->select(['id', 'employee_id', 'token', 'is_active'])
+            ->whereIn('employee_id', $employees->pluck('id'))
+            ->get()
+            ->keyBy('employee_id');
 
-    $data = $employees->map(function ($employee) use ($cards) {
-        $card = $cards->get($employee->id);
+        $data = $employees->map(function ($employee) use ($cards) {
+            $card = $cards->get($employee->id);
 
-        return [
-            'id'                => $employee->id,
-            'full_name'         => $employee->full_name,
-            'employee_number'   => $employee->employee_number,
-            'position'          => $employee->position,
-            'employment_status' => $employee->employment_status ?? 'active',
-            'qr_token'          => $card?->token,
-            'qr_enabled'        => (bool) ($card?->is_active ?? false),
-        ];
-    })->values();
+            return [
+                'id'                => $employee->id,
+                'full_name'         => $employee->full_name,
+                'employee_number'   => $employee->employee_number,
+                'position'          => $employee->position,
+                'employment_status' => $employee->employment_status ?? 'active',
+                'qr_token'          => $card?->token,
+                'qr_enabled'        => (bool) ($card?->is_active ?? false),
+            ];
+        })->values();
 
-    return response()->json([
-        'success'   => true,
-        'employees' => $data,
-    ]);
-}
+        return response()->json([
+            'success'   => true,
+            'employees' => $data,
+        ]);
+    }
+
     /**
      * Genera (o regenera) el token QR del empleado.
      * Al regenerar, el token anterior deja de funcionar.
@@ -460,6 +462,110 @@ public function employeeCardsData()
                 'success' => false,
                 'message' => 'Error al cambiar el estado del QR: ' . $e->getMessage(),
             ], 500);
+        }
+    }
+
+    // =================================================================
+    // HELPERS PRIVADOS
+    // =================================================================
+
+    /**
+     * Reglas compartidas entre store y update.
+     */
+    private function rules($id = null): array
+    {
+        return [
+            'name'                 => 'required|string|max:255',
+            'username'             => 'required|string|max:255|unique:users,username' . ($id ? ',' . $id : ''),
+            'email'                => 'required|email|max:255|unique:users,email' . ($id ? ',' . $id : ''),
+            'password'             => ($id ? 'nullable' : 'required') . '|string|min:8',
+            'status'               => 'required|in:active,inactive',
+            'employee_id'          => 'nullable|exists:employees,id',
+            'role_id'              => 'required|exists:roles,id',
+            'permissions'          => 'nullable|array',
+            'permissions.*'        => 'array',
+            'direct_permissions'   => 'sometimes|array',
+            'direct_permissions.*' => 'exists:permissions,id',
+            'photo'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
+        ];
+    }
+
+    private function messages(): array
+    {
+        return [
+            'username.unique'   => 'Ese nombre de usuario ya está registrado.',
+            'email.unique'      => 'Ese correo ya está registrado.',
+            'password.required' => 'La contraseña es obligatoria para usuarios nuevos.',
+            'password.min'      => 'La contraseña debe tener al menos 8 caracteres.',
+            'role_id.required'  => 'Selecciona un rol.',
+            'photo.max'         => 'La foto no debe superar 10 MB.',
+        ];
+    }
+
+    /**
+     * Sube, reemplaza o quita la foto del empleado vinculado.
+     */
+    private function syncEmployeePhoto(Request $request, $employeeId, bool $remove = false): ?Employee
+    {
+        if (! $employeeId) {
+            return null;
+        }
+
+        $employee = Employee::find($employeeId);
+        if (! $employee) {
+            return null;
+        }
+
+        if ($request->hasFile('photo')) {
+            $file = $request->file('photo');
+            $this->deleteOldPhoto($employee->photo);
+
+            $fileName = Str::slug($employee->employee_number) . '_' . time() . '.' . $file->getClientOriginalExtension();
+            $employee->photo = $file->storeAs('rh/employees/photos', $fileName, 'public');
+            $employee->save();
+        } elseif ($remove) {
+            $this->deleteOldPhoto($employee->photo);
+            $employee->photo = null;
+            $employee->save();
+        }
+
+        return $employee;
+    }
+
+    /**
+     * Convierte permissions[modulo][submodulo]=1 en ['modulo' => ['submodulo', ...]].
+     * Solo acepta módulos y submódulos que existen en el catálogo.
+     */
+    private function formatPermissionsForStorage(array $permissions): array
+    {
+        $formatted = [];
+
+        foreach ($permissions as $module => $modulePermissions) {
+            if (! isset(self::MODULES[$module]) || ! is_array($modulePermissions)) {
+                continue;
+            }
+
+            $allowed = array_keys(self::MODULES[$module]['permissions']);
+            $granted = [];
+
+            foreach ($modulePermissions as $permission => $value) {
+                if ($value && in_array($permission, $allowed, true)) {
+                    $granted[] = $permission;
+                }
+            }
+
+            if ($granted) {
+                $formatted[$module] = $granted;
+            }
+        }
+
+        return $formatted;
+    }
+
+    private function deleteOldPhoto($photoPath): void
+    {
+        if ($photoPath && Storage::disk('public')->exists($photoPath)) {
+            Storage::disk('public')->delete($photoPath);
         }
     }
 }
