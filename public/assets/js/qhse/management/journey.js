@@ -504,6 +504,7 @@ function _demoFilasLista(params) {
         .map((v) => ({
             id: v.id,
             es_demo: true,
+            aprobador: v.approver?.employee?.full_name || v.approver?.name || "",
             folio: v.folio,
             solicitante: v.creator_name,
             area: v.area,
@@ -605,6 +606,9 @@ solicitarPermisoNotificaciones();
     configurarLimitesEvaluacion(); // <--- ¡NUEVA LÍNEA AQUÍ!
 
     mostrarFechaActual();
+
+    // 🔗 Si se entró desde un enlace compartido (?gv=ID), abrir ese GV
+    _abrirGVDesdeEnlace();
 });
 
 // Función para pedir permiso al navegador
@@ -758,6 +762,7 @@ function renderTablaViajes(viajes, container) {
                     <th class="th-tipo" style="text-align: center;">Tipo</th>
                     <th class="th-fechas">Fechas de Viaje</th>
                     <th class="th-riesgo">Riesgo</th>
+                    <th class="th-aprobador">Aprobador</th>
                     <th class="th-estado">Estado GV</th>
                     <th class="th-estado">Estado Viaje</th>
                     <th class="th-acciones" style="text-align: center;">Acciones</th>
@@ -835,12 +840,23 @@ function renderTablaViajes(viajes, container) {
                     <button class="btn-action-small btn-history"
                             style="position: relative; overflow: visible;"
                             onclick="abrirModalHistorial(${viaje.id}, '${viaje.folio}')"
-                            title="Ver Historial de Eventos">
-                        <i class="fas fa-bell"></i> Actividad
+                            title="Ver Historial de Actividad" aria-label="Ver Historial de Actividad">
+                        <i class="fas fa-bell"></i>
                         ${badgeNotificacion}
                     </button>
                 `;
             }
+        }
+
+        // --- BOTÓN COMPARTIR GV (enlace + imagen) — solo GV Pendientes de aprobación (no demo) ---
+        if (!viaje.es_demo && viaje.estado_gv.texto === "Pendiente") {
+            botonesAccion += `
+                <button class="btn-action-small btn-share"
+                        onclick="compartirGV(${viaje.id})"
+                        title="Compartir GV" aria-label="Compartir GV">
+                    <i class="fas fa-share-nodes"></i>
+                </button>
+            `;
         }
 
         botonesAccion += `</div>`;
@@ -858,6 +874,11 @@ function renderTablaViajes(viajes, container) {
                 <td class="td-tipo" data-label="Tipo" style="text-align: center;">${badgeTipoViaje}</td>
                 <td class="td-fechas" data-label="Fechas">${viaje.fechas}</td>
                 <td class="td-riesgo" data-label="Riesgo"><span class="badge-riesgo ${viaje.riesgo.clase}">${viaje.riesgo.texto}</span></td>
+                <td class="td-aprobador" data-label="Aprobador">${
+                    viaje.aprobador
+                        ? `<span class="aprobador-nombre"><i class="fas fa-user-check"></i> ${_escaparHtml(viaje.aprobador)}</span>`
+                        : `<span class="aprobador-vacio">Sin asignar</span>`
+                }</td>
                 <td class="td-estado-gv" data-label="Estado GV"><span class="badge-status ${viaje.estado_gv.clase}">${viaje.estado_gv.texto}</span></td>
                 <td class="td-estado-viaje" data-label="Estado Viaje"><span class="badge-status ${viaje.estado_viaje.clase}">${viaje.estado_viaje.texto}</span></td>
                 <td class="td-acciones" data-label="Acciones">${botonesAccion}</td>
@@ -868,6 +889,436 @@ function renderTablaViajes(viajes, container) {
     html += `</tbody></table>`;
     container.innerHTML = html;
 }
+// ====================================================================
+// 🔗 COMPARTIR GV — enlace directo + imagen tipo tarjeta + mensaje corto
+// --------------------------------------------------------------------
+// • El enlace abre el módulo y el GV en automático (?gv=ID).
+//   Si no hay sesión, Laravel manda al login y luego regresa al GV.
+// • En celular usa el menú nativo de compartir (WhatsApp, correo, etc.)
+//   con la imagen + el mensaje. En computadora: copiar / descargar.
+// ====================================================================
+// Según el estado del GV cambia el título, el ícono y a quién se menciona (siempre el aprobador)
+function _infoCompartirGV(viaje) {
+    const gv = viaje.approval_status;
+    const vj = viaje.journey_status;
+
+    if (gv === "pending")
+        return { titulo: "Solicitud de Aprobación", etiqueta: "En espera de aprobación de", color: "#1e3a8a", icono: "documento" };
+    if (gv === "rejected")
+        return { titulo: "Solicitud Rechazada", etiqueta: "Aprobador", color: "#d32f2f", icono: "x" };
+    if (gv === "cancelled" || vj === "cancelled" || vj === "no_procede")
+        return { titulo: "Viaje Cancelado", etiqueta: "Aprobador", color: "#d32f2f", icono: "x" };
+    if (vj === "in_progress")
+        return { titulo: "Viaje en Curso", etiqueta: "Aprobado por", color: "#1e3a8a", icono: "check" };
+    if (vj === "stopped")
+        return { titulo: "Unidad Detenida", etiqueta: "Aprobado por", color: "#d32f2f", icono: "!" };
+    if (vj === "completed")
+        return { titulo: "Viaje Finalizado", etiqueta: "Aprobado por", color: "#1e3a8a", icono: "check" };
+    return { titulo: "Viaje Aprobado", etiqueta: "Aprobado por", color: "#28a745", icono: "check" };
+}
+
+function _nombreAprobadorGV(viaje) {
+    return viaje.approver?.employee?.full_name || viaje.approver?.name || "Sin aprobador asignado";
+}
+
+let _compartirActual = null; // { archivo, mensaje, enlace, folio }
+
+function _enlaceGV(id) {
+    return `${window.location.origin}${window.location.pathname}?gv=${id}`;
+}
+
+async function compartirGV(id) {
+    Swal.fire({
+        title: "Preparando GV...",
+        html: "Generando enlace e imagen",
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading(),
+    });
+
+    try {
+        const response = await fetch(`/qhse/management/journeys/${id}`);
+        const result = await response.json();
+        if (!result.success) throw new Error(result.message || "No se pudo cargar el GV");
+        const viaje = result.data;
+
+        const enlace = _enlaceGV(viaje.id);
+        const info = _infoCompartirGV(viaje);
+        const aprobador = _nombreAprobadorGV(viaje);
+
+        // Mensaje corto: qué es, folio, aprobador y el enlace
+        const mensaje =
+            `*${info.titulo}*\n` +
+            `Gerenciamiento de Viaje\n` +
+            `Folio: *${viaje.folio}*\n` +
+            `${info.etiqueta}: *${aprobador}*\n` +
+            `Ver GV: ${enlace}`;
+
+        const blob = await _generarImagenGV(viaje, info, aprobador);
+        const archivo = new File([blob], `${viaje.folio}.png`, { type: "image/png" });
+        _compartirActual = { archivo, mensaje, enlace, folio: viaje.folio };
+
+        _mostrarModalCompartir(URL.createObjectURL(blob));
+    } catch (error) {
+        Swal.fire("Error", error.message || "No se pudo preparar el GV para compartir.", "error");
+    }
+}
+
+function _mostrarModalCompartir(urlImagen) {
+    const c = _compartirActual;
+    const puedeCompartir =
+        !!navigator.share && !!navigator.canShare && navigator.canShare({ files: [c.archivo] });
+    const puedeCopiarImagen = !!(navigator.clipboard && window.ClipboardItem);
+
+    Swal.fire({
+        title: `Compartir ${_escaparHtml(c.folio)}`,
+        html: `
+            <div class="compartir-gv">
+                <img src="${urlImagen}" alt="Tarjeta del ${_escaparHtml(c.folio)}" class="compartir-gv-img">
+                <div class="compartir-gv-mensaje">${_escaparHtml(c.mensaje).replace(/\n/g, "<br>")}</div>
+                <div class="compartir-gv-acciones">
+                    ${
+                        puedeCompartir
+                            ? `<button type="button" class="compartir-btn principal" onclick="_compartirNativo()">
+                                   <i class="fas fa-share-nodes"></i> Compartir
+                               </button>`
+                            : `<button type="button" class="compartir-btn whatsapp" onclick="_compartirWhatsApp()">
+                                   <i class="fab fa-whatsapp"></i> WhatsApp
+                               </button>`
+                    }
+                    <button type="button" class="compartir-btn" onclick="_copiarMensajeGV(this)">
+                        <i class="fas fa-copy"></i> Copiar mensaje
+                    </button>
+                    ${
+                        puedeCopiarImagen
+                            ? `<button type="button" class="compartir-btn" onclick="_copiarImagenGV(this)">
+                                   <i class="fas fa-image"></i> Copiar imagen
+                               </button>`
+                            : ""
+                    }
+                    <button type="button" class="compartir-btn" onclick="_descargarImagenGV()">
+                        <i class="fas fa-download"></i> Descargar imagen
+                    </button>
+                </div>
+                ${
+                    puedeCompartir
+                        ? ""
+                        : `<p class="compartir-gv-nota"><i class="fas fa-circle-info"></i>
+                               En WhatsApp Web pega primero la imagen (Copiar imagen) y después el mensaje.</p>`
+                }
+            </div>`,
+        showConfirmButton: false,
+        showCloseButton: true,
+        width: 460,
+        didClose: () => URL.revokeObjectURL(urlImagen),
+    });
+}
+
+async function _compartirNativo() {
+    const c = _compartirActual;
+    if (!c) return;
+    try {
+        await navigator.share({ files: [c.archivo], title: c.folio, text: c.mensaje });
+        Swal.close();
+    } catch (error) {
+        if (error.name === "AbortError") return; // el usuario cerró el menú
+        // Algunas apps no aceptan imagen + texto: se comparte solo el texto con el enlace
+        try {
+            await navigator.share({ title: c.folio, text: c.mensaje });
+            Swal.close();
+        } catch (e) {
+            if (e.name !== "AbortError") _toastRuta("error", "No se pudo abrir el menú de compartir");
+        }
+    }
+}
+
+function _compartirWhatsApp() {
+    if (!_compartirActual) return;
+    window.open(`https://wa.me/?text=${encodeURIComponent(_compartirActual.mensaje)}`, "_blank");
+}
+
+async function _copiarMensajeGV(boton) {
+    try {
+        await navigator.clipboard.writeText(_compartirActual.mensaje);
+        _marcarCopiado(boton, "Mensaje copiado");
+    } catch (e) {
+        _toastRuta("error", "No se pudo copiar el mensaje");
+    }
+}
+
+async function _copiarImagenGV(boton) {
+    try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": _compartirActual.archivo })]);
+        _marcarCopiado(boton, "Imagen copiada");
+    } catch (e) {
+        _toastRuta("error", "Tu navegador no permite copiar imágenes; usa Descargar");
+    }
+}
+
+function _descargarImagenGV() {
+    const c = _compartirActual;
+    if (!c) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(c.archivo);
+    a.download = `${c.folio}.png`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+        URL.revokeObjectURL(a.href);
+        a.remove();
+    }, 500);
+}
+
+function _marcarCopiado(boton, texto) {
+    if (!boton) return;
+    const original = boton.innerHTML;
+    boton.innerHTML = `<i class="fas fa-check"></i> ${texto}`;
+    boton.classList.add("ok");
+    setTimeout(() => {
+        boton.innerHTML = original;
+        boton.classList.remove("ok");
+    }, 1800);
+}
+
+// ── Imagen tipo tarjeta (estilo de las alertas del módulo) ────────────
+async function _generarImagenGV(viaje, info, aprobador) {
+    const W = 900;
+    const H = 900;
+    const AZUL = info.color || "#1e3a8a";
+    const FUENTE = '"Poppins", "Segoe UI", Arial, sans-serif';
+
+    const canvas = document.createElement("canvas");
+    const escala = 2; // nitidez en pantallas de alta densidad
+    canvas.width = W * escala;
+    canvas.height = H * escala;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(escala, escala);
+
+    // Fondo
+    ctx.fillStyle = "#f4f7f6";
+    ctx.fillRect(0, 0, W, H);
+
+    // Tarjeta
+    const cx = 40, cy = 40, cw = W - 80, ch = H - 80;
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 23, 42, 0.12)";
+    ctx.shadowBlur = 30;
+    ctx.shadowOffsetY = 8;
+    _rectRedondo(ctx, cx, cy, cw, ch, 28);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+
+    // ── Encabezado azul con ícono, título y subtítulo ──
+    const headerH = 330;
+    ctx.save();
+    _rectRedondo(ctx, cx, cy, cw, ch, 28);
+    ctx.clip();
+    ctx.fillStyle = AZUL;
+    ctx.fillRect(cx, cy, cw, headerH);
+    // detalle decorativo suave
+    ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+    ctx.beginPath();
+    ctx.arc(cx + cw - 40, cy + 30, 150, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Ícono: documento con palomita (solicitud)
+    const icX = W / 2, icY = cy + 100;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+    ctx.beginPath();
+    ctx.arc(icX, icY, 52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 5;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    // hoja con esquina doblada
+    const dx = icX - 20, dy = icY - 28, dw = 40, dh = 54, dobl = 12;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy);
+    ctx.lineTo(dx + dw - dobl, dy);
+    ctx.lineTo(dx + dw, dy + dobl);
+    ctx.lineTo(dx + dw, dy + dh);
+    ctx.lineTo(dx, dy + dh);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(dx + dw - dobl, dy);
+    ctx.lineTo(dx + dw - dobl, dy + dobl);
+    ctx.lineTo(dx + dw, dy + dobl);
+    ctx.stroke();
+    // renglones
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(dx + 9, dy + 22);
+    ctx.lineTo(dx + dw - 9, dy + 22);
+    ctx.moveTo(dx + 9, dy + 32);
+    ctx.lineTo(dx + dw - 15, dy + 32);
+    ctx.stroke();
+    // insignia con reloj de espera
+    ctx.fillStyle = "#f08a1f";
+    ctx.beginPath();
+    ctx.arc(dx + dw + 4, dy + dh - 2, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(dx + dw + 4, dy + dh - 10);
+    ctx.lineTo(dx + dw + 4, dy + dh - 2);
+    ctx.lineTo(dx + dw + 10, dy + dh + 2);
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `700 42px ${FUENTE}`;
+    ctx.fillText(_recortarTexto(ctx, info.titulo, cw - 80), W / 2, cy + 215);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+    ctx.font = `400 26px ${FUENTE}`;
+    ctx.fillText("Gerenciamiento de Viaje", W / 2, cy + 258);
+
+    // ── Folio (insignia centrada que monta sobre el encabezado) ──
+    const etiqueta = "Folio: ";
+    ctx.font = `400 30px ${FUENTE}`;
+    const anchoEtiqueta = ctx.measureText(etiqueta).width;
+    ctx.font = `700 34px ${FUENTE}`;
+    const anchoFolio = ctx.measureText(viaje.folio).width;
+    const pillW = anchoEtiqueta + anchoFolio + 70, pillH = 66;
+    const pillX = W / 2 - pillW / 2, pillY = cy + headerH - pillH / 2;
+    ctx.save();
+    ctx.shadowColor = "rgba(15, 23, 42, 0.15)";
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 4;
+    _rectRedondo(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+    _rectRedondo(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+    ctx.strokeStyle = "#dbe3f3";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const textoX = pillX + 35;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#64748b";
+    ctx.font = `400 30px ${FUENTE}`;
+    ctx.fillText(etiqueta, textoX, pillY + 44);
+    ctx.fillStyle = AZUL;
+    ctx.font = `700 34px ${FUENTE}`;
+    ctx.fillText(viaje.folio, textoX + anchoEtiqueta, pillY + 45);
+
+    // ── Filas de información ──
+    const destino = viaje.specific_destination || viaje.destination_region || "No especificado";
+    const filas = [
+        { icono: "persona", etiqueta: info.etiqueta, valor: aprobador },
+        { icono: "ubicacion", etiqueta: "Destino", valor: destino },
+    ];
+
+    let fy = pillY + pillH + 50;
+    const fx = 100, fw = W - 200, fh = 118;
+    filas.forEach((f) => {
+        _rectRedondo(ctx, fx, fy, fw, fh, 16);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fill();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // cuadro del ícono
+        const qx = fx + 24, qy = fy + (fh - 64) / 2;
+        _rectRedondo(ctx, qx, qy, 64, 64, 14);
+        ctx.fillStyle = _colorSuave(AZUL, 0.1);
+        ctx.fill();
+        _dibujarIconoFila(ctx, f.icono, qx + 32, qy + 32, AZUL);
+
+        // textos
+        const tx = qx + 64 + 22, anchoTexto = fw - (tx - fx) - 24;
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#64748b";
+        ctx.font = `700 18px ${FUENTE}`;
+        ctx.fillText(f.etiqueta.toUpperCase(), tx, fy + 46);
+        ctx.fillStyle = "#1e293b";
+        ctx.font = `700 28px ${FUENTE}`;
+        ctx.fillText(_recortarTexto(ctx, f.valor, anchoTexto), tx, fy + 86);
+
+        fy += fh + 22;
+    });
+
+    // Pie
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = `600 20px ${FUENTE}`;
+    ctx.fillText("VesDrive  ·  VESCORE", W / 2, H - 75);
+
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+}
+
+// Íconos simples dibujados (no dependen de fuentes externas)
+function _dibujarIconoFila(ctx, tipo, x, y, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    if (tipo === "persona") {
+        ctx.beginPath();
+        ctx.arc(x, y - 9, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x - 17, y + 18);
+        ctx.quadraticCurveTo(x - 16, y + 3, x, y + 3);
+        ctx.quadraticCurveTo(x + 16, y + 3, x + 17, y + 18);
+        ctx.closePath();
+        ctx.fill();
+    } else {
+        // pin de ubicación
+        ctx.beginPath();
+        ctx.arc(x, y - 6, 13, Math.PI, 0);
+        ctx.quadraticCurveTo(x + 13, y + 6, x, y + 20);
+        ctx.quadraticCurveTo(x - 13, y + 6, x - 13, y - 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(x, y - 6, 5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function _rectRedondo(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+
+function _recortarTexto(ctx, texto, anchoMax) {
+    if (ctx.measureText(texto).width <= anchoMax) return texto;
+    let t = texto;
+    while (t.length > 1 && ctx.measureText(t + "…").width > anchoMax) t = t.slice(0, -1);
+    return t + "…";
+}
+
+function _colorSuave(hex, alfa) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`;
+}
+
+// ── Abrir el GV cuando se entra con ?gv=ID ────────────────────────────
+function _abrirGVDesdeEnlace() {
+    const params = new URLSearchParams(window.location.search);
+    const id = parseInt(params.get("gv"), 10);
+    if (!id || id < 1) return;
+
+    // Se limpia la URL para que al recargar no se vuelva a abrir
+    params.delete("gv");
+    const resto = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (resto ? `?${resto}` : ""));
+
+    abrirModalViaje(id);
+}
+
 // ====================================================================
 // RENDERIZADO DEL PAGINADOR CORREGIDO
 // ====================================================================
@@ -5369,8 +5820,62 @@ function gestionarModalInspeccionLigera(
     }
 }
 
+// Al reiniciar un formulario se quitan las marcas rojas de validación
+document.addEventListener(
+    "reset",
+    (e) => e.target?.querySelectorAll?.(".campo-requerido-error").forEach((c) => c.classList.remove("campo-requerido-error")),
+    true
+);
+
+// Valida Nivel de combustible y Kilometraje (datos generales de la inspección)
+function _validarDatosGeneralesInspeccion(form, nombreNivel, etiquetaNivel) {
+    const selectNivel = form.querySelector(`select[name="${nombreNivel}"]`);
+    const inputKm = form.querySelector('input[name="kilometraje"]');
+    const faltantes = [];
+
+    [selectNivel, inputKm].forEach((campo) => {
+        if (!campo) return;
+        campo.classList.remove("campo-requerido-error");
+        if (!campo.dataset.validacionLista) {
+            campo.dataset.validacionLista = "1";
+            ["input", "change"].forEach((ev) =>
+                campo.addEventListener(ev, () => campo.classList.remove("campo-requerido-error"))
+            );
+        }
+    });
+
+    if (selectNivel && !selectNivel.value) {
+        faltantes.push(etiquetaNivel);
+        selectNivel.classList.add("campo-requerido-error");
+    }
+
+    const km = parseInt(String(inputKm?.value || "").replace(/[^\d]/g, ""), 10);
+    if (inputKm && (!km || km <= 0)) {
+        faltantes.push("Kilometraje actual");
+        inputKm.classList.add("campo-requerido-error");
+    }
+
+    if (faltantes.length) {
+        const primero = form.querySelector(".campo-requerido-error");
+        if (primero) {
+            primero.scrollIntoView({ behavior: "smooth", block: "center" });
+            setTimeout(() => primero.focus({ preventScroll: true }), 300);
+        }
+        Swal.fire({
+            icon: "warning",
+            title: "Datos generales incompletos",
+            html: `Captura los siguientes datos de la unidad antes de guardar:<br><br><b>${faltantes.join("<br>")}</b>`,
+            confirmButtonColor: "#1e3a8a",
+        });
+        return false;
+    }
+    return true;
+}
+
 function guardarInspeccionLigera() {
     const form = document.getElementById("formInspeccionLigera");
+
+    if (!_validarDatosGeneralesInspeccion(form, "nivel_gasolina", "Nivel de gasolina")) return;
 
     const anomaliasRadio = form.querySelector(
         'input[name="anomalias_ligera"]:checked'
@@ -5772,6 +6277,8 @@ function gestionarModalInspeccionPesada(
 }
 function guardarInspeccionPesada() {
     const form = document.getElementById("formInspeccionPesada");
+
+    if (!_validarDatosGeneralesInspeccion(form, "nivel_diesel", "Nivel de diesel")) return;
 
     const anomaliasRadio = form.querySelector(
         'input[name="anomalias_pesada"]:checked'
@@ -8540,14 +9047,6 @@ function _horaTextoRuta(valor) {
     return m ? `${m[1].padStart(2, "0")}:${m[2]}` : "";
 }
 
-function _duracionRuta(ms) {
-    if (ms == null || ms < 0) return "--:--";
-    const totalMin = Math.floor(ms / 60000);
-    const h = Math.floor(totalMin / 60);
-    const m = totalMin % 60;
-    return h > 0 ? `${h} h ${String(m).padStart(2, "0")} min` : `${m} min`;
-}
-
 function _logsOrdenadosRuta(logs) {
     return (Array.isArray(logs) ? logs.slice() : []).sort((a, b) => {
         const fa = _fechaLogRuta(a)?.getTime() || 0;
@@ -8688,11 +9187,6 @@ function _pintarEstadoRuta() {
         btnDetener.classList.toggle("ruta-btn-bloqueado", estadoViajeActual === "Por Iniciar");
     }
     if (btnReanudar) btnReanudar.style.display = estadoViajeActual === "Detenido" ? "flex" : "none";
-}
-
-// Se conserva por compatibilidad con llamadas antiguas
-function actualizarIndicadorEstadoUI() {
-    _pintarEstadoRuta();
 }
 
 function actualizarBotonPrincipalRuta() {
@@ -9432,11 +9926,6 @@ function cerrarModalHistorial() {
         modal.style.display = "none";
     }, 300);
 }
-// Ya no necesitamos inyectar HTML estático en la variable global, así que dejamos esta función vacía o la usamos solo en memoria si queremos ver cambios instantáneos antes de recargar.
-function agregarEventoTimelineGlobal() {
-    // Obsoleta, ahora el historial se lee directo de la BD cada vez que se abre.
-}
-
 // ====== LÓGICA DEL BOTÓN: INICIAR / FINALIZAR VIAJE ======
 function toggleEstadoViaje() {
     const esInicio = estadoViajeActual === "Por Iniciar";

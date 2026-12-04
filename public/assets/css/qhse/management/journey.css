@@ -818,13 +818,11 @@
     }
 }
 
-
 .is-loading-table {
     opacity: 0.5;
     pointer-events: none;
     transition: opacity 0.3s ease-in-out;
 }
-
 
 /* =========================================
    MODALES (ESTRUCTURA GENERAL)
@@ -930,14 +928,6 @@
     transform: scale(1.1);
 }
 
-/* GRID AHORA ES DE 1 SOLA COLUMNA PARA EL MODAL DE RUTA */
-.ruta-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 20px;
-    align-items: start;
-}
-
 .form-section {
     background: var(--white);
     padding: 20px;
@@ -974,157 +964,8 @@
 }
 
 /* =========================================
-   LÍNEA DE TIEMPO (AHORA SOLO EN HISTORIAL)
+   INDICADOR DE ESTADO (BITÁCORA DE RUTA)
    ========================================= */
-.timeline-container {
-    position: relative;
-    padding-left: 30px;
-    margin-top: 15px;
-    max-height: 450px;
-    overflow-y: auto;
-    padding-right: 10px;
-}
-
-.timeline-container::-webkit-scrollbar {
-    width: 6px;
-}
-
-.timeline-container::-webkit-scrollbar-thumb {
-    background-color: var(--border-gray);
-    border-radius: 3px;
-}
-
-.timeline-container::before {
-    content: '';
-    position: absolute;
-    left: 14px;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    background: var(--blue-pale);
-}
-
-.timeline-item {
-    position: relative;
-    margin-bottom: 25px;
-}
-
-.timeline-item:last-child {
-    margin-bottom: 0;
-}
-
-.timeline-icon {
-    position: absolute;
-    left: -30px;
-    top: 0;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    font-size: 12px;
-    box-shadow: 0 0 0 3px #f8fafc;
-    z-index: 2;
-}
-
-/* =========================================
-   PATRÓN SEMÁNTICO DE COLORES (HISTORIAL)
-   ========================================= */
-
-/* 1. INICIO Y MOVIMIENTO (Azules) */
-.bg-blue-base {
-    background-color: #3b82f6;
-}
-
-/* Azul normal brillante: Creado */
-.bg-blue-dark {
-    background-color: #1e3a8a;
-}
-
-/* Azul marino oscuro: En Curso */
-
-/* 2. ÉXITO Y AVANCE (Verdes diferenciados) */
-.bg-green-approve {
-    background-color: #10b981;
-}
-
-/* Verde Esmeralda: Aprobado */
-.bg-green-resume {
-    background-color: #84cc16;
-}
-
-/* Verde Lima Vibrante: Reanudado */
-.bg-green-finish {
-    background-color: #15803d;
-}
-
-/* Verde Oscuro: Finalizado (Meta) */
-
-/* 3. EVENTOS INTERMEDIOS (Precaución / Pausa) */
-.bg-warning-yellow {
-    background-color: #eab308;
-}
-
-/* Amarillo: Parada */
-.bg-warning-orange {
-    background-color: #f97316;
-}
-
-/* Naranja: Relevo de conductor */
-
-/* 4. BLOQUEOS E INCIDENCIAS (Alertas Rojas) */
-.bg-danger-red {
-    background-color: #ef4444;
-}
-
-/* Rojo Normal: Rechazado / Cancelado */
-.bg-danger-dark {
-    background-color: #b91c1c;
-}
-
-/* Rojo Oscuro: Detención / Alerta en ruta */
-
-.timeline-content {
-    background: var(--white);
-    border: 1px solid var(--border-gray);
-    padding: 12px 15px;
-    border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
-}
-
-.timeline-content h4 {
-    margin: 0 0 5px 0;
-    font-size: 14px;
-    color: var(--blue-dark);
-}
-
-.timeline-time {
-    display: block;
-    font-size: 11px;
-    color: #64748b;
-    margin-bottom: 8px;
-}
-
-.timeline-content p {
-    margin: 0;
-    font-size: 12px;
-    color: #334155;
-    line-height: 1.4;
-}
-
-/* =========================================
-   PANEL DE ESTADO Y ACCIONES RÁPIDAS
-   ========================================= */
-.status-panel {
-    background: #ffffff;
-    border: 1px solid var(--border-gray);
-    border-radius: 8px;
-    padding: 12px 15px;
-    margin-bottom: 20px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.02);
-}
 
 .status-indicator {
     display: flex;
@@ -1207,22 +1048,6 @@
 
 .text-red {
     color: #c62828;
-}
-
-.quick-actions-box {
-    background: #f8fafc;
-    padding: 15px;
-    border-radius: 8px;
-    border: 1px dashed #93c5fd;
-    margin-bottom: 20px;
-}
-
-.box-subtitle {
-    font-size: 12px;
-    color: var(--primary-blue);
-    margin-top: 0;
-    margin-bottom: 10px;
-    text-transform: uppercase;
 }
 
 .btn-ruta-action {
@@ -1308,84 +1133,6 @@
     color: #334155;
 }
 
-.paradas-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.parada-card {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px 15px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    transition: all 0.3s ease;
-    border-left: 4px solid var(--primary-orange);
-}
-
-.parada-info {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.parada-info strong {
-    font-size: 14px;
-    color: #334155;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.parada-info span {
-    font-size: 12px;
-    color: #64748b;
-}
-
-.btn-check-parada {
-    background: var(--white);
-    border: 1px solid var(--border-gray);
-    color: #94a3b8;
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    cursor: pointer;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    font-size: 16px;
-    transition: all 0.2s ease;
-    outline: none;
-}
-
-.btn-check-parada:hover:not(:disabled) {
-    border-color: #22c55e;
-    color: #22c55e;
-    background: #f0fdf4;
-    transform: scale(1.05);
-}
-
-.parada-card.completed {
-    border-left-color: #22c55e;
-    background: #f0fdf4;
-}
-
-.parada-card.completed .btn-check-parada {
-    background: #22c55e;
-    border-color: #22c55e;
-    color: white;
-    cursor: not-allowed;
-    transform: none;
-}
-
-.parada-card.completed strong {
-    text-decoration: line-through;
-    color: #94a3b8;
-}
-
 .conductor-swap-box {
     display: flex;
     justify-content: space-between;
@@ -1447,8 +1194,6 @@
     transform: scale(1.05);
     box-shadow: 0 5px 10px rgba(214, 126, 41, 0.3);
 }
-
-
 
 /* ======================================================= */
 /* MODAL FORMULARIO */
@@ -3126,7 +2871,6 @@
     background-color: var(--accent-red);
 }
 
-
 .inspeccion-modal-title {
     font-size: 18px;
     font-weight: 700;
@@ -3453,8 +3197,6 @@
     color: var(--orange-dark);
 }
 
-
-
 .evaluacion-radio small {
     display: block;
     margin-top: 2px;
@@ -3667,8 +3409,6 @@
         grid-template-columns: 1fr;
     }
 }
-
-
 
 .footer-viajes {
     background: var(--blue-dark);
@@ -4678,7 +4418,6 @@
         border-radius: 12px;
     }
 }
-
 
 /* ========================================================================== */
 /* ✨ REDISEÑO MODAL DE GV (SOLICITUD DE GERENCIAMIENTO) ✨                    */
@@ -6192,11 +5931,6 @@
     padding: 18px !important;
 }
 
-#modalHistorialActividad .timeline-container {
-    max-height: none;
-    overflow: visible;
-}
-
 /* ========================================================================== */
 /* 📱 TABLET (≤ 1024px)                                                       */
 /* ========================================================================== */
@@ -7571,7 +7305,6 @@
     font-size: 13px;
 }
 
-
 /* Insignia DEMO en la tabla */
 .badge-demo {
     display: inline-block;
@@ -8807,3 +8540,179 @@ textarea.swal-cancelar-campo { resize: vertical; }
 .hist-diferencia.anticipado { background: #ecfdf5; color: #047857; }
 .hist-diferencia.retraso { background: #fef2f2; color: #b91c1c; }
 .hist-diferencia.exacto { background: #eff6ff; color: #1d4ed8; }
+
+/* ========================================================================== */
+/* TABLA: COLUMNA APROBADOR + BOTÓN COMPARTIR GV                              */
+/* ========================================================================== */
+.table-viajes .th-aprobador {
+    min-width: 150px;
+}
+
+.aprobador-nombre {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #334155;
+    line-height: 1.3;
+}
+
+.aprobador-nombre i {
+    color: var(--primary-blue, #1e3a8a);
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.aprobador-vacio {
+    font-size: 12px;
+    color: #94a3b8;
+    font-style: italic;
+}
+
+/* Campana de actividad: solo ícono, mismo tamaño que los demás botones cuadrados */
+.btn-history {
+    width: 34px;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+/* Botón Compartir GV (azul del módulo) */
+.btn-share {
+    width: 34px;
+    padding: 0;
+    flex-shrink: 0;
+    background: #1e3a8a;
+    color: #ffffff;
+    border: 1px solid #1e3a8a;
+}
+
+.btn-share:hover {
+    background: #ffffff;
+    color: #1e3a8a;
+    border-color: #1e3a8a;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgba(30, 58, 138, 0.25);
+}
+
+/* Los botones de acción nunca se encogen ni se recortan */
+.table-viajes td.td-acciones .btn-action-small {
+    flex-shrink: 0;
+}
+
+/* Estados (Riesgo, Estado GV, Estado Viaje) un poco más compactos en la tabla */
+@media (min-width: 769px) {
+    .table-viajes .badge-status,
+    .table-viajes .badge-riesgo {
+        padding: 4px 10px;
+        font-size: 0.7rem;
+        min-width: 80px;
+        border-radius: 5px;
+    }
+}
+
+/* Modal de compartir */
+.compartir-gv {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    text-align: left;
+}
+
+.compartir-gv-img {
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto;
+    display: block;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.compartir-gv-mensaje {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid var(--primary-blue, #1e3a8a);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: #334155;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.compartir-gv-acciones {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.compartir-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.compartir-btn:hover {
+    background: #f1f5f9;
+}
+
+.compartir-btn.principal {
+    grid-column: 1 / -1;
+    background: var(--primary-blue, #1e3a8a);
+    border-color: var(--primary-blue, #1e3a8a);
+    color: #ffffff;
+    font-size: 14px;
+}
+
+.compartir-btn.principal:hover {
+    filter: brightness(1.1);
+}
+
+.compartir-btn.whatsapp {
+    grid-column: 1 / -1;
+    background: #25d366;
+    border-color: #25d366;
+    color: #ffffff;
+    font-size: 14px;
+}
+
+.compartir-btn.whatsapp:hover {
+    background: #1fb855;
+}
+
+.compartir-btn.ok {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #047857;
+}
+
+.compartir-gv-nota {
+    margin: 0;
+    font-size: 11.5px;
+    color: #64748b;
+    line-height: 1.4;
+}
+
+@media (max-width: 400px) {
+    .compartir-gv-acciones {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Inspección: campos obligatorios sin llenar */
+.campo-requerido-error {
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.15) !important;
+    background-color: #fff5f5 !important;
+}

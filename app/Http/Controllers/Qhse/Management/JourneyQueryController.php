@@ -37,7 +37,7 @@ class JourneyQueryController extends Controller
             $destination    = $request->get('destination', 'all');
             $fechaSolicitud = $request->get('fecha_solicitud', '');
 
-            $query = Journey::with(['creator', 'approver', 'units'])
+            $query = Journey::with(['creator', 'approver.employee', 'units'])
                 ->withCount('logs') // <--- NUEVO: Cuenta los eventos automáticamente
                 ->orderBy('created_at', 'desc');
 
@@ -165,6 +165,10 @@ class JourneyQueryController extends Controller
                             ? \Carbon\Carbon::parse($journey->request_date)->format('d/m/Y')
                             : '',
                         'tipo_viaje'         => $journey->fleet_type ?? 'Unidad Única',
+                        // 👤 Nombre del aprobador asignado (nombre del empleado o, si no tiene, el del usuario)
+                        'aprobador'          => $journey->approver
+                            ? ($journey->approver->employee->full_name ?? $journey->approver->name)
+                            : null,
                         'riesgo'             => [
                             'nivel' => $journey->risk_level ?? 'bajo',
                             'texto' => $this->getRiskText($journey->risk_level),
