@@ -8764,6 +8764,17 @@ textarea.swal-cancelar-campo { resize: vertical; }
     right: 34px;
 }
 
+/* Tabla de unidades (escritorio): el contenedor mide lo mismo que el campo (95px),
+   así la etiqueta a. m./p. m. queda DENTRO del campo. La regla general
+   .datetime-input-wrapper { width: 100% } no se toca porque la usan los demás campos. */
+@media (min-width: 769px) {
+    .unidades-table .datetime-input-wrapper {
+        width: 95px;
+        max-width: 100%;
+        margin: 0 auto;
+    }
+}
+
 /* Campos angostos de la tabla de unidades */
 .datetime-input-wrapper .table-input.h24-campo {
     padding-left: 6px;
