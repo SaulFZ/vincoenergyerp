@@ -574,18 +574,318 @@ let tipoActualCamara = null; // 'ligera' o 'pesada'
 let usarCamaraFrontal = false; // false = Trasera (Default), true = Frontal
 let fotosSubidas = { ligera: [], pesada: [] };
 
-const configHora = {
-    enableTime: true,
-    noCalendar: true,
-    dateFormat: "H:i",
-    time_24hr: true,
-    minuteIncrement: 15,
-    disableMobile: true,
-    allowInput: true,
-    static: true,
-    wrap: false,
-    locale: flatpickr.l10ns.es,
+// ====================================================================
+// 🕒 SELECTOR DE HORA 24H (reemplaza a flatpickr en los campos de hora)
+// --------------------------------------------------------------------
+// • Guarda siempre "HH:MM" en formato 24 h (lo que espera el backend).
+// • Muestra a. m. / p. m. solo como referencia visual.
+// • Dos columnas (horas y minutos), botón "Ahora" y escritura directa:
+//   "730" → 07:30, "14" → 14:00, "1415" → 14:15.
+// • Un solo panel flotante compartido; funciona dentro de modales y tablas.
+// • Uso: iniciarHora24(input). Se puede llamar varias veces sin duplicar.
+// ====================================================================
+const Hora24 = {
+    panel: null,
+    input: null, // campo que tiene el panel abierto
+    hora: null,
+    minuto: null,
+    PASO_MINUTOS: 5,
+
+    pad(n) {
+        return String(n).padStart(2, "0");
+    },
+
+    esValida(v) {
+        return /^([01]\d|2[0-3]):([0-5]\d)$/.test(v);
+    },
+
+    // Texto de referencia: "2:30 p. m."
+    textoAmPm(v) {
+        if (!this.esValida(v)) return "";
+        let [h, m] = v.split(":").map(Number);
+        const sufijo = h < 12 ? "a. m." : "p. m.";
+        h = h % 12 || 12;
+        return `${h}:${this.pad(m)} ${sufijo}`;
+    },
+
+    // Completa lo escrito: "7" → 07:00 · "730" → 07:30 · "1415" → 14:15
+    normalizar(v) {
+        const limpio = String(v || "").trim();
+        if (!limpio) return "";
+        if (this.esValida(limpio)) return limpio;
+        const d = limpio.replace(/\D/g, "");
+        let h, m;
+        if (d.length <= 2) {
+            h = +d;
+            m = 0;
+        } else if (d.length === 3) {
+            h = +d.slice(0, 1);
+            m = +d.slice(1);
+        } else {
+            h = +d.slice(0, 2);
+            m = +d.slice(2, 4);
+        }
+        if (h > 23 || m > 59 || isNaN(h) || isNaN(m)) return null;
+        return `${this.pad(h)}:${this.pad(m)}`;
+    },
+
+    crearPanel() {
+        if (this.panel) return;
+        const panel = document.createElement("div");
+        panel.className = "h24-panel";
+        panel.setAttribute("role", "dialog");
+        panel.setAttribute("aria-label", "Seleccionar hora");
+
+        let horas = "";
+        for (let h = 0; h < 24; h++) {
+            horas += `<button type="button" class="h24-opcion" data-h="${h}">
+                          ${this.pad(h)}<small>${h < 12 ? "am" : "pm"}</small>
+                      </button>`;
+        }
+        let minutos = "";
+        for (let m = 0; m < 60; m += this.PASO_MINUTOS) {
+            minutos += `<button type="button" class="h24-opcion" data-m="${m}">${this.pad(m)}</button>`;
+        }
+
+        panel.innerHTML = `
+            <div class="h24-cabecera">
+                <span class="h24-valor" data-ref="valor">--:--</span>
+                <span class="h24-ampm" data-ref="ampm">Formato 24 h</span>
+            </div>
+            <div class="h24-titulos"><span>Hora</span><span>Minutos</span></div>
+            <div class="h24-columnas">
+                <div class="h24-col" data-ref="horas">${horas}</div>
+                <div class="h24-col" data-ref="minutos">${minutos}</div>
+            </div>
+            <div class="h24-acciones">
+                <button type="button" class="h24-btn" data-accion="ahora">Ahora</button>
+                <button type="button" class="h24-btn" data-accion="limpiar">Limpiar</button>
+                <button type="button" class="h24-btn principal" data-accion="aceptar">Aceptar</button>
+            </div>`;
+        document.body.appendChild(panel);
+        this.panel = panel;
+        this.ref = (n) => panel.querySelector(`[data-ref="${n}"]`);
+
+        // Que un clic dentro del panel no quite el foco del campo
+        panel.addEventListener("mousedown", (e) => e.preventDefault());
+
+        panel.addEventListener("click", (e) => {
+            const opcion = e.target.closest(".h24-opcion");
+            const accion = e.target.closest("[data-accion]")?.dataset.accion;
+
+            if (opcion?.dataset.h !== undefined) {
+                this.hora = +opcion.dataset.h;
+                if (this.minuto === null) this.minuto = 0;
+                this.aplicar();
+            } else if (opcion?.dataset.m !== undefined) {
+                this.minuto = +opcion.dataset.m;
+                if (this.hora === null) this.hora = new Date().getHours();
+                this.aplicar();
+            } else if (accion === "ahora") {
+                const ahora = new Date();
+                this.hora = ahora.getHours();
+                this.minuto = ahora.getMinutes();
+                this.aplicar();
+                this.centrarActivos();
+            } else if (accion === "limpiar") {
+                this.hora = this.minuto = null;
+                this.escribir("");
+                this.cerrar();
+            } else if (accion === "aceptar") {
+                this.cerrar();
+            }
+        });
+
+        // Cerrar al hacer clic fuera, con Escape o al cambiar el tamaño de la ventana
+        document.addEventListener("mousedown", (e) => {
+            if (!this.input) return;
+            if (this.panel.contains(e.target) || e.target === this.input) return;
+            if (e.target.closest(".datetime-input-wrapper") === this.input.closest(".datetime-input-wrapper")) return;
+            this.cerrar();
+        });
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && this.input) this.cerrar();
+        });
+        window.addEventListener("resize", () => this.input && this.posicionar());
+        // Si se desplaza el contenido (modal con scroll), el panel sigue al campo
+        document.addEventListener("scroll", (e) => {
+            if (this.input && !this.panel.contains(e.target)) this.posicionar();
+        }, true);
+    },
+
+    abrir(input) {
+        if (input.disabled || input.readOnly) return;
+        this.crearPanel();
+        if (this.input && this.input !== input) this.cerrar();
+        this.input = input;
+        this.leerDelCampo();
+        this.panel.classList.add("abierto");
+        this.posicionar();
+        this.centrarActivos();
+    },
+
+    cerrar() {
+        if (!this.panel || !this.input) return;
+        const campo = this.input;
+        this.input = null;
+        this.panel.classList.remove("abierto");
+        this.validarCampo(campo);
+    },
+
+    posicionar() {
+        const r = this.input.getBoundingClientRect();
+        // El campo salió de la pantalla (scroll): se cierra
+        if (r.bottom < 0 || r.top > window.innerHeight) return this.cerrar();
+
+        const p = this.panel;
+        const ancho = p.offsetWidth;
+        const alto = p.offsetHeight;
+        let left = Math.min(Math.max(8, r.left), window.innerWidth - ancho - 8);
+        let top = r.bottom + 6;
+        if (top + alto > window.innerHeight - 8 && r.top - alto - 6 > 8) top = r.top - alto - 6; // abre hacia arriba
+        p.style.left = `${left}px`;
+        p.style.top = `${Math.max(8, top)}px`;
+    },
+
+    leerDelCampo() {
+        const v = this.input.value.trim();
+        if (this.esValida(v)) {
+            [this.hora, this.minuto] = v.split(":").map(Number);
+        } else {
+            this.hora = this.minuto = null;
+        }
+        this.pintar();
+    },
+
+    aplicar() {
+        this.escribir(`${this.pad(this.hora)}:${this.pad(this.minuto)}`);
+        this.pintar();
+    },
+
+    // Escribe el valor y avisa a la lógica existente (cálculo de horas, etc.)
+    escribir(valor) {
+        const campo = this.input;
+        if (!campo) return;
+        campo.value = valor;
+        campo.classList.remove("h24-invalido");
+        campo.dispatchEvent(new Event("input", { bubbles: true }));
+        campo.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+
+    pintar() {
+        if (!this.panel) return;
+        const valor = this.hora === null ? "--:--" : `${this.pad(this.hora)}:${this.pad(this.minuto ?? 0)}`;
+        this.ref("valor").textContent = valor;
+        this.ref("ampm").textContent = this.textoAmPm(valor) || "Formato 24 h";
+        this.ref("horas").querySelectorAll(".h24-opcion").forEach((b) =>
+            b.classList.toggle("activo", +b.dataset.h === this.hora)
+        );
+        this.ref("minutos").querySelectorAll(".h24-opcion").forEach((b) =>
+            b.classList.toggle("activo", +b.dataset.m === this.minuto)
+        );
+    },
+
+    centrarActivos() {
+        ["horas", "minutos"].forEach((col) => {
+            const c = this.ref(col);
+            // Sin selección, las horas empiezan en la mañana (07) y los minutos arriba
+            const objetivo = c.querySelector(".activo") || (col === "horas" ? c.querySelector('[data-h="7"]') : null);
+            if (!objetivo) return (c.scrollTop = 0);
+            const delta = objetivo.getBoundingClientRect().top - c.getBoundingClientRect().top;
+            c.scrollTop += objetivo.classList.contains("activo")
+                ? delta - c.clientHeight / 2 + objetivo.offsetHeight / 2
+                : delta - 6;
+        });
+    },
+
+    // Al salir del campo: completa lo escrito o lo marca en rojo
+    validarCampo(campo) {
+        const v = campo.value.trim();
+        if (!v) return campo.classList.remove("h24-invalido");
+        const normal = this.normalizar(v);
+        if (normal === null) {
+            campo.classList.add("h24-invalido");
+            campo.title = "Hora no válida. Usa formato 24 h (00:00 a 23:59)";
+            return;
+        }
+        campo.classList.remove("h24-invalido");
+        campo.title = "";
+        if (normal !== v) {
+            campo.value = normal;
+            campo.dispatchEvent(new Event("input", { bubbles: true }));
+            campo.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+    },
 };
+
+// Conecta un campo de texto al selector 24 h (idempotente)
+function iniciarHora24(input) {
+    if (!input) return;
+    if (input._flatpickr) input._flatpickr.destroy();
+    if (input._hora24) return input._hora24.refrescar();
+
+    input.setAttribute("autocomplete", "off");
+    input.setAttribute("inputmode", "numeric");
+    input.setAttribute("maxlength", "5");
+    if (!input.placeholder) input.placeholder = "HH:MM";
+    input.classList.add("h24-campo");
+
+    // Etiqueta decorativa a. m. / p. m. dentro del campo
+    const contenedor = input.closest(".datetime-input-wrapper");
+    let etiqueta = null;
+    if (contenedor) {
+        etiqueta = document.createElement("span");
+        etiqueta.className = "h24-etiqueta";
+        if (contenedor.querySelector("i")) etiqueta.classList.add("con-icono");
+        contenedor.appendChild(etiqueta);
+    }
+
+    const refrescar = () => {
+        if (!etiqueta) return;
+        const v = input.value.trim();
+        etiqueta.textContent = Hora24.esValida(v) ? (+v.slice(0, 2) < 12 ? "a. m." : "p. m.") : "";
+    };
+
+    // Cualquier asignación por código (modo edición/lectura) actualiza la etiqueta
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    Object.defineProperty(input, "value", {
+        configurable: true,
+        get() {
+            return desc.get.call(this);
+        },
+        set(v) {
+            desc.set.call(this, v);
+            refrescar();
+        },
+    });
+
+    input.addEventListener("focus", () => Hora24.abrir(input));
+    input.addEventListener("click", () => Hora24.abrir(input));
+
+    // Escritura directa con auto-formato
+    input.addEventListener("input", (e) => {
+        if (!e.isTrusted) return refrescar();
+        const d = input.value.replace(/\D/g, "").slice(0, 4);
+        input.value = d.length >= 3 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+        input.classList.remove("h24-invalido");
+        if (Hora24.input === input && Hora24.esValida(input.value)) Hora24.leerDelCampo();
+    });
+
+    input.addEventListener("blur", () => {
+        if (Hora24.input !== input) Hora24.validarCampo(input);
+    });
+
+    input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === "Tab") {
+            if (Hora24.input === input) Hora24.cerrar();
+            if (e.key === "Enter") e.preventDefault();
+        }
+    });
+
+    input._hora24 = { refrescar };
+    refrescar();
+}
+
 
 // Modificar el DOMContentLoaded para incluir la fecha
 document.addEventListener("DOMContentLoaded", async function () {
@@ -2346,20 +2646,10 @@ async function _prepararModoEdicion(viaje, authData) {
         if (el._flatpickr) el._flatpickr.destroy();
         flatpickr(el, { ...configFechaEdicion, defaultDate: el.value || null });
     });
-    ["horaInicioViaje", "horaFinViaje"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        if (el._flatpickr) el._flatpickr.destroy();
-        flatpickr(el, configHora);
-    });
+    ["horaInicioViaje", "horaFinViaje"].forEach((id) => iniciarHora24(document.getElementById(id)));
 
     for (let i = 1; i <= contadorUnidades; i++) {
-        [`dormir-${i}`, `levantar-${i}`].forEach((id) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            if (el._flatpickr) el._flatpickr.destroy();
-            flatpickr(el, configHora);
-        });
+        [`dormir-${i}`, `levantar-${i}`].forEach((id) => iniciarHora24(document.getElementById(id)));
 
         // 2. Los botones de inspección vuelven a abrir la inspección EDITABLE
         const btnInsp = document.getElementById(`btn-inspeccion-${i}`);
@@ -3162,11 +3452,9 @@ function inicializarFlatpickr() {
     if (fechaInicioViaje) flatpickr(fechaInicioViaje, configFecha);
     if (fechaFinViaje) flatpickr(fechaFinViaje, configFecha);
 
-    // HORAS - asumo que tienes configHora definida en otro lado
-    const horaInicioViaje = document.getElementById("horaInicioViaje");
-    const horaFinViaje = document.getElementById("horaFinViaje");
-    if (horaInicioViaje) flatpickr(horaInicioViaje, configHora);
-    if (horaFinViaje) flatpickr(horaFinViaje, configHora);
+    // HORAS (selector 24 h propio)
+    iniciarHora24(document.getElementById("horaInicioViaje"));
+    iniciarHora24(document.getElementById("horaFinViaje"));
 
     // NUEVO: Fecha de solicitud de viaje
     // const solicitudDate = document.getElementById("solicitud-date");
@@ -3965,7 +4253,7 @@ function inicializarControlesUnidad(numeroUnidad, fila) {
     const unidadHoraLevantar = fila.querySelector(".unidad-hora-levantar");
 
     if (unidadHoraDormir) {
-        flatpickr(unidadHoraDormir, configHora);
+        iniciarHora24(unidadHoraDormir);
         unidadHoraDormir.addEventListener("change", () => {
             calcularHorasDormidas(numeroUnidad);
             calcularHorasViaje(numeroUnidad);
@@ -3974,7 +4262,7 @@ function inicializarControlesUnidad(numeroUnidad, fila) {
     }
 
     if (unidadHoraLevantar) {
-        flatpickr(unidadHoraLevantar, configHora);
+        iniciarHora24(unidadHoraLevantar);
         unidadHoraLevantar.addEventListener("change", () => {
             calcularHorasDormidas(numeroUnidad);
             calcularHorasViaje(numeroUnidad);
@@ -5146,12 +5434,8 @@ function abrirModalRelevo(ctx) {
         }
     }
 
-    // Relojes (se recrean cada vez para tomar el valor actual)
-    ["rel-dormir", "rel-levantar"].forEach((id) => {
-        const el = _relevoEl(id);
-        if (el._flatpickr) el._flatpickr.destroy();
-        if (!ctx.soloLectura) flatpickr(el, configHora);
-    });
+    // Relojes 24 h (en modo ver el campo está deshabilitado y el selector no abre)
+    ["rel-dormir", "rel-levantar"].forEach((id) => iniciarHora24(_relevoEl(id)));
 
     // Bloqueo en modo ver
     modal.querySelectorAll(".relevo-editable").forEach((el) => {
@@ -5251,6 +5535,8 @@ function guardarRelevo() {
     if (!alcoholPct) return _errorRelevo("Ingrese el porcentaje de alcoholimetría.");
     if (parseFloat(alcoholPct) > 0.4) return _errorRelevo("Alcoholimetría no apta (mayor a 0.4%).");
     if (!dormir || !levantar) return _errorRelevo("Complete la hora en que durmió y la hora en que despertó.");
+    if (!Hora24.esValida(dormir) || !Hora24.esValida(levantar))
+        return _errorRelevo("Las horas deben tener formato 24 h válido (00:00 a 23:59).");
     if (!medicamento) return _errorRelevo("Indique si toma medicamento.");
     if (medicamento === "si" && !medicamentoNombre)
         return _errorRelevo("Especifique el nombre del medicamento.");
@@ -8972,7 +9258,34 @@ function recolectarEvaluacionRiesgo() {
 // ====================================================================
 // FUNCIÓN PRINCIPAL DE ENVÍO DE SOLICITUD
 // ====================================================================
+// Revisa que todas las horas capturadas tengan formato 24 h válido (HH:MM)
+function _horasValidasEn(contenedor) {
+    const invalidas = Array.from(contenedor.querySelectorAll(".h24-campo")).filter((campo) => {
+        const v = campo.value.trim();
+        if (!v) return false; // los vacíos los revisa la validación de obligatorios
+        const normal = Hora24.normalizar(v);
+        if (normal && normal !== v) campo.value = normal; // completa "730" → 07:30
+        const ok = !!normal;
+        campo.classList.toggle("h24-invalido", !ok);
+        return !ok;
+    });
+
+    if (invalidas.length) {
+        invalidas[0].scrollIntoView({ behavior: "smooth", block: "center" });
+        Swal.fire({
+            icon: "warning",
+            title: "Hora no válida",
+            text: "Revisa los campos de hora marcados en rojo. Usa formato 24 h (00:00 a 23:59).",
+            confirmButtonColor: "#1e3a8a",
+        });
+        return false;
+    }
+    return true;
+}
+
 function enviarSolicitud() {
+    if (!_horasValidasEn(document.getElementById("formViaje"))) return;
+
     if (!validarSolicitudCompleta()) {
         return;
     }

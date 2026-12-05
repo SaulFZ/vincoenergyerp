@@ -8716,3 +8716,392 @@ textarea.swal-cancelar-campo { resize: vertical; }
     box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.15) !important;
     background-color: #fff5f5 !important;
 }
+
+/* ========================================================================== */
+/* SELECTOR DE HORA 24 H (reemplaza a flatpickr en los campos de hora)        */
+/* ========================================================================== */
+.h24-campo {
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.h24-campo:focus {
+    cursor: text;
+}
+
+.h24-campo.h24-invalido {
+    border-color: #dc3545 !important;
+    box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.15) !important;
+    background-color: #fff5f5 !important;
+}
+
+/* Deja espacio a la derecha para la etiqueta a. m. / p. m. */
+.datetime-input-wrapper .h24-campo {
+    padding-right: 52px;
+}
+
+.datetime-input-wrapper:has(> i) .h24-campo {
+    padding-right: 76px;
+}
+
+/* Etiqueta decorativa a. m. / p. m. dentro del campo */
+.h24-etiqueta {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #1e3a8a;
+    background: #eef2fb;
+    border-radius: 4px;
+    padding: 1px 6px;
+    pointer-events: none;
+    line-height: 1.5;
+}
+
+.h24-etiqueta.con-icono {
+    right: 34px;
+}
+
+/* Campos angostos de la tabla de unidades */
+.datetime-input-wrapper .table-input.h24-campo {
+    padding-left: 6px;
+    padding-right: 38px;
+}
+
+.datetime-input-wrapper .table-input.h24-campo ~ .h24-etiqueta {
+    right: 4px;
+    font-size: 9.5px;
+    padding: 1px 4px;
+}
+
+.h24-etiqueta:empty {
+    display: none;
+}
+
+/* Panel flotante */
+.h24-panel {
+    position: fixed;
+    z-index: 15000;
+    width: 250px;
+    background: #ffffff;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    box-shadow: 0 14px 32px rgba(12, 24, 43, 0.18);
+    overflow: hidden;
+    display: none;
+    font-family: inherit;
+}
+
+.h24-panel.abierto {
+    display: block;
+}
+
+.h24-cabecera {
+    background: #1e3a8a;
+    color: #ffffff;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+}
+
+.h24-valor {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.h24-ampm {
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 2px 9px;
+    white-space: nowrap;
+}
+
+.h24-titulos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #f6f8fb;
+    border-bottom: 1px solid #dbe3ee;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: center;
+    padding: 6px 0;
+}
+
+.h24-columnas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 216px;
+}
+
+.h24-col {
+    overflow-y: auto;
+    padding: 6px;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+
+.h24-col + .h24-col {
+    border-left: 1px solid #dbe3ee;
+}
+
+.h24-opcion {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: none;
+    background: transparent;
+    padding: 7px 4px;
+    border-radius: 7px;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+}
+
+.h24-opcion small {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase;
+}
+
+.h24-opcion:hover {
+    background: #eef2fb;
+    color: #1e3a8a;
+}
+
+.h24-opcion.activo {
+    background: #1e3a8a;
+    color: #ffffff;
+}
+
+.h24-opcion.activo small {
+    color: rgba(255, 255, 255, 0.75);
+}
+
+.h24-acciones {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid #dbe3ee;
+    background: #f6f8fb;
+}
+
+.h24-btn {
+    flex: 1;
+    border: 1px solid #dbe3ee;
+    background: #ffffff;
+    color: #1e3a8a;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 6px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.h24-btn:hover {
+    background: #eef2fb;
+}
+
+.h24-btn.principal {
+    background: #1e3a8a;
+    border-color: #1e3a8a;
+    color: #ffffff;
+}
+
+.h24-btn.principal:hover {
+    background: #172f6f;
+}
+
+@media (max-width: 600px) {
+    .h24-panel {
+        width: 270px;
+    }
+
+    .h24-opcion {
+        padding: 10px 4px;
+        font-size: 16px;
+    }
+
+    .h24-btn {
+        padding: 10px 6px;
+        font-size: 13px;
+    }
+}
+
+/* ========================================================================== */
+/* 💻 LAPTOP (769px – 1600px): todo un poco más compacto                      */
+/* En monitores grandes y en celular no cambia nada                           */
+/* ========================================================================== */
+@media (min-width: 769px) and (max-width: 1600px) {
+    /* ── Encabezado y tarjetas de conteo ── */
+    .compact-header {
+        padding: 12px 18px;
+    }
+
+    .travel-title {
+        font-size: 1.2rem;
+    }
+
+    .travel-subtitle {
+        font-size: 0.78rem;
+    }
+
+    .stat-card {
+        padding: 7px 12px;
+    }
+
+    .stat-icon {
+        width: 30px;
+        height: 30px;
+        font-size: 0.95rem;
+        margin-right: 10px;
+    }
+
+    .stat-number {
+        font-size: 1.05rem;
+    }
+
+    .stat-label {
+        font-size: 0.62rem;
+    }
+
+    /* ── Filtros ── */
+    .filters-section {
+        padding: 12px 18px;
+    }
+
+    .filters-grid {
+        gap: 12px;
+    }
+
+    .filter-group label {
+        font-size: 0.76rem;
+        margin-bottom: 5px;
+    }
+
+    .filters-section .form-control,
+    .filters-section .custom-select-trigger {
+        height: 36px;
+        padding: 6px 12px;
+        font-size: 0.8rem;
+    }
+
+    .filters-section .custom-native-select {
+        padding-right: 32px;
+        background-position: right 12px center;
+    }
+
+    .filters-section .input-with-icon {
+        padding-left: 34px !important;
+    }
+
+    .filters-section .input-icon {
+        left: 12px;
+        font-size: 0.85rem;
+    }
+
+    .filters-section .btn-icon {
+        width: 36px;
+        height: 36px;
+        font-size: 0.95rem;
+    }
+
+    /* ── Barra "Recientes" y botones ── */
+    .table-header {
+        padding: 9px 18px;
+    }
+
+    .table-header h3 {
+        font-size: 1rem;
+    }
+
+    .table-header .btn-viajes {
+        padding: 8px 16px;
+        font-size: 13px;
+    }
+
+    /* ── Tabla ── */
+    .table-viajes {
+        min-width: 1000px;
+    }
+
+    .table-viajes th {
+        padding: 8px 10px;
+        font-size: 0.66rem;
+    }
+
+    .table-viajes td {
+        padding: 8px 10px;
+        font-size: 0.8rem;
+    }
+
+    .table-viajes .th-nombre,
+    .table-viajes .td-nombre,
+    .table-viajes .th-destino,
+    .table-viajes .td-destino,
+    .table-viajes .th-fechas,
+    .table-viajes .td-fechas {
+        min-width: 125px;
+    }
+
+    .table-viajes .th-aprobador {
+        min-width: 130px;
+    }
+
+    .table-viajes .td-aprobador {
+        white-space: normal;
+        line-height: 1.35;
+    }
+
+    .aprobador-nombre {
+        font-size: 12px;
+    }
+
+    .table-viajes .badge-status,
+    .table-viajes .badge-riesgo {
+        padding: 3px 8px;
+        font-size: 0.66rem;
+        min-width: 70px;
+    }
+
+    .btn-action-small {
+        height: 30px;
+        font-size: 0.8rem;
+    }
+
+    .btn-action-small.btn-view,
+    .btn-action-small.btn-review,
+    .btn-history,
+    .btn-share {
+        width: 30px;
+    }
+
+    /* ── Paginación ── */
+    .pagination-container {
+        padding: 10px 18px;
+        font-size: 0.8rem;
+    }
+
+    .pagination-limit select,
+    .page-btn {
+        height: 30px;
+        font-size: 0.8rem;
+    }
+}
