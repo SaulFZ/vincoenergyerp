@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Qhse\Management;
 
 use App\Helpers\PermissionHelper;
 use App\Http\Controllers\Controller;
+use App\Models\Auth\User;
 use App\Models\Qhse\Management\Journey;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -37,7 +38,15 @@ class JourneyQueryController extends Controller
             $destination    = $request->get('destination', 'all');
             $fechaSolicitud = $request->get('fecha_solicitud', '');
 
-            $query = Journey::with(['creator', 'approver.employee', 'units'])
+            $query = Journey::with([
+                'creator',
+                'approver.employee',
+                'units',
+                // Solo los eventos que dicen quién aprobó, rechazó o canceló (columna Aprobador)
+                'logs' => fn ($q) => $q->whereIn('event_type', ['approved', 'rejected', 'cancelled'])
+                    ->select('id', 'journey_id', 'user_id', 'event_type', 'created_at')
+                    ->orderBy('created_at')->orderBy('id'),
+            ])
                 ->withCount('logs') // <--- NUEVO: Cuenta los eventos automáticamente
                 ->orderBy('created_at', 'desc');
 
@@ -45,8 +54,10 @@ class JourneyQueryController extends Controller
                 $query->where(function ($q) use ($user, $employeeId) {
                     // Es el creador del viaje
                     $q->where('created_by', $user->id)
-                    // O es el aprobador asignado
-                        ->orWhere('approver_id', $user->id);
+                    // O es uno de los aprobadores (1, 2 o quien lo aprobó)
+                        ->orWhere('approver_id', $user->id)
+                        ->orWhere('first_approver_id', $user->id)
+                        ->orWhere('second_approver_id', $user->id);
 
                     // O es conductor principal (driver_id guarda employee_id)
                     if ($employeeId) {
@@ -79,7 +90,7 @@ class JourneyQueryController extends Controller
             }
 
             if ($statusViaje !== 'all') {
-                if (in_array($statusViaje, ['not_started', 'in_progress', 'completed', 'cancelled', 'no_procede'])) {
+                if (in_array($statusViaje, ['not_started', 'in_progress', 'completed', 'cancelled', 'dismissed'])) {
                     $query->where('journey_status', $statusViaje);
                 }
             }
@@ -120,8 +131,15 @@ class JourneyQueryController extends Controller
 
             $journeys = $query->paginate($perPage);
 
+            // 👥 Aprobadores de toda la página en una sola consulta
+            $idsAprobadores = collect($journeys->items())
+                ->flatMap(fn ($j) => JourneyStoreController::idsAprobadores($j))
+                ->unique()
+                ->values();
+            $usuariosAprobadores = User::with('employee')->whereIn('id', $idsAprobadores)->get()->keyBy('id');
+
             $formattedJourneys = collect($journeys->items())->map(
-                function ($journey) use ($user, $employeeId, $canSeeAll) {
+                function ($journey) use ($user, $employeeId, $canSeeAll, $usuariosAprobadores) {
 
                     // ✅ DETECTAR PARTICIPACIÓN COMPARANDO CONTRA employee_id
                     $isParticipant = false;
@@ -169,6 +187,8 @@ class JourneyQueryController extends Controller
                         'aprobador'          => $journey->approver
                             ? ($journey->approver->employee->full_name ?? $journey->approver->name)
                             : null,
+                        // 👥 Aprobadores elegidos (1 o 2) con su estado
+                        'aprobadores'        => JourneyStoreController::infoAprobadores($journey, $usuariosAprobadores),
                         'riesgo'             => [
                             'nivel' => $journey->risk_level ?? 'bajo',
                             'texto' => $this->getRiskText($journey->risk_level),
@@ -183,7 +203,9 @@ class JourneyQueryController extends Controller
                             'clase' => $this->getStatusClass($journey->journey_status),
                         ],
                         'is_creator'         => $journey->created_by === $user->id,
-                        'can_approve'        => $journey->approver_id === $user->id,
+                        'can_approve'        => $journey->approval_status === 'pending'
+                            && JourneyStoreController::esAprobadorDelGv($journey, $user),
+                        'is_approver'        => JourneyStoreController::esAprobadorDelGv($journey, $user),
                         'can_see_history'    => $canSeeAll,
                         'is_participant'     => $isParticipant, // ✅ Basado en employee_id
                         // ✏️ NUEVO: Pendiente → solicitante/pasajeros | Aprobado → solo el aprobador
@@ -419,9 +441,12 @@ public function showEvidence($path)
                 );
             }
 
-            // Evaluar permiso de aprobación
+            // 👥 Aprobadores (1 o 2) con su estado, para el modo lectura
+            $journey->setAttribute('aprobadores', JourneyStoreController::infoAprobadores($journey));
+
+            // Evaluar permiso de aprobación (cualquiera de los elegidos mientras esté pendiente)
             $canApprove = false;
-            if ($journey->approver_id === $user->id) {
+            if ($journey->approval_status === 'pending' && JourneyStoreController::esAprobadorDelGv($journey, $user)) {
                 $riskLevel = $journey->risk_level ?? 'bajo';
                 if ($riskLevel === 'bajo' && PermissionHelper::hasDirectPermission('aprobar_gv_bajo')) {
                     $canApprove = true;
@@ -440,6 +465,8 @@ public function showEvidence($path)
                 'auth'    => [
                     'is_creator'     => $isCreator,
                     'can_approve'    => $canApprove,
+                    // 👥 Es uno de los aprobadores (pendiente: 1 o 2 | resuelto: quien aprobó)
+                    'is_approver'    => JourneyStoreController::esAprobadorDelGv($journey, $user),
                     'is_participant' => $isParticipant, // ✅ Basado en employee_id
                     'can_edit'       => JourneyStoreController::userCanEdit($journey, $user), // ✏️ NUEVO
                 ],
@@ -533,6 +560,7 @@ public function showEvidence($path)
 
         $involucrado = (int) $journey->created_by === (int) $user->id
             || (int) $journey->approver_id === (int) $user->id
+            || in_array((int) $user->id, JourneyStoreController::idsAprobadores($journey), true)
             || JourneyStoreController::isParticipant($journey, $user->employee_id);
 
         if (! $canSeeAll && ! $involucrado) {
@@ -1165,7 +1193,7 @@ public function showEvidence($path)
             'stopped'     => 'Detenido', // 👈 NUEVO
             'completed'   => 'Finalizado',
             'cancelled'   => 'Cancelado',
-            'no_procede'  => 'No Procede',
+            'dismissed'  => 'No Procede',
         ];
         return $statuses[$status] ?? 'Por Iniciar';
     }
@@ -1181,7 +1209,7 @@ public function showEvidence($path)
             'in_progress' => 'status-encurso',
             'stopped'     => 'status-detenido', // 👈 NUEVO
             'completed'   => 'status-finalizado',
-            'no_procede'  => 'status-noprocede',
+            'dismissed'  => 'status-noprocede',
         ];
         return $classes[$status] ?? 'status-pendiente';
     }

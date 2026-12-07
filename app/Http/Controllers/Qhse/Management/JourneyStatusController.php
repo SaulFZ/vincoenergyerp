@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Qhse\Management;
 use App\Http\Controllers\Controller;
 use App\Models\Qhse\Management\Journey;
 use App\Models\Qhse\Management\JourneyLog;
+use App\Mail\Qhse\Management\JourneyApprovalMail;
+use App\Models\Auth\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class JourneyStatusController extends Controller
 {
@@ -16,15 +20,21 @@ class JourneyStatusController extends Controller
     public function updateApprovalStatus(Request $request, $id)
     {
         try {
-            $journey = Journey::findOrFail($id);
             $request->validate([
                 'approval_status' => 'required|string|in:approved,rejected,cancelled',
                 'motivo'          => 'nullable|string|max:500',
             ]);
 
+            // ── APROBAR / RECHAZAR: con 2 aprobadores, el primero que actúa se queda con el GV ──
+            if (in_array($request->approval_status, ['approved', 'rejected'])) {
+                return $this->resolverAprobacion($request->approval_status, $id);
+            }
+
+            $journey = Journey::findOrFail($id);
+
             // ── Reglas para CANCELAR (doble confirmación en pantalla + validación aquí) ──
             if ($request->approval_status === 'cancelled') {
-                if (in_array($journey->journey_status, ['completed', 'cancelled', 'no_procede'])) {
+                if (in_array($journey->journey_status, ['completed', 'cancelled', 'dismissed'])) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Este viaje ya está cerrado y no se puede cancelar.',
@@ -33,7 +43,7 @@ class JourneyStatusController extends Controller
 
                 $user          = auth()->user();
                 $esCreador     = (int) $journey->created_by === (int) $user->id;
-                $esAprobador   = (int) $journey->approver_id === (int) $user->id;
+                $esAprobador   = JourneyStoreController::esAprobadorDelGv($journey, $user);
                 $esParticipante = $user->employee_id
                     ? JourneyStoreController::isParticipant($journey->loadMissing('units'), $user->employee_id)
                     : false;
@@ -59,28 +69,27 @@ class JourneyStatusController extends Controller
                 'stopped'     => 'con la unidad detenida',
             ][$journey->journey_status] ?? ($journey->approval_status === 'approved' ? 'aprobado, antes de iniciar' : 'pendiente de aprobación');
 
+            // Si cancela uno de los aprobadores de un GV pendiente, queda como responsable
+            // (igual que cuando aprueba o rechaza). Si cancela el solicitante o un participante, no cambia.
+
+            // 👥 Si cancela uno de los aprobadores con el GV pendiente, queda en approver_id
+            // (igual que cuando aprueba o rechaza)
+            if ($journey->approval_status === 'pending'
+                && in_array((int) auth()->id(), JourneyStoreController::idsAprobadores($journey), true)) {
+                $journey->approver_id = auth()->id();
+            }
+
             $journey->approval_status = $request->approval_status;
 
             // Textos para el historial
             $titulo      = "";
             $descripcion = "";
 
-            if ($request->approval_status === 'approved') {
-                $journey->approver_id = auth()->id();
-                $titulo               = "Solicitud Aprobada";
-                $descripcion          = "El viaje ha sido autorizado por Gerencia y está listo para iniciar.";
-
-            } elseif ($request->approval_status === 'rejected') {
-                $journey->approver_id = auth()->id();
-                $titulo               = "Solicitud Rechazada";
-                $descripcion          = "El viaje ha sido rechazado por Gerencia.";
-
-                // 👇 NUEVO: Sincronizar el estado del viaje a "no_procede"
-                $journey->journey_status = 'no_procede';
-
-            } elseif ($request->approval_status === 'cancelled') {
+            if ($request->approval_status === 'cancelled') {
                 $titulo      = "Viaje Cancelado";
-                $descripcion = 'Motivo: ' . trim((string) $request->motivo) . '. Cancelado con el viaje ' . $estadoPrevio . '.';
+                $quienCancela = auth()->user();
+                $descripcion  = 'Cancelado por ' . ($quienCancela->employee->full_name ?? $quienCancela->name)
+                    . '. Motivo: ' . trim((string) $request->motivo) . '. Cancelado con el viaje ' . $estadoPrevio . '.';
 
                 // 👇 NUEVO: Sincronizar el estado del viaje a "cancelled"
                 $journey->journey_status = 'cancelled';
@@ -104,19 +113,80 @@ class JourneyStatusController extends Controller
             return response()->json(['success' => false, 'message' => 'Error al actualizar'], 500);
         }
     }
-/**
- * Cambiar el aprobador de un viaje (solo si está pendiente y lo solicita el creador)
- */
+    /**
+     * Aprobar o rechazar un GV.
+     *  - Solo pueden hacerlo los aprobadores elegidos (1 o 2) mientras está Pendiente.
+     *  - Se bloquea el registro: si los dos aprueban al mismo tiempo, solo cuenta el primero.
+     *  - Quien aprueba/rechaza queda en approver_id.
+     */
+    private function resolverAprobacion(string $estado, $id)
+    {
+        $user = auth()->user();
+
+        return DB::transaction(function () use ($estado, $id, $user) {
+            $journey = Journey::lockForUpdate()->findOrFail($id);
+
+            if ($journey->approval_status !== 'pending') {
+                $quien = User::with('employee')->find($journey->approver_id);
+                $nombre = $quien ? ($quien->employee->full_name ?? $quien->name) : 'otro aprobador';
+                $accion = $journey->approval_status === 'approved' ? 'aprobado' : 'atendido';
+
+                return response()->json([
+                    'success' => false,
+                    'message' => "Este GV ya fue {$accion} por {$nombre}.",
+                ], 409);
+            }
+
+            if (! JourneyStoreController::esAprobadorDelGv($journey, $user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Solo los aprobadores asignados pueden aprobar o rechazar este GV.',
+                ], 403);
+            }
+
+            $nombre = $user->employee->full_name ?? $user->name;
+
+            $journey->approval_status = $estado;
+            $journey->approver_id     = $user->id;
+
+            if ($estado === 'approved') {
+                $titulo      = 'Solicitud Aprobada';
+                $descripcion = "Aprobado por {$nombre}. El viaje está listo para iniciar.";
+            } else {
+                $titulo                  = 'Solicitud Rechazada';
+                $descripcion             = "Rechazado por {$nombre}.";
+                $journey->journey_status = 'dismissed';
+            }
+
+            $journey->save();
+
+            JourneyLog::create([
+                'journey_id'  => $journey->id,
+                'user_id'     => $user->id,
+                'event_type'  => $estado,
+                'title'       => $titulo,
+                'description' => $descripcion,
+                'event_time'  => now(),
+            ]);
+
+            return response()->json(['success' => true, 'message' => 'Estado actualizado']);
+        });
+    }
+
+    /**
+     * Cambiar los aprobadores de un viaje (solo si está pendiente y lo solicita el creador)
+     * Recibe approver_id (aprobador 1, obligatorio) y second_approver_id (aprobador 2, opcional).
+     */
     public function changeApprover(Request $request, $id)
     {
         try {
             $journey = Journey::findOrFail($id);
 
             // Validaciones de seguridad
-            if ($journey->created_by !== auth()->id()) {
+            if ((int) $journey->created_by !== (int) auth()->id()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Solo el creador del viaje puede cambiar el aprobador.',
+                    'message' => 'Solo el creador del viaje puede cambiar los aprobadores.',
                 ], 403);
             }
 
@@ -128,46 +198,55 @@ class JourneyStatusController extends Controller
             }
 
             $request->validate([
-                'approver_id' => 'required|exists:users,id',
+                'approver_id'        => 'required|exists:users,id',
+                'second_approver_id' => 'nullable|exists:users,id|different:approver_id',
+            ], [
+                'second_approver_id.different' => 'El aprobador 2 debe ser distinto al aprobador 1.',
             ]);
 
-            $nuevoAprobadorId = $request->approver_id;
+            $nuevo1 = (int) $request->approver_id;
+            $nuevo2 = $request->filled('second_approver_id') ? (int) $request->second_approver_id : null;
 
-            // Evitar asignar el mismo aprobador
-            if ($journey->approver_id == $nuevoAprobadorId) {
+            $antes = JourneyStoreController::idsAprobadores($journey);
+            if ($antes === array_values(array_filter([$nuevo1, $nuevo2]))) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'El nuevo aprobador es el mismo que el actual.',
+                    'message' => 'Los aprobadores elegidos son los mismos que ya tiene el GV.',
                 ], 422);
             }
 
-            $journey->approver_id = $nuevoAprobadorId;
+            $journey->approver_id        = $nuevo1;
+            $journey->first_approver_id  = $nuevo1;
+            $journey->second_approver_id = $nuevo2;
             $journey->save();
+
+            $nombres = collect(JourneyStoreController::infoAprobadores($journey))->pluck('nombre')->implode(' / ');
 
             // Registrar en bitácora
             JourneyLog::create([
                 'journey_id'  => $journey->id,
                 'user_id'     => auth()->id(),
                 'event_type'  => 'approver_changed',
-                'title'       => 'Aprobador Reasignado',
-                'description' => 'El solicitante ha reasignado el aprobador del viaje.',
+                'title'       => 'Aprobadores Reasignados',
+                'description' => 'El solicitante reasignó los aprobadores del viaje: ' . $nombres . '.',
                 'event_time'  => now(),
             ]);
 
-            // Reenviar correo al nuevo aprobador
+            // Correo solo a los aprobadores que se agregaron
             try {
-                $newApprover = \App\Models\Auth\User::find($nuevoAprobadorId);
-                if ($newApprover && $newApprover->email) {
-                    \Illuminate\Support\Facades\Mail::to($newApprover->email)
-                        ->send(new \App\Mail\Qhse\Management\JourneyApprovalMail($journey));
+                $nuevos = array_diff(JourneyStoreController::idsAprobadores($journey), $antes);
+                foreach (User::whereIn('id', $nuevos)->get() as $aprobador) {
+                    if ($aprobador->email) {
+                        Mail::to($aprobador->email)->send(new JourneyApprovalMail($journey));
+                    }
                 }
             } catch (\Exception $mailEx) {
-                \Illuminate\Support\Facades\Log::error('Error enviando correo cambio aprobador: ' . $mailEx->getMessage());
+                Log::error('Error enviando correo cambio aprobador: ' . $mailEx->getMessage());
             }
 
             return response()->json([
                 'success' => true,
-                'message' => 'Aprobador actualizado correctamente.',
+                'message' => 'Aprobadores actualizados correctamente.',
             ]);
 
         } catch (\Exception $e) {

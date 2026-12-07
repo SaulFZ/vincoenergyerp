@@ -116,7 +116,7 @@
                         <option value="in_progress">En Curso</option>
                         <option value="completed">Finalizado</option>
                         <option value="cancelled">Cancelado</option>
-                        <option value="no_procede">No Procede</option>
+                        <option value="dismissed">No Procede</option>
                     </select>
                 </div>
 
@@ -705,8 +705,8 @@
                             Enviar solicitud a: <span class="required">*</span>
                         </h3>
                         <p class="destinatario-subtitle">
-                            Seleccione al responsable que deberá autorizar este gerenciamiento (Basado en el nivel de
-                            riesgo).
+                            Seleccione 1 o 2 responsables de autorizar este gerenciamiento (según el nivel de riesgo).
+                            El primero que apruebe quedará como responsable.
                         </p>
 
                         <div class="destinatario-grid" id="gridAutorizadores">

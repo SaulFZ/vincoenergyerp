@@ -94,12 +94,6 @@ class JourneyController extends Controller
                 ->whereHas('directPermissions', function ($query) use ($permisoRequerido) {
                     $query->where('name', $permisoRequerido);
                 })
-                // 🎓 DEMO GV: solo aprobadores del área de QHSE
-                ->when($request->boolean('demo'), function ($query) {
-                    $query->whereHas('employee.area', function ($q) {
-                        $q->where('name', 'like', '%QHSE%');
-                    });
-                })
                 ->with('employee') // Traemos la relación employee para sacar el nombre real y puesto
                 ->get();
 
@@ -253,7 +247,6 @@ class JourneyController extends Controller
 
             $ligeras = [];
             $pesadas = [];
-            $particulares = [];
             $clasificacion = [];
 
             // 2. NUEVA VARIABLE PARA DETALLES
@@ -278,10 +271,6 @@ class JourneyController extends Controller
                     $ligeras[] = $econ;
                 } elseif (stripos($type, 'pesada') !== false) {
                     $pesadas[] = $econ;
-                } elseif (stripos($type, 'particular') !== false) {
-                    // Autos particulares: se muestran en su propio grupo,
-                    // pero se inspeccionan como unidad ligera
-                    $particulares[] = $econ;
                 }
             }
 
@@ -289,10 +278,9 @@ class JourneyController extends Controller
                 'success' => true,
                 'ligeras' => $ligeras,
                 'pesadas' => $pesadas,
-                'particulares' => $particulares,
                 'clasificacion' => $clasificacion,
                 'detalles' => $detallesVehiculo, // 3. RETORNAMOS LOS DETALLES
-                'total' => count($ligeras) + count($pesadas) + count($particulares),
+                'total' => count($ligeras) + count($pesadas),
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -300,7 +288,6 @@ class JourneyController extends Controller
                 'message' => 'Error: '.$e->getMessage(),
                 'ligeras' => [],
                 'pesadas' => [],
-                'particulares' => [],
                 'clasificacion' => [],
                 'ownership' => [],
             ], 500);

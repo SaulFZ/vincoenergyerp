@@ -7,7 +7,7 @@
 //   así el formulario, modo lectura, bitácora de ruta e historial
 //   funcionan igual que con un GV real.
 // • Lo único que sí va al servidor real:
-//     - La lista de aprobadores (filtrada a QHSE con ?demo=1)
+//     - La lista de aprobadores (misma regla que un GV real: según el nivel de riesgo)
 //     - El correo de aviso al aprobador (POST /journeys/demo/notify)
 // • Al recargar o salir de la página, todo lo demo desaparece.
 // ====================================================================
@@ -17,7 +17,7 @@ const DEMO = {
     viajes: [], // GV demo creados en esta sesión de la página
     siguienteId: -1,
     consecutivo: 1,
-    aprobadores: [], // última lista de aprobadores QHSE consultada
+    aprobadores: [], // última lista de aprobadores consultada (según el nivel de riesgo)
 };
 
 const _fetchReal = window.fetch.bind(window);
@@ -64,7 +64,7 @@ window.fetch = async function (input, init = {}) {
                 return _demoRespuesta({ success: true, next_folio: _demoFolio() });
             }
             if (/\/qhse\/management\/autorizadores\//.test(url)) {
-                const resp = await _fetchReal(url + (url.includes("?") ? "&" : "?") + "demo=1");
+                const resp = await _fetchReal(url);
                 const data = await resp.json().catch(() => ({ success: false, data: [] }));
                 if (data?.success) DEMO.aprobadores = data.data || [];
                 return _demoRespuesta(data, resp.status || 200);
@@ -111,7 +111,7 @@ function abrirDemoGV() {
                     <div class="demo-intro-titulo"><i class="fas fa-check-circle"></i> Lo que puedes practicar</div>
                     <ul>
                         <li>Llenar el formulario completo: unidades, inspección, evaluación y pre-convoy.</li>
-                        <li>Elegir un aprobador de <strong>QHSE</strong> (le llegará un correo marcado como <em>práctica</em>).</li>
+                        <li>Elegir 1 o 2 aprobadores según el nivel de riesgo (les llegará un correo marcado como <em>práctica</em>).</li>
                         <li>Usar la <strong>Bitácora de Ruta</strong> y el <strong>Historial</strong>.</li>
                     </ul>
                 </div>
@@ -188,6 +188,7 @@ async function _demoCrear(d) {
 
     const usuario = d.solicitante || _demoUsuario();
     const aprobador = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador_id));
+    const aprobador2 = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador2_id));
     const ahora = _demoAhora();
 
     const unidades = (d.unidades || []).map((u, i) => _demoUnidad(u, i, folio));
@@ -219,6 +220,14 @@ async function _demoCrear(d) {
         approver: aprobador
             ? { id: aprobador.id, name: aprobador.nombre, employee: { full_name: aprobador.nombre, position: aprobador.puesto } }
             : null,
+        // 👥 En demo se aprueba en automático a nombre del aprobador 1
+        aprobadores: [aprobador, aprobador2].filter(Boolean).map((a, k) => ({
+            id: a.id,
+            orden: k + 1,
+            nombre: a.nombre,
+            puesto: a.puesto,
+            estado: k === 0 ? "aprobo" : "no_intervino",
+        })),
         units: unidades,
         risk_assessment: d.evaluacion_riesgo ? { ...d.evaluacion_riesgo, created_at: ahora } : null,
         pre_convoy_meeting: d.reunion_pre_convoy
@@ -248,10 +257,11 @@ async function _demoCrear(d) {
 
     DEMO.viajes.unshift(viaje);
 
-    // 📧 Único envío real: correo de aviso al aprobador (marcado como DEMO)
+    // 📧 Único envío real: correo de aviso a cada aprobador elegido (marcado como DEMO)
     let correo = "";
     try {
-        const resp = await _fetchReal("/qhse/management/journeys/demo/notify", {
+        const idsCorreo = [d.autorizador_id, d.autorizador2_id].filter(Boolean);
+        const respuestas = await Promise.all(idsCorreo.map((idAprobador) => _fetchReal("/qhse/management/journeys/demo/notify", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
@@ -260,7 +270,7 @@ async function _demoCrear(d) {
             },
             body: JSON.stringify({
                 folio,
-                approver_id: viaje.approver_id,
+                approver_id: parseInt(idAprobador, 10),
                 riesgo_nivel: viaje.risk_level,
                 solicitante: usuario,
                 area: viaje.area,
@@ -274,11 +284,13 @@ async function _demoCrear(d) {
                 hora_fin: viaje.end_time,
                 unidades: unidades.map((u) => ({ eco: u.economic_number, conductor: u.driver_name })),
             }),
-        });
-        const r = await resp.json().catch(() => ({}));
-        correo = r.success
-            ? `<br><small style="color:#2e7d32;"><i class="fas fa-envelope"></i> Se envió el correo de práctica al aprobador.</small>`
-            : `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica: ${r.message || "error"}</small>`;
+        })));
+        const resultados = await Promise.all(respuestas.map((r) => r.json().catch(() => ({}))));
+        const enviados = resultados.filter((r) => r.success).length;
+        const error = resultados.find((r) => !r.success);
+        correo = enviados
+            ? `<br><small style="color:#2e7d32;"><i class="fas fa-envelope"></i> Se envió el correo de práctica ${enviados > 1 ? "a los 2 aprobadores" : "al aprobador"}.</small>`
+            : `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica: ${error?.message || "error"}</small>`;
     } catch (e) {
         correo = `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica.</small>`;
     }
@@ -463,7 +475,7 @@ function _demoAccion(viaje, accion, metodo, body) {
             rejected: ["Solicitud Rechazada", "El viaje ha sido rechazado."],
             cancelled: ["Viaje Cancelado", "La solicitud ha sido cancelada."],
         };
-        if (body.approval_status === "rejected") viaje.journey_status = "no_procede";
+        if (body.approval_status === "rejected") viaje.journey_status = "dismissed";
         if (body.approval_status === "cancelled") viaje.journey_status = "cancelled";
         let [t, dsc] = textos[body.approval_status] || ["Estado actualizado", ""];
         if (body.approval_status === "cancelled" && body.motivo) dsc = `Motivo: ${body.motivo}`;
@@ -485,10 +497,10 @@ function _demoFilasLista(params) {
     const riesgoTxt = { bajo: "Bajo", medio: "Medio", alto: "Alto", muy_alto: "Muy Alto" };
     const riesgoCls = { bajo: "status-riesgo-bajo", medio: "status-riesgo-medio", alto: "status-riesgo-alto", muy_alto: "status-riesgo-muy-alto" };
     const gvTxt = { pending: "Pendiente", approved: "Aprobado", rejected: "Rechazado", cancelled: "Cancelado" };
-    const viajeTxt = { not_started: "Por Iniciar", in_progress: "En Curso", stopped: "Detenido", completed: "Finalizado", cancelled: "Cancelado", no_procede: "No Procede" };
+    const viajeTxt = { not_started: "Por Iniciar", in_progress: "En Curso", stopped: "Detenido", completed: "Finalizado", cancelled: "Cancelado", dismissed: "No Procede" };
     const cls = {
         pending: "status-pendiente", approved: "status-aprobado", rejected: "status-rechazado", cancelled: "status-cancelado",
-        not_started: "status-poriniciar", in_progress: "status-encurso", stopped: "status-detenido", completed: "status-finalizado", no_procede: "status-noprocede",
+        not_started: "status-poriniciar", in_progress: "status-encurso", stopped: "status-detenido", completed: "status-finalizado", dismissed: "status-noprocede",
     };
 
     const fGv = params.get("status_gv");
@@ -1148,8 +1160,8 @@ function renderTablaViajes(viajes, container) {
             }
         }
 
-        // --- BOTÓN COMPARTIR GV (enlace + imagen) — solo GV Pendientes de aprobación (no demo) ---
-        if (!viaje.es_demo && viaje.estado_gv.texto === "Pendiente") {
+        // --- BOTÓN COMPARTIR GV (enlace + imagen) — en todos los estados (no aplica a demo) ---
+        if (!viaje.es_demo) {
             botonesAccion += `
                 <button class="btn-action-small btn-share"
                         onclick="compartirGV(${viaje.id})"
@@ -1174,11 +1186,7 @@ function renderTablaViajes(viajes, container) {
                 <td class="td-tipo" data-label="Tipo" style="text-align: center;">${badgeTipoViaje}</td>
                 <td class="td-fechas" data-label="Fechas">${viaje.fechas}</td>
                 <td class="td-riesgo" data-label="Riesgo"><span class="badge-riesgo ${viaje.riesgo.clase}">${viaje.riesgo.texto}</span></td>
-                <td class="td-aprobador" data-label="Aprobador">${
-                    viaje.aprobador
-                        ? `<span class="aprobador-nombre"><i class="fas fa-user-check"></i> ${_escaparHtml(viaje.aprobador)}</span>`
-                        : `<span class="aprobador-vacio">Sin asignar</span>`
-                }</td>
+                <td class="td-aprobador" data-label="Aprobador">${_celdaAprobadores(viaje)}</td>
                 <td class="td-estado-gv" data-label="Estado GV"><span class="badge-status ${viaje.estado_gv.clase}">${viaje.estado_gv.texto}</span></td>
                 <td class="td-estado-viaje" data-label="Estado Viaje"><span class="badge-status ${viaje.estado_viaje.clase}">${viaje.estado_viaje.texto}</span></td>
                 <td class="td-acciones" data-label="Acciones">${botonesAccion}</td>
@@ -1189,6 +1197,32 @@ function renderTablaViajes(viajes, container) {
     html += `</tbody></table>`;
     container.innerHTML = html;
 }
+// Estados en los que un aprobador ya atendió el GV (aprobó, rechazó o canceló)
+const _ESTADOS_RESUELTOS = ["aprobo", "rechazo", "cancelo", "aprobo_cancelo"];
+
+// Celda "Aprobador" de la tabla:
+//  - Pendiente: los elegidos (1 o 2), uno por renglón
+//  - Resuelto: solo quien aprobó / rechazó
+function _celdaAprobadores(viaje) {
+    const lista = Array.isArray(viaje.aprobadores) ? viaje.aprobadores : [];
+    const resolvio = lista.find((a) => _ESTADOS_RESUELTOS.includes(a.estado));
+
+    if (resolvio) {
+        return `<span class="aprobador-nombre"><i class="fas fa-user-check"></i> ${_escaparHtml(resolvio.nombre)}</span>`;
+    }
+    if (lista.length) {
+        return lista
+            .map(
+                (a) =>
+                    `<span class="aprobador-nombre${lista.length > 1 ? " varios" : ""}"><i class="fas fa-user-clock"></i> ${_escaparHtml(a.nombre)}</span>`
+            )
+            .join("");
+    }
+    return viaje.aprobador
+        ? `<span class="aprobador-nombre"><i class="fas fa-user-check"></i> ${_escaparHtml(viaje.aprobador)}</span>`
+        : `<span class="aprobador-vacio">Sin asignar</span>`;
+}
+
 // ====================================================================
 // 🔗 COMPARTIR GV — enlace directo + imagen tipo tarjeta + mensaje corto
 // --------------------------------------------------------------------
@@ -1202,23 +1236,39 @@ function _infoCompartirGV(viaje) {
     const gv = viaje.approval_status;
     const vj = viaje.journey_status;
 
-    if (gv === "pending")
-        return { titulo: "Solicitud de Aprobación", etiqueta: "En espera de aprobación de", color: "#1e3a8a", icono: "documento" };
-    if (gv === "rejected")
-        return { titulo: "Solicitud Rechazada", etiqueta: "Aprobador", color: "#d32f2f", icono: "x" };
-    if (gv === "cancelled" || vj === "cancelled" || vj === "no_procede")
-        return { titulo: "Viaje Cancelado", etiqueta: "Aprobador", color: "#d32f2f", icono: "x" };
-    if (vj === "in_progress")
-        return { titulo: "Viaje en Curso", etiqueta: "Aprobado por", color: "#1e3a8a", icono: "check" };
-    if (vj === "stopped")
-        return { titulo: "Unidad Detenida", etiqueta: "Aprobado por", color: "#d32f2f", icono: "!" };
-    if (vj === "completed")
-        return { titulo: "Viaje Finalizado", etiqueta: "Aprobado por", color: "#1e3a8a", icono: "check" };
-    return { titulo: "Viaje Aprobado", etiqueta: "Aprobado por", color: "#28a745", icono: "check" };
-}
+    // Aprobadores: si alguno ya aprobó/rechazó/canceló, solo se menciona a esa persona
+    const lista = _aprobadoresDeViaje(viaje);
+    const resolvio = lista.find((a) => _ESTADOS_RESUELTOS.includes(a.estado));
+    const nombres = resolvio ? [resolvio.nombre] : lista.map((a) => a.nombre);
 
-function _nombreAprobadorGV(viaje) {
-    return viaje.approver?.employee?.full_name || viaje.approver?.name || "Sin aprobador asignado";
+    // Quién canceló (del historial): puede ser el solicitante, un participante o un aprobador
+    const logCancelado = (viaje.logs || []).filter((l) => l.event_type === "cancelled").pop();
+    const canceladoPor = logCancelado?.user_name || "";
+
+    // color: encabezado de la imagen | insignia: ícono pequeño sobre el documento
+    const base = { nombres: nombres.length ? nombres : ["Sin aprobador asignado"], separador: "o" };
+
+    if (gv === "pending")
+        return { ...base, titulo: "Solicitud de Aprobación", etiqueta: "En espera de aprobación de", color: "#1e3a8a", insignia: { tipo: "reloj", color: "#f08a1f" } };
+    if (gv === "rejected" || vj === "dismissed")
+        return { ...base, titulo: "Solicitud Rechazada", etiqueta: "Rechazado por", color: "#b91c1c", insignia: { tipo: "x", color: "#ef4444" } };
+    if (gv === "cancelled" || vj === "cancelled")
+        return {
+            ...base,
+            separador: "y",
+            titulo: "Viaje Cancelado",
+            nombres: canceladoPor ? [canceladoPor] : base.nombres,
+            etiqueta: canceladoPor ? "Cancelado por" : nombres.length > 1 ? "Aprobadores asignados" : "Aprobador asignado",
+            color: "#b91c1c",
+            insignia: { tipo: "x", color: "#ef4444" },
+        };
+    if (vj === "in_progress")
+        return { ...base, titulo: "Viaje en Curso", etiqueta: "Aprobado por", color: "#1e3a8a", insignia: { tipo: "play", color: "#2563eb" } };
+    if (vj === "stopped")
+        return { ...base, titulo: "Unidad Detenida", etiqueta: "Aprobado por", color: "#b91c1c", insignia: { tipo: "!", color: "#f59e0b" } };
+    if (vj === "completed")
+        return { ...base, titulo: "Viaje Finalizado", etiqueta: "Aprobado por", color: "#166534", insignia: { tipo: "check", color: "#22c55e" } };
+    return { ...base, titulo: "Viaje Aprobado", etiqueta: "Aprobado por", color: "#15803d", insignia: { tipo: "check", color: "#22c55e" } };
 }
 
 let _compartirActual = null; // { archivo, mensaje, enlace, folio }
@@ -1243,17 +1293,16 @@ async function compartirGV(id) {
 
         const enlace = _enlaceGV(viaje.id);
         const info = _infoCompartirGV(viaje);
-        const aprobador = _nombreAprobadorGV(viaje);
 
-        // Mensaje corto: qué es, folio, aprobador y el enlace
+        // Mensaje corto: estado, folio, aprobador(es) y el enlace
         const mensaje =
             `*${info.titulo}*\n` +
             `Gerenciamiento de Viaje\n` +
             `Folio: *${viaje.folio}*\n` +
-            `${info.etiqueta}: *${aprobador}*\n` +
+            `${info.etiqueta}: ${info.nombres.map((n) => `*${n}*`).join(` ${info.separador} `)}\n` +
             `Ver GV: ${enlace}`;
 
-        const blob = await _generarImagenGV(viaje, info, aprobador);
+        const blob = await _generarImagenGV(viaje, info);
         const archivo = new File([blob], `${viaje.folio}.png`, { type: "image/png" });
         _compartirActual = { archivo, mensaje, enlace, folio: viaje.folio };
 
@@ -1380,7 +1429,7 @@ function _marcarCopiado(boton, texto) {
 }
 
 // ── Imagen tipo tarjeta (estilo de las alertas del módulo) ────────────
-async function _generarImagenGV(viaje, info, aprobador) {
+async function _generarImagenGV(viaje, info) {
     const W = 900;
     const H = 900;
     const AZUL = info.color || "#1e3a8a";
@@ -1455,18 +1504,47 @@ async function _generarImagenGV(viaje, info, aprobador) {
     ctx.moveTo(dx + 9, dy + 32);
     ctx.lineTo(dx + dw - 15, dy + 32);
     ctx.stroke();
-    // insignia con reloj de espera
-    ctx.fillStyle = "#f08a1f";
+    // Insignia según el estado (reloj, palomita, play, alerta o tache)
+    const bx = dx + dw + 4, by = dy + dh - 2;
+    const insignia = info.insignia || { tipo: "reloj", color: "#f08a1f" };
+    ctx.fillStyle = insignia.color;
     ctx.beginPath();
-    ctx.arc(dx + dw + 4, dy + dh - 2, 15, 0, Math.PI * 2);
+    ctx.arc(bx, by, 15, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "#ffffff";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(dx + dw + 4, dy + dh - 10);
-    ctx.lineTo(dx + dw + 4, dy + dh - 2);
-    ctx.lineTo(dx + dw + 10, dy + dh + 2);
-    ctx.stroke();
+    if (insignia.tipo === "reloj") {
+        ctx.moveTo(bx, by - 8);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(bx + 6, by + 4);
+        ctx.stroke();
+    } else if (insignia.tipo === "check") {
+        ctx.moveTo(bx - 7, by);
+        ctx.lineTo(bx - 2, by + 5);
+        ctx.lineTo(bx + 7, by - 5);
+        ctx.stroke();
+    } else if (insignia.tipo === "x") {
+        ctx.moveTo(bx - 5, by - 5);
+        ctx.lineTo(bx + 5, by + 5);
+        ctx.moveTo(bx + 5, by - 5);
+        ctx.lineTo(bx - 5, by + 5);
+        ctx.stroke();
+    } else if (insignia.tipo === "play") {
+        ctx.moveTo(bx - 4, by - 7);
+        ctx.lineTo(bx + 7, by);
+        ctx.lineTo(bx - 4, by + 7);
+        ctx.closePath();
+        ctx.fill();
+    } else {
+        ctx.moveTo(bx, by - 8);
+        ctx.lineTo(bx, by + 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(bx, by + 7, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
@@ -1509,13 +1587,14 @@ async function _generarImagenGV(viaje, info, aprobador) {
     // ── Filas de información ──
     const destino = viaje.specific_destination || viaje.destination_region || "No especificado";
     const filas = [
-        { icono: "persona", etiqueta: info.etiqueta, valor: aprobador },
-        { icono: "ubicacion", etiqueta: "Destino", valor: destino },
+        { icono: "persona", etiqueta: info.etiqueta, valor: info.nombres },
+        { icono: "ubicacion", etiqueta: "Destino", valor: [destino] },
     ];
 
     let fy = pillY + pillH + 50;
-    const fx = 100, fw = W - 200, fh = 118;
+    const fx = 100, fw = W - 200;
     filas.forEach((f) => {
+        const fh = 118 + (f.valor.length - 1) * 40;
         _rectRedondo(ctx, fx, fy, fw, fh, 16);
         ctx.fillStyle = "#f8fafc";
         ctx.fill();
@@ -1536,9 +1615,20 @@ async function _generarImagenGV(viaje, info, aprobador) {
         ctx.fillStyle = "#64748b";
         ctx.font = `700 18px ${FUENTE}`;
         ctx.fillText(f.etiqueta.toUpperCase(), tx, fy + 46);
-        ctx.fillStyle = "#1e293b";
-        ctx.font = `700 28px ${FUENTE}`;
-        ctx.fillText(_recortarTexto(ctx, f.valor, anchoTexto), tx, fy + 86);
+        f.valor.forEach((linea, k) => {
+            const y = fy + 86 + k * 40;
+            let x = tx;
+            // Segundo nombre: "o Nombre" (pendiente) / "y Nombre" (cancelado sin aprobar)
+            if (k > 0) {
+                ctx.fillStyle = "#94a3b8";
+                ctx.font = `600 22px ${FUENTE}`;
+                ctx.fillText(info.separador, x, y);
+                x += ctx.measureText(info.separador).width + 10;
+            }
+            ctx.fillStyle = "#1e293b";
+            ctx.font = `700 ${f.valor.length > 1 ? 26 : 28}px ${FUENTE}`;
+            ctx.fillText(_recortarTexto(ctx, linea, anchoTexto - (x - tx)), x, y);
+        });
 
         fy += fh + 22;
     });
@@ -2007,50 +2097,74 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
         return;
     }
 
-    // ── AUTORIZADOR ───────────────────────────────────────────────────
-    if (viaje.approver_id) {
-        const seccion = document.getElementById("seccionDestinatario");
-        const grid = document.getElementById("gridAutorizadores");
-
-        if (seccion) {
-            seccion.style.display = "block";
-            const tituloH3 = seccion.querySelector(".form-section-title");
-            if (tituloH3) tituloH3.innerHTML = '<i class="fas fa-user-check"></i> Autorizador Asignado';
-            const subtituloP = seccion.querySelector(".destinatario-subtitle");
-            if (subtituloP) subtituloP.style.display = "none";
-        }
-
-        if (grid) {
-            const nombre = viaje.approver?.employee?.full_name || viaje.approver?.name || `Autorizador #${viaje.approver_id}`;
-            const puesto = viaje.approver?.employee?.position || "Aprobador";
-
-            grid.innerHTML = `
-                <div style="display: flex; align-items: center; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 18px; pointer-events: none; cursor: default; width: 100%; max-width: 420px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02), 0 1px 2px rgba(0, 0, 0, 0.03);">
-                    <div style="width: 42px; height: 42px; background: #f0f4ff; color: #334c95; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-right: 15px; flex-shrink: 0;">
-                        <i class="fas fa-user-tie"></i>
-                    </div>
-                    <div style="flex-grow: 1; line-height: 1.4; overflow: hidden;">
-                        <div style="font-weight: 600; font-size: 0.95rem; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            ${nombre}
-                        </div>
-                        <div style="font-size: 0.8rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                            ${puesto}
-                        </div>
-                    </div>
-                    <div style="flex-shrink: 0; margin-left: 15px;">
-                        <span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 5px 12px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; box-shadow: inset 0 1px 1px rgba(255,255,255,0.5);">
-                            <i class="fas fa-check-circle" style="font-size: 0.75rem;"></i> Asignado
-                        </span>
-                    </div>
-                </div>`;
-            grid.style.display = "flex";
-            grid.style.justifyContent = "flex-start";
-        }
-    }
+    // ── APROBADORES (1 o 2) ───────────────────────────────────────────
+    _pintarAprobadoresLectura(viaje);
 
     _bloquearTodo(modal);
     _reemplazarFooter(modal, viaje, authData);
 }
+// Aprobadores de un GV (1 o 2). Si el backend no los manda (p. ej. demo antiguo) se arma con approver.
+function _aprobadoresDeViaje(viaje) {
+    if (Array.isArray(viaje.aprobadores) && viaje.aprobadores.length) return viaje.aprobadores;
+    if (!viaje.approver_id) return [];
+    const estado =
+        viaje.approval_status === "approved" ? "aprobo" : viaje.approval_status === "rejected" ? "rechazo" : "pendiente";
+    return [
+        {
+            id: viaje.approver_id,
+            orden: 1,
+            nombre: viaje.approver?.employee?.full_name || viaje.approver?.name || `Aprobador #${viaje.approver_id}`,
+            puesto: viaje.approver?.employee?.position || "Aprobador",
+            estado,
+        },
+    ];
+}
+
+// Modo lectura: tarjetas de los aprobadores con quién aprobó y quién no intervino
+function _pintarAprobadoresLectura(viaje) {
+    const lista = _aprobadoresDeViaje(viaje);
+    if (!lista.length) return;
+
+    const seccion = document.getElementById("seccionDestinatario");
+    const grid = document.getElementById("gridAutorizadores");
+
+    if (seccion) {
+        seccion.style.display = "block";
+        const tituloH3 = seccion.querySelector(".form-section-title");
+        if (tituloH3)
+            tituloH3.innerHTML = `<i class="fas fa-user-check"></i> ${lista.length > 1 ? "Aprobadores Asignados" : "Aprobador Asignado"}`;
+        const subtituloP = seccion.querySelector(".destinatario-subtitle");
+        if (subtituloP) subtituloP.style.display = "none";
+    }
+    if (!grid) return;
+    grid.style.display = "";
+
+    const ESTADOS = {
+        pendiente: { texto: "En espera", icono: "fa-hourglass-half", clase: "pendiente" },
+        aprobo: { texto: "Aprobado por él", icono: "fa-circle-check", clase: "aprobo" },
+        rechazo: { texto: "Rechazado por él", icono: "fa-circle-xmark", clase: "rechazo" },
+        cancelo: { texto: "Cancelado por él", icono: "fa-ban", clase: "rechazo" },
+        aprobo_cancelo: { texto: "Aprobó y canceló", icono: "fa-ban", clase: "rechazo" },
+        no_intervino: { texto: "No intervino", icono: "fa-minus", clase: "no-intervino" },
+    };
+
+    grid.innerHTML = lista
+        .map((a) => {
+            const e = ESTADOS[a.estado] || ESTADOS.pendiente;
+            return `
+                <div class="aprobador-lectura ${e.clase}">
+                    <div class="aprobador-lectura-avatar"><i class="fas fa-user-tie"></i></div>
+                    <div class="aprobador-lectura-info">
+                        <small>Aprobador ${a.orden}</small>
+                        <strong>${_escaparHtml(a.nombre)}</strong>
+                        <span>${_escaparHtml(a.puesto || "Aprobador")}</span>
+                    </div>
+                    <span class="aprobador-lectura-estado"><i class="fas ${e.icono}"></i> ${e.texto}</span>
+                </div>`;
+        })
+        .join("");
+}
+
 function formatearHora(horaStr) {
     if (!horaStr) return "";
     // Si la hora viene como "14:30:00", la divide por los ":" y toma solo "14:30"
@@ -2343,7 +2457,7 @@ function _reemplazarFooter(modal, viaje, authData) {
     const viajeFinalizado = [
         "completed",
         "cancelled",
-        "no_procede",
+        "dismissed",
     ].includes(viaje.journey_status);
 
     const viajeEnProgreso = viaje.journey_status === "in_progress" || viaje.journey_status === "stopped";
@@ -2370,10 +2484,10 @@ function _reemplazarFooter(modal, viaje, authData) {
         // ── BOTONES DEL CREADOR (Cambiar Aprobador) ──────────────────
         if (authData.is_creator && !authData.can_approve && viaje.approval_status === "pending") {
             botonesHTML += `
-                <button onclick="abrirModalCambiarAprobador(${viaje.id}, '${viaje.risk_level || "bajo"}')"
+                <button onclick="abrirModalCambiarAprobador(${viaje.id}, '${viaje.risk_level || "bajo"}', ${JSON.stringify(_aprobadoresDeViaje(viaje).map((a) => a.id))})"
                     style="background: #0056b3; color: white; border: none; padding: 10px 24px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;"
                     onmouseover="this.style.background='#003d80'" onmouseout="this.style.background='#0056b3'">
-                    <i class="fas fa-user-edit"></i> Cambiar Aprobador
+                    <i class="fas fa-user-edit"></i> Cambiar Aprobadores
                 </button>
             `;
         }
@@ -2396,7 +2510,7 @@ function _reemplazarFooter(modal, viaje, authData) {
         // Aquí solo aparece si está Pendiente, o si el usuario (p. ej. el aprobador)
         // no tiene acceso a la Ruta. Siempre con doble confirmación.
         const puedeIrARuta = authData.is_creator || authData.is_participant;
-        const involucrado = authData.can_approve || authData.is_creator || authData.is_participant;
+        const involucrado = authData.can_approve || authData.is_approver || authData.is_creator || authData.is_participant;
         const cancelarAqui =
             viaje.approval_status === "pending" ||
             (viaje.approval_status === "approved" && !puedeIrARuta);
@@ -2447,8 +2561,8 @@ function _reemplazarFooter(modal, viaje, authData) {
     nuevoFooter.innerHTML = botonesHTML;
     footer.parentNode.insertBefore(nuevoFooter, footer.nextSibling);
 }
-async function abrirModalCambiarAprobador(viajeId, nivelRiesgo) {
-    // 1. Cargar la lista de aprobadores disponibles para ese nivel de riesgo
+// Cambiar aprobadores (solo el creador y con el GV Pendiente): aprobador 1 obligatorio, 2 opcional
+async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
     Swal.fire({
         title: "Cargando aprobadores...",
         allowOutsideClick: false,
@@ -2457,9 +2571,7 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo) {
 
     let aprobadores = [];
     try {
-        const response = await fetch(
-            `/qhse/management/autorizadores/${nivelRiesgo}`
-        );
+        const response = await fetch(`/qhse/management/autorizadores/${nivelRiesgo}`);
         const result = await response.json();
         if (result.success) aprobadores = result.data;
     } catch (e) {
@@ -2468,31 +2580,34 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo) {
     }
 
     if (aprobadores.length === 0) {
-        Swal.fire(
-            "Sin aprobadores",
-            "No hay aprobadores disponibles para este nivel de riesgo.",
-            "warning"
-        );
+        Swal.fire("Sin aprobadores", "No hay aprobadores disponibles para este nivel de riesgo.", "warning");
         return;
     }
 
-    // 2. Construir opciones del select
-    const opcionesHtml = aprobadores
-        .map((a) => `<option value="${a.id}">${a.nombre} — ${a.puesto}</option>`)
-        .join("");
+    const opciones = (seleccionado) =>
+        aprobadores
+            .map(
+                (a) =>
+                    `<option value="${a.id}" ${String(a.id) === String(seleccionado) ? "selected" : ""}>${_escaparHtml(a.nombre)} — ${_escaparHtml(a.puesto)}</option>`
+            )
+            .join("");
 
-    // 3. Mostrar el modal de selección
-    const { value: nuevoAprobadorId, isConfirmed } = await Swal.fire({
-        title:
-            '<i class="fas fa-user-edit" style="color:#0056b3"></i> Cambiar Aprobador',
+    const { value: elegidos, isConfirmed } = await Swal.fire({
+        title: '<i class="fas fa-user-edit" style="color:#0056b3"></i> Cambiar Aprobadores',
         html: `
             <p style="color:#6c757d; margin-bottom:12px; font-size:14px;">
-                Selecciona al nuevo responsable de autorizar tu solicitud.<br>
-                Se le notificará por correo electrónico.
+                Elige 1 o 2 aprobadores. El primero que apruebe quedará como responsable.<br>
+                Los aprobadores nuevos recibirán un correo.
             </p>
-            <select id="swal-nuevo-aprobador" class="swal2-input" style="width:100%; font-size:14px;">
+            <label for="swal-aprobador-1" style="display:block; text-align:left; font-weight:600; font-size:13px; margin:8px 0 4px;">Aprobador 1 <span style="color:#dc3545">*</span></label>
+            <select id="swal-aprobador-1" class="swal2-select" style="width:100%; margin:0; font-size:14px;">
                 <option value="">-- Selecciona un aprobador --</option>
-                ${opcionesHtml}
+                ${opciones(actuales[0])}
+            </select>
+            <label for="swal-aprobador-2" style="display:block; text-align:left; font-weight:600; font-size:13px; margin:12px 0 4px;">Aprobador 2 <small style="color:#64748b; font-weight:400;">(opcional)</small></label>
+            <select id="swal-aprobador-2" class="swal2-select" style="width:100%; margin:0; font-size:14px;">
+                <option value="">-- Sin segundo aprobador --</option>
+                ${opciones(actuales[1])}
             </select>
         `,
         focusConfirm: false,
@@ -2502,18 +2617,22 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo) {
         cancelButtonText: "Cancelar",
         cancelButtonColor: "#6c757d",
         preConfirm: () => {
-            const val = document.getElementById("swal-nuevo-aprobador").value;
-            if (!val) {
-                Swal.showValidationMessage("Debes seleccionar un aprobador.");
+            const uno = document.getElementById("swal-aprobador-1").value;
+            const dos = document.getElementById("swal-aprobador-2").value;
+            if (!uno) {
+                Swal.showValidationMessage("Selecciona al aprobador 1.");
                 return false;
             }
-            return val;
+            if (dos && dos === uno) {
+                Swal.showValidationMessage("El aprobador 2 debe ser distinto al aprobador 1.");
+                return false;
+            }
+            return { uno, dos };
         },
     });
 
-    if (!isConfirmed || !nuevoAprobadorId) return;
+    if (!isConfirmed || !elegidos) return;
 
-    // 4. Enviar al backend
     Swal.fire({
         title: "Guardando cambio...",
         allowOutsideClick: false,
@@ -2521,37 +2640,33 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo) {
     });
 
     try {
-        const response = await fetch(
-            `/qhse/management/journeys/${viajeId}/change-approver`,
-            {
-                method: "PUT",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')
-                        .content,
-                },
-                body: JSON.stringify({ approver_id: nuevoAprobadorId }),
-            }
-        );
+        const response = await fetch(`/qhse/management/journeys/${viajeId}/change-approver`, {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+                "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content,
+            },
+            body: JSON.stringify({
+                approver_id: elegidos.uno,
+                second_approver_id: elegidos.dos || null,
+            }),
+        });
 
         const result = await response.json();
 
         if (result.success) {
             Swal.fire({
                 icon: "success",
-                title: "¡Aprobador Actualizado!",
-                text: "El nuevo aprobador ha sido notificado por correo.",
+                title: "¡Aprobadores Actualizados!",
+                text: "Los aprobadores nuevos fueron notificados por correo.",
                 confirmButtonColor: "#0056b3",
             }).then(() => {
                 cerrarModalLectura();
                 cargarViajes(currentPage);
             });
         } else {
-            Swal.fire(
-                "Error",
-                result.message || "No se pudo cambiar el aprobador.",
-                "error"
-            );
+            Swal.fire("Error", result.message || "No se pudieron cambiar los aprobadores.", "error");
         }
     } catch (e) {
         Swal.fire("Error de red", e.message, "error");
@@ -2619,6 +2734,7 @@ async function _prepararModoEdicion(viaje, authData) {
         folio: viaje.folio,
         approval_status: viaje.approval_status,
         approver_id: viaje.approver_id,
+        aprobadores_ids: _aprobadoresDeViaje(viaje).map((a) => String(a.id)),
         bloquearAprobador: esAprobado,
         approver_nombre:
             viaje.approver?.employee?.full_name ||
@@ -2812,6 +2928,7 @@ function gestionarEstadoViaje(viajeId, accion) {
                         method: "PUT",
                         headers: {
                             "Content-Type": "application/json",
+                            Accept: "application/json",
                             "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]')
                                 .content,
                         },
@@ -2819,11 +2936,13 @@ function gestionarEstadoViaje(viajeId, accion) {
                     }
                 );
                 if (!response.ok) {
-                    throw new Error(await response.text());
+                    // Ej. 409: "Este GV ya fue aprobado por (el otro aprobador)."
+                    const err = await response.json().catch(() => ({}));
+                    throw new Error(err.message || "No se pudo actualizar el estado.");
                 }
                 return await response.json();
             } catch (error) {
-                Swal.showValidationMessage(`Falló la operación: ${error}`);
+                Swal.showValidationMessage(error.message || String(error));
             }
         },
     }).then((result) => {
@@ -7427,11 +7546,67 @@ function gestionarModalEvaluacion(abrir) {
     }
 }
 
+// ====================================================================
+// 👥 APROBADORES: se eligen 1 o 2. El primero que apruebe se queda con el GV.
+// ====================================================================
+const MAX_APROBADORES = 2;
+let _aprobadoresElegidos = []; // ids en el orden en que se seleccionaron
+
+// IDs elegidos en orden [aprobador 1, aprobador 2]
+function _idsAprobadoresElegidos() {
+    const marcados = Array.from(
+        document.querySelectorAll('#gridAutorizadores input[name="autorizador_id"]:checked')
+    ).map((i) => String(i.value));
+    const enOrden = _aprobadoresElegidos.filter((id) => marcados.includes(id));
+    marcados.forEach((id) => {
+        if (!enOrden.includes(id)) enOrden.push(id);
+    });
+    return enOrden.slice(0, MAX_APROBADORES);
+}
+
+// Etiqueta "Aprobador 1 / 2" en las tarjetas elegidas
+function _pintarOrdenAprobadores() {
+    const ids = _idsAprobadoresElegidos();
+    document.querySelectorAll("#gridAutorizadores .destinatario-card").forEach((card) => {
+        const input = card.querySelector('input[name="autorizador_id"]');
+        const pos = ids.indexOf(String(input?.value));
+        const badge = card.querySelector(".aprobador-orden");
+        card.classList.toggle("elegido", pos >= 0);
+        if (badge) badge.textContent = pos >= 0 ? `Aprobador ${pos + 1}` : "";
+    });
+    const contador = document.getElementById("contadorAprobadores");
+    if (contador) contador.textContent = `${ids.length}/${MAX_APROBADORES} seleccionados`;
+}
+
+function _alCambiarAprobador(input) {
+    const id = String(input.value);
+    if (input.checked) {
+        const marcados = document.querySelectorAll('#gridAutorizadores input[name="autorizador_id"]:checked').length;
+        if (marcados > MAX_APROBADORES) {
+            input.checked = false;
+            Swal.fire({
+                toast: true,
+                position: "top-end",
+                icon: "info",
+                title: `Máximo ${MAX_APROBADORES} aprobadores`,
+                showConfirmButton: false,
+                timer: 2200,
+            });
+            return;
+        }
+        _aprobadoresElegidos = _aprobadoresElegidos.filter((x) => x !== id).concat(id);
+    } else {
+        _aprobadoresElegidos = _aprobadoresElegidos.filter((x) => x !== id);
+    }
+    _pintarOrdenAprobadores();
+}
+
 async function cargarAutorizadores(nivelRiesgo) {
     const seccion = document.getElementById("seccionDestinatario");
     const grid = document.getElementById("gridAutorizadores");
 
     seccion.style.display = "block";
+    grid.style.display = "";
 
     // ✏️ GV APROBADO EN EDICIÓN: el aprobador no cambia, se muestra fijo
     if (viajeEnEdicion && viajeEnEdicion.bloquearAprobador) {
@@ -7457,11 +7632,28 @@ async function cargarAutorizadores(nivelRiesgo) {
             return;
         }
 
-        grid.innerHTML = "";
+        // Se conservan los que ya estaban elegidos (si siguen en la lista de este nivel)
+        const disponibles = result.data.map((u) => String(u.id));
+        const previos = viajeEnEdicion?.aprobadores_ids?.length
+            ? viajeEnEdicion.aprobadores_ids.map(String)
+            : _aprobadoresElegidos;
+        _aprobadoresElegidos = previos.filter((id) => disponibles.includes(id)).slice(0, MAX_APROBADORES);
+
+        grid.innerHTML = `
+            <div class="aprobadores-ayuda">
+                <i class="fas fa-circle-info"></i>
+                <span>Puedes elegir <b>1 o 2 aprobadores</b>. El primero que apruebe quedará como responsable del GV.</span>
+                <span class="aprobadores-contador" id="contadorAprobadores">0/${MAX_APROBADORES} seleccionados</span>
+            </div>`;
+
         result.data.forEach((user) => {
-            const htmlTarjeta = `
+            const elegido = _aprobadoresElegidos.includes(String(user.id));
+            grid.insertAdjacentHTML(
+                "beforeend",
+                `
                 <label class="destinatario-card">
-                    <input type="radio" name="autorizador_id" value="${user.id}" required>
+                    <input type="checkbox" name="autorizador_id" value="${user.id}" ${elegido ? "checked" : ""}
+                        onchange="_alCambiarAprobador(this)">
                     <div class="card-content">
                         <div class="destinatario-avatar">
                             <i class="fas fa-user-tie"></i>
@@ -7469,23 +7661,17 @@ async function cargarAutorizadores(nivelRiesgo) {
                         <div class="destinatario-info">
                             <h4>${user.nombre}</h4>
                             <span>${user.puesto}</span>
+                            <small class="aprobador-orden"></small>
                         </div>
                         <div class="check-icon">
                             <i class="fas fa-check-circle"></i>
                         </div>
                     </div>
-                </label>
-            `;
-            grid.insertAdjacentHTML("beforeend", htmlTarjeta);
+                </label>`
+            );
         });
 
-        // ✏️ En edición dejamos marcado el aprobador que ya tenía el GV (si sigue en la lista)
-        if (viajeEnEdicion && viajeEnEdicion.approver_id) {
-            const radioActual = grid.querySelector(
-                `input[name="autorizador_id"][value="${viajeEnEdicion.approver_id}"]`
-            );
-            if (radioActual) radioActual.checked = true;
-        }
+        _pintarOrdenAprobadores();
     } catch (error) {
         console.error("Error al obtener autorizadores:", error);
         grid.innerHTML =
@@ -8458,6 +8644,7 @@ function restaurarModoEscritura() {
     if (footerLectura) footerLectura.remove(); // Se elimina el botón "Cerrar" del modo lectura
 
     // 6. Restaurar textos de la sección del Autorizador (Blade original)
+    _aprobadoresElegidos = [];
     const seccionDestinatario = document.getElementById("seccionDestinatario");
     if (seccionDestinatario) {
         const tituloH3 = seccionDestinatario.querySelector(".form-section-title");
@@ -8963,9 +9150,8 @@ function enviarSolicitudAJAX() {
         tiene_paradas:
             document.querySelector('input[name="tiene_paradas"]:checked')?.value ||
             "no",
-        autorizador_id:
-            document.querySelector('input[name="autorizador_id"]:checked')?.value ||
-            "",
+        autorizador_id: _idsAprobadoresElegidos()[0] || "",
+        autorizador2_id: _idsAprobadoresElegidos()[1] || "",
         riesgo_puntaje: puntajeRiesgoTotal || 0,
         riesgo_nivel: document
             .getElementById("btnEvaluacionRiesgo")
@@ -9803,8 +9989,8 @@ function ejecutarRelevo() {
 function _pintarZonaCancelar(viaje, auth) {
     const zona = document.getElementById("rutaZonaCancelar");
     if (!zona) return;
-    const vivo = !["completed", "cancelled", "no_procede"].includes(viaje.journey_status);
-    const involucrado = auth.is_creator || auth.is_participant || auth.can_approve;
+    const vivo = !["completed", "cancelled", "dismissed"].includes(viaje.journey_status);
+    const involucrado = auth.is_creator || auth.is_participant || auth.can_approve || auth.is_approver;
     zona.style.display = viaje.approval_status === "approved" && vivo && involucrado ? "flex" : "none";
 }
 
@@ -10066,7 +10252,7 @@ function _pintarResumenHistorial(viaje, logs) {
         stopped: ["Detenido", "rechazado", "fa-hand"],
         completed: ["Finalizado", "finalizado", "fa-flag-checkered"],
         cancelled: ["Cancelado", "rechazado", "fa-ban"],
-        no_procede: ["No procede", "rechazado", "fa-ban"],
+        dismissed: ["No procede", "rechazado", "fa-ban"],
     }[estadoViaje] || ["Por iniciar", "neutro", "fa-clock"];
 
     const incidencias = logs.filter((l) => l.event_type === "detencion").length;

@@ -60,18 +60,9 @@ class JourneyStoreController extends Controller
             DB::commit();
 
             // =========================================================
-            // 6. ENVIAR CORREO AL AUTORIZADOR
+            // 6. ENVIAR CORREO A LOS APROBADORES (1 o 2)
             // =========================================================
-            try {
-                if ($journey->approver_id) {
-                    $approver = User::find($journey->approver_id);
-                    if ($approver && $approver->email) {
-                        Mail::to($approver->email)->send(new JourneyApprovalMail($journey));
-                    }
-                }
-            } catch (\Exception $mailEx) {
-                Log::error('Error enviando correo de autorización (GV): ' . $mailEx->getMessage());
-            }
+            $this->notificarAprobadores($journey, self::idsAprobadores($journey));
 
             // =========================================================
             // 7. ENVIAR CORREO DE ANOMALÍAS (MANTENIMIENTO + JEFES DIRECTOS Y SUPERIORES)
@@ -137,11 +128,12 @@ class JourneyStoreController extends Controller
                         ->toArray();
 
                     // 7.2. Identificar el correo del Aprobador (para no mandarle doble si él mismo es el gerente)
-                    $approverEmail = null;
-                    if ($journey->approver_id) {
-                        $approver      = User::find($journey->approver_id);
-                        $approverEmail = $approver ? strtolower(trim((string) $approver->email)) : null;
-                    }
+                    // Correos de los aprobadores elegidos (ya reciben el correo de aprobación)
+                    $correosAprobadores = User::whereIn('id', self::idsAprobadores($journey))
+                        ->pluck('email')
+                        ->map(fn ($email) => strtolower(trim((string) $email)))
+                        ->filter()
+                        ->all();
 
                     // 7.3. Extraer la jerarquía completa del Área del solicitante
                     if ($journey->creator && $journey->creator->employee && $journey->creator->employee->area) {
@@ -151,7 +143,7 @@ class JourneyStoreController extends Controller
                         $areaManager = $area->responsible;
                         if ($areaManager) {
                             $managerEmail = $correoEmpresa($areaManager);
-                            if ($managerEmail && $managerEmail !== $approverEmail && ! in_array($managerEmail, $recipientEmails)) {
+                            if ($managerEmail && ! in_array($managerEmail, $correosAprobadores) && ! in_array($managerEmail, $recipientEmails)) {
                                 $recipientEmails[] = $managerEmail;
                             }
                         }
@@ -162,7 +154,7 @@ class JourneyStoreController extends Controller
                             $parentManagerEmail = $correoEmpresa($parentManager);
 
                             // Aseguramos de no meterlo si ya está en la lista o si es el aprobador
-                            if ($parentManagerEmail && $parentManagerEmail !== $approverEmail && ! in_array($parentManagerEmail, $recipientEmails)) {
+                            if ($parentManagerEmail && ! in_array($parentManagerEmail, $correosAprobadores) && ! in_array($parentManagerEmail, $recipientEmails)) {
                                 $recipientEmails[] = $parentManagerEmail;
                             }
                         }
@@ -206,8 +198,8 @@ class JourneyStoreController extends Controller
     /**
      * Regla de quién puede editar un GV:
      *  - PENDIENTE: el solicitante (creador), los participantes (conductores / pasajeros / relevos)
-     *               y el aprobador asignado (puede corregir antes de aprobar).
-     *  - APROBADO : solo el aprobador asignado.
+     *               y los aprobadores elegidos (1 o 2; pueden corregir antes de aprobar).
+     *  - APROBADO : solo quien lo aprobó (approver_id).
      *  - Nunca si el viaje ya terminó (Finalizado, Cancelado, No Procede) o fue rechazado/cancelado.
      * Requiere que $journey tenga cargada la relación 'units'.
      */
@@ -217,13 +209,13 @@ class JourneyStoreController extends Controller
             return false;
         }
 
-        if (in_array($journey->journey_status, ['completed', 'cancelled', 'no_procede'])) {
+        if (in_array($journey->journey_status, ['completed', 'cancelled', 'dismissed'])) {
             return false;
         }
 
         if ($journey->approval_status === 'pending') {
             return (int) $journey->created_by === (int) $user->id
-                || (int) $journey->approver_id === (int) $user->id
+                || self::esAprobadorDelGv($journey, $user)
                 || self::isParticipant($journey, $user->employee_id);
         }
 
@@ -232,6 +224,143 @@ class JourneyStoreController extends Controller
         }
 
         return false;
+    }
+
+    // =====================================================================
+    // 👥 APROBADORES (1 o 2)
+    // ---------------------------------------------------------------------
+    //  first_approver_id / second_approver_id : los elegidos al crear el GV
+    //  approver_id : Pendiente → aprobador 1 | Aprobado/Rechazado → quien lo hizo
+    // =====================================================================
+
+    /**
+     * IDs de los aprobadores elegidos (sin repetidos ni vacíos).
+     * GV anteriores sin first_approver_id usan approver_id.
+     */
+    public static function idsAprobadores(Journey $journey): array
+    {
+        $ids = [
+            (int) ($journey->first_approver_id ?: $journey->approver_id),
+            (int) $journey->second_approver_id,
+        ];
+
+        return array_values(array_unique(array_filter($ids)));
+    }
+
+    /**
+     * ¿El usuario puede actuar como aprobador de este GV?
+     *  - Pendiente: cualquiera de los elegidos.
+     *  - Ya resuelto: solo quien lo aprobó o rechazó.
+     */
+    public static function esAprobadorDelGv(Journey $journey, $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($journey->approval_status === 'pending') {
+            return in_array((int) $user->id, self::idsAprobadores($journey), true)
+                || (int) $journey->approver_id === (int) $user->id;
+        }
+
+        return (int) $journey->approver_id === (int) $user->id;
+    }
+
+    /**
+     * Datos de los aprobadores para pantalla: nombre, puesto, orden y estado.
+     * estado: pendiente | aprobo | rechazo | cancelo | aprobo_cancelo | no_intervino
+     * Para saber quién canceló se usa el historial (relación logs) si está cargado.
+     * Si se pasan $usuarios (ya cargados por id) no se hace otra consulta.
+     */
+    public static function infoAprobadores(Journey $journey, $usuarios = null): array
+    {
+        $ids = self::idsAprobadores($journey);
+        if (! $ids) {
+            return [];
+        }
+
+        $usuarios = $usuarios ?: User::with('employee')->whereIn('id', $ids)->get()->keyBy('id');
+
+        // ¿Hubo aprobación/rechazo? (en cancelados se revisa el historial si está cargado)
+        $resolvio = null;
+        if (in_array($journey->approval_status, ['approved', 'rejected'])) {
+            $resolvio = $journey->approval_status;
+        } elseif ($journey->relationLoaded('logs')) {
+            if ($journey->logs->contains('event_type', 'approved')) {
+                $resolvio = 'approved';
+            } elseif ($journey->logs->contains('event_type', 'rejected')) {
+                $resolvio = 'rejected';
+            }
+        }
+
+        // ¿Quién canceló? (usuario del último registro "cancelled" del historial)
+        $canceloId = null;
+        if ($journey->approval_status === 'cancelled' && $journey->relationLoaded('logs')) {
+            $logCancelado = $journey->logs->where('event_type', 'cancelled')->last();
+            $canceloId    = $logCancelado ? (int) $logCancelado->user_id : null;
+        }
+
+        return collect($ids)->values()->map(function ($id, $i) use ($usuarios, $journey, $resolvio, $canceloId) {
+            $u = $usuarios[$id] ?? null;
+
+            $estado = 'pendiente';
+            if ($resolvio) {
+                $estado = (int) $journey->approver_id === (int) $id
+                    ? ($resolvio === 'approved' ? 'aprobo' : 'rechazo')
+                    : 'no_intervino';
+            } elseif ($journey->approval_status !== 'pending') {
+                $estado = 'no_intervino';
+            }
+
+            // El aprobador que canceló: "cancelo" (o "aprobo_cancelo" si antes lo había aprobado)
+            if ($canceloId && $canceloId === (int) $id) {
+                $estado = $estado === 'aprobo' ? 'aprobo_cancelo' : 'cancelo';
+            }
+
+            return [
+                'id'     => (int) $id,
+                'orden'  => $i + 1,
+                'nombre' => $u ? ($u->employee->full_name ?? $u->name) : 'Usuario #' . $id,
+                'puesto' => $u && $u->employee ? ($u->employee->position ?? 'Aprobador') : 'Aprobador',
+                'estado' => $estado,
+            ];
+        })->all();
+    }
+
+    /**
+     * Normaliza los aprobadores que llegan del formulario: [aprobador1, aprobador2|null]
+     */
+    private function aprobadoresDelFormulario(array $data): array
+    {
+        $primero = (int) ($data['autorizador_id'] ?? 0) ?: null;
+        $segundo = (int) ($data['autorizador2_id'] ?? 0) ?: null;
+
+        if ($segundo && $segundo === $primero) {
+            $segundo = null;
+        }
+
+        return [$primero, $segundo];
+    }
+
+    /**
+     * Envía el correo de "Solicitud de Viaje por Autorizar" a los usuarios indicados
+     */
+    private function notificarAprobadores(Journey $journey, array $ids): void
+    {
+        if (! $ids) {
+            return;
+        }
+
+        try {
+            $usuarios = User::whereIn('id', $ids)->get();
+            foreach ($usuarios as $aprobador) {
+                if ($aprobador->email) {
+                    Mail::to($aprobador->email)->send(new JourneyApprovalMail($journey));
+                }
+            }
+        } catch (\Exception $mailEx) {
+            Log::error('Error enviando correo a los aprobadores (GV ' . $journey->folio . '): ' . $mailEx->getMessage());
+        }
     }
 
     /**
@@ -293,11 +422,12 @@ class JourneyStoreController extends Controller
             return response()->json(['success' => false, 'message' => $mensaje], 403);
         }
 
-        $data          = $request->all();
-        $esAprobado    = $journey->approval_status === 'approved';
-        $editaAprobador = (int) $journey->approver_id === (int) $user->id;
-        $nuevoRiesgo   = $data['riesgo_nivel'] ?? $journey->risk_level;
-        $aprobadorPrev = $journey->approver_id;
+        $data           = $request->all();
+        $esAprobado     = $journey->approval_status === 'approved';
+        $editaAprobador = self::esAprobadorDelGv($journey, $user);
+        $nuevoRiesgo    = $data['riesgo_nivel'] ?? $journey->risk_level;
+        $aprobadoresPrev = self::idsAprobadores($journey);
+        [$aprobador1, $aprobador2] = $this->aprobadoresDelFormulario($data);
 
         // 2. Si ya está aprobado y el riesgo sube a un nivel que el aprobador no cubre, no se permite
         if ($esAprobado && $nuevoRiesgo && $nuevoRiesgo !== $journey->risk_level) {
@@ -317,8 +447,8 @@ class JourneyStoreController extends Controller
             }
         }
 
-        // 3. Si está pendiente, debe venir un aprobador válido
-        if (! $esAprobado && empty($data['autorizador_id'])) {
+        // 3. Si está pendiente, debe venir al menos un aprobador
+        if (! $esAprobado && ! $aprobador1) {
             return response()->json(['success' => false, 'message' => 'Debe seleccionar un aprobador.'], 422);
         }
 
@@ -348,8 +478,15 @@ class JourneyStoreController extends Controller
                 'risk_score'           => $data['riesgo_puntaje'] ?? $journey->risk_score,
                 'risk_level'           => $nuevoRiesgo,
                 // Aprobado: el aprobador NO cambia. Pendiente: se respeta el elegido en el formulario.
-                'approver_id'          => $esAprobado ? $journey->approver_id : $data['autorizador_id'],
+                'approver_id'          => $esAprobado ? $journey->approver_id : $aprobador1,
             ]);
+
+            // Aprobadores 1 y 2 (asignación directa: no depende del $fillable del modelo)
+            if (! $esAprobado) {
+                $journey->first_approver_id  = $aprobador1;
+                $journey->second_approver_id = $aprobador2;
+                $journey->save();
+            }
 
             // 6. UNIDADES: se eliminan las anteriores (con sus inspecciones) y se vuelven a crear
             foreach ($journey->units as $unit) {
@@ -399,16 +536,10 @@ class JourneyStoreController extends Controller
 
             DB::commit();
 
-            // 10. Si estaba pendiente y cambió el aprobador, se le avisa por correo
-            if (! $esAprobado && (int) $aprobadorPrev !== (int) $journey->approver_id) {
-                try {
-                    $nuevoAprobador = User::find($journey->approver_id);
-                    if ($nuevoAprobador && $nuevoAprobador->email) {
-                        Mail::to($nuevoAprobador->email)->send(new JourneyApprovalMail($journey));
-                    }
-                } catch (\Exception $mailEx) {
-                    Log::error('Error enviando correo al nuevo aprobador (edición GV): ' . $mailEx->getMessage());
-                }
+            // 10. Si estaba pendiente y se agregó un aprobador nuevo, se le avisa por correo
+            if (! $esAprobado) {
+                $nuevos = array_diff(self::idsAprobadores($journey), $aprobadoresPrev);
+                $this->notificarAprobadores($journey, array_values($nuevos));
             }
 
             return response()->json([
@@ -458,9 +589,7 @@ class JourneyStoreController extends Controller
             'Hora de término'     => $hora($journey->end_time),
             'Eventos programados' => $journey->has_stops ? ($paradas ?: '—') : 'Sin eventos',
             'Nivel de riesgo'     => $riesgos[$journey->risk_level] ?? ($journey->risk_level ?: '—'),
-            'Aprobador'           => $journey->approver
-                ? ($journey->approver->employee->full_name ?? $journey->approver->name)
-                : '—',
+            'Aprobador(es)'       => collect(self::infoAprobadores($journey))->pluck('nombre')->implode(' / ') ?: '—',
         ];
 
         // Unidades: "ECO-12 (Conductor: Juan) · Pasajeros: Ana, Luis"
@@ -507,18 +636,17 @@ class JourneyStoreController extends Controller
             'folio'        => 'required|string|max:30',
         ]);
 
-        // Solo aprobadores activos de QHSE con permiso para ese nivel de riesgo
+        // Solo aprobadores activos con permiso para ese nivel de riesgo (misma regla que un GV real)
         $aprobador = User::active()
             ->whereKey($request->approver_id)
             ->whereHas('directPermissions', fn($q) => $q->where('name', 'aprobar_gv_' . $request->riesgo_nivel))
-            ->whereHas('employee.area', fn($q) => $q->where('name', 'like', '%QHSE%'))
             ->with('employee')
             ->first();
 
         if (! $aprobador || ! $aprobador->email) {
             return response()->json([
                 'success' => false,
-                'message' => 'El aprobador no es válido para el modo demo (debe ser de QHSE).',
+                'message' => 'El aprobador no tiene permiso para autorizar este nivel de riesgo.',
             ], 422);
         }
 
@@ -627,6 +755,12 @@ class JourneyStoreController extends Controller
             'created_by'           => Auth::id(),
             'approver_id'          => $data['autorizador_id'] ?? null,
         ]);
+
+        // 👥 Aprobadores 1 y 2 (asignación directa: no depende del $fillable del modelo)
+        [$aprobador1, $aprobador2]    = $this->aprobadoresDelFormulario($data);
+        $journey->first_approver_id  = $aprobador1;
+        $journey->second_approver_id = $aprobador2;
+        $journey->save();
 
         return $journey;
     }
