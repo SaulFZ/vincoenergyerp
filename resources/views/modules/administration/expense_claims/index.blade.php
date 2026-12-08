@@ -1,91 +1,40 @@
-<!DOCTYPE html>
-<html lang="es">
+{{-- resources/views/modules/administration/expense_claims/index.blade.php --}}
+@extends('components.layouts.module')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>VesCore - Módulo de Reembolsos</title>
-    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+@php
+    $moduleTitle = 'VesCore - Reembolsos';
+    $moduleBase = 'administration/expense-claims';
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    // Colores del módulo (mismos nombres que el :root de module.css)
+    $moduleTheme = [
+        // ── TONOS PRINCIPALES ──
+        'primary-darker' => '#0c182b',
+        'primary-dark' => '#152845',
+        'primary-mid' => '#20406d',
+        'primary-bright' => '#2d5a9b', // Azul más vivo (focus, enlaces, resaltados)
+        'primary-light' => '#e6edf7',
+        'primary-soft' => '#20406d1f',
 
-    <link href="{{ asset('assets/css/administration/expense_claims/index.css') }}" rel="stylesheet">
+        // ── TONOS SECUNDARIOS / NEUTROS ──
+        'secondary-dark' => '#111827',
+        'secondary-medium' => '#1f2937',
+        'secondary-light' => '#374151',
+        'secondary-lighter' => '#4b5563',
+        'secondary-soft' => '#1f293714',
 
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    @stack('styles')
-</head>
+        // ── SUPERFICIES ──
+        'surface' => '#ffffff',
+        'surface-alt' => '#f8fafc',
+        'surface-muted' => '#f1f5f9',
+        'surface-dark' => '#0c182b',
+    ];
 
-<body>
-    <header class="header-main">
-        <div class="logo-container">
-            <div class="logo-wrapper">
-                <div class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
-                </div>
-            </div>
-        </div>
-        <nav class="nav-main">
-            {{-- Reembolsos --}}
-            <a href="{{ route('expense-claims.reimbursements') }}" class="nav-link" data-route="reimbursements">
-                <i class="fas fa-home"></i> Reembolsos
-            </a>
-
-            {{-- Cuentas por Pagar (Estado de Cuenta) --}}
-            <a href="{{ route('expense-claims.accounts-payable') }}" class="nav-link" data-route="accounts-payable">
-                <i class="fas fa-hand-holding-usd"></i> Cuentas por Pagar
-            </a>
-
-            {{-- Gestión de Anticipos (Solicitudes) --}}
-            <a href="{{ route('expense-claims.advances') }}" class="nav-link" data-route="advances">
-                <i class="fas fa-money-bill-wave"></i> Anticipos
-            </a>
-
-            <a href="{{ route('expense-claims.statistics') }}" class="nav-link" data-route="statistics">
-                <i class="fas fa-chart-pie"></i>
-                Estadísticas
-            </a>
-
-            {{-- Bitácora SAT --}}
-            <a href="{{ route('expense-claims.sat-sync.index') }}" class="nav-link" data-route="sat-requests">
-                <i class="fas fa-sync-alt"></i> XML
-            </a>
-
-
-
-            {{-- Configuraciones Generales y Catálogos --}}
-            <a href="{{ route('expense-claims.settings.index') }}" class="nav-link" data-route="settings">
-                <i class="fas fa-cog"></i> Configuración
-            </a>
-
-        </nav>
-        @include('components.layouts._user-profile')
-    </header>
-
-    <main class="main-container" id="main-content">
-        @yield('content')
-    </main>
-
-    <footer class="footer-main">
-        <p>
-            Vinco Energy © <span id="current-year"></span> | Todos los derechos reservados
-        </p>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="{{ asset('assets/js/administration/expense_claims/index.js') }}"></script>
-    <script src="{{ asset('assets/js/administration/expense_claims/reimbursements.js') }}"></script>
-    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
-    @stack('scripts')
-</body>
-
-</html>
+    // Ajusta route a como estén definidas en web.php
+    $moduleNav = [
+        ['route' => 'reimbursements', 'label' => 'Reembolsos', 'icon' => 'fa-hand-holding-dollar', 'default' => true],
+        ['route' => 'advances', 'label' => 'Anticipos', 'icon' => 'fa-money-bill-transfer'],
+        ['route' => 'accounts-payable', 'label' => 'Cuentas por Pagar', 'icon' => 'fa-file-invoice-dollar'],
+        ['route' => 'statistics', 'label' => 'Estadísticas', 'icon' => 'fa-chart-pie'],
+        ['route' => 'settings', 'label' => 'Configuración', 'icon' => 'fa-gear'],
+    ];
+@endphp

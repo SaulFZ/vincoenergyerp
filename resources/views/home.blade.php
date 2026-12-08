@@ -169,7 +169,7 @@
                             [
                                 'key' => 'toolroom',
                                 'route' => '/laboratory/toolroom',
-                                'label' => 'Herramientas y Equipos',
+                                'label' => 'Mantenimiento de Herramientas',
                                 'icon' => 'fa-toolbox',
                             ],
                         ],

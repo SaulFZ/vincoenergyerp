@@ -16,9 +16,4 @@ class InventoryITController extends Controller
         return view('modules.systems.inventory-it.dashboard');
     }
 
-     public function equipos()
-    {
-
-
-    }
 }

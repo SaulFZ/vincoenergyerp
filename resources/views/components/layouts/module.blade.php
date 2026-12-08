@@ -1,0 +1,137 @@
+{{--
+|--------------------------------------------------------------------------
+| Layout padre único para los módulos de VesCore
+| Ubicación: resources/views/components/layouts/module.blade.php
+| CSS:       public/assets/css/layouts/module.css
+| JS:        public/assets/js/layouts/module.js
+|--------------------------------------------------------------------------
+| El index.blade.php de cada módulo define:
+|   En un bloque PHP arriba:
+|     $moduleTitle → título de la pestaña
+|     $moduleBase  → ruta base del módulo, ej. 'systems/user-management'
+|     $moduleTheme → colores del :root del módulo (mismos nombres que
+|                    module.css, sin el "--"). El que no pongas se queda
+|                    con el color Vinco por defecto.
+|     $moduleNav   → links del nav: route, label, icon y opcional default
+--}}
+@php
+    $moduleTitle = $moduleTitle ?? 'VesCore - Vinco Energy Services';
+    $moduleBase = trim($moduleBase ?? '', '/');
+    $moduleTheme = $moduleTheme ?? [];
+    $moduleNav = $moduleNav ?? [];
+
+    // Colores del módulo como estilo en línea de <html>, ej. "--primary-dark: #152845; ..."
+    // Así sobrescriben el :root de module.css sin poner un <style> en el head
+    $moduleThemeStyle = collect($moduleTheme)
+        ->map(fn ($value, $var) => "--{$var}: {$value}")
+        ->implode('; ');
+
+    // Link activo calculado en servidor: gana la ruta más específica
+    $activeIndex = null;
+    $bestLength = -1;
+
+    foreach ($moduleNav as $i => $item) {
+        $path = trim($moduleBase . '/' . trim($item['route'] ?? '', '/'), '/');
+        $moduleNav[$i]['url'] = url($path);
+
+        if ((request()->is($path) || request()->is($path . '/*')) && strlen($path) > $bestLength) {
+            $activeIndex = $i;
+            $bestLength = strlen($path);
+        }
+    }
+
+    // Si estás en la raíz del módulo, se marca el ítem 'default'
+    if ($activeIndex === null && $moduleBase !== '' && request()->is($moduleBase)) {
+        foreach ($moduleNav as $i => $item) {
+            if (!empty($item['default'])) {
+                $activeIndex = $i;
+                break;
+            }
+        }
+    }
+@endphp
+<!DOCTYPE html>
+<html lang="es" style="{{ $moduleThemeStyle }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{{ $moduleTitle }}</title>
+    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
+    <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+
+    {{-- CSS del layout padre (trae los colores Vinco por defecto) --}}
+    <link href="{{ asset('assets/css/layouts/module.css') }}" rel="stylesheet">
+
+    {{-- CSS de cada vista hija --}}
+    @stack('styles')
+</head>
+
+<body>
+    <header class="header-main">
+        <div class="logo-container">
+            <a href="{{ url('/') }}" class="logo-wrapper" title="Volver al inicio">
+                <span class="logo-img">
+                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
+                </span>
+            </a>
+        </div>
+
+        <nav class="nav-main" aria-label="Menú del módulo">
+            @foreach ($moduleNav as $i => $item)
+                <a href="{{ $item['url'] }}" class="nav-link {{ $i === $activeIndex ? 'active' : '' }}"
+                    title="{{ $item['label'] }}" aria-label="{{ $item['label'] }}"
+                    @if ($i === $activeIndex) aria-current="page" @endif>
+                    <i class="fas {{ $item['icon'] ?? 'fa-circle' }}"></i> {{ $item['label'] }}
+                </a>
+            @endforeach
+        </nav>
+
+        @include('components.layouts._user-profile')
+    </header>
+
+    <main class="main-container" id="main-content">
+        @yield('content')
+    </main>
+
+    <footer class="footer-main">
+        <p>
+            Vinco Energy © <span id="current-year">{{ now()->year }}</span> | Todos los derechos reservados
+        </p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
+
+    @if (session('swal'))
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                Swal.fire({
+                    icon: @json(session('swal')['icon'] ?? 'info'),
+                    title: @json(session('swal')['title'] ?? ''),
+                    text: @json(session('swal')['text'] ?? ''),
+                    timer: {{ (int) (session('swal')['timer'] ?? 4000) }},
+                    showConfirmButton: false,
+                    toast: true,
+                    position: 'top-end',
+                });
+            });
+        </script>
+    @endif
+
+    {{-- JS del layout padre --}}
+    <script src="{{ asset('assets/js/layouts/module.js') }}"></script>
+
+    {{-- JS de cada vista hija --}}
+    @stack('scripts')
+</body>
+
+</html>
