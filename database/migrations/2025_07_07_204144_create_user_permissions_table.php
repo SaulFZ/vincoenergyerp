@@ -24,8 +24,7 @@ class CreateUserPermissionsTable extends Migration
             $table->index('user_id');
          });
 
-        // Migración de datos (opcional, depende de si tienes datos para migrar)
-        // Esto se debe hacer en un script o comando separado
+
     }
 
 

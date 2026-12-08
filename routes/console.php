@@ -7,6 +7,12 @@ use App\Jobs\Administration\ExpenseClaims\RequestFiscalDownloadJob;
 use App\Jobs\Administration\ExpenseClaims\VerifyFiscalDownloadJob;
 use Carbon\Carbon;
 
+/*
+|==========================================================================
+| ADMINISTRACIÓN · COMPROBACIÓN DE GASTOS (Descarga masiva SAT)
+|==========================================================================
+*/
+
 // ── 0. LIMPIEZA DE TICKETS FANTASMA DEL SAT ──
 // El SAT descarta los tickets a las 72 horas. Nosotros los marcaremos como fallidos a las 48hrs
 // para evitar que bloqueen las nuevas peticiones.
@@ -89,3 +95,18 @@ Schedule::call(function () {
         );
     }
 })->everyThirtyMinutes();
+
+
+/*
+|==========================================================================
+| LABORATORIO · TOOL ROOM
+|==========================================================================
+*/
+
+// ── 1. NOTIFICACIONES AUTOMÁTICAS (cada noche) ──
+// PM2 por tiempo (la noche anterior a que le toque) y avisos de uso
+// (corridas u horas que llegaron al aviso). No repite notificaciones ya generadas.
+Schedule::command('toolroom:notifications')
+    ->dailyAt('20:00')
+    ->timezone('America/Mexico_City')
+    ->withoutOverlapping();

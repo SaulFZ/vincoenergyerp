@@ -27,12 +27,18 @@ use App\Http\Controllers\Operations\Sgc\SgcMaintenanceController;
 use App\Http\Controllers\Operations\Sgc\SgcOperationsController;
 use App\Http\Controllers\Operations\Sgc\SgcServicesController;
 
+/* Módulo: FLEET */
+use App\Http\Controllers\Operations\Fleet\FleetController;
+
+
 /* CONTROLADORES DE LABORATORIO */
 /* Módulo: Tool Room */
 use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceController;
+use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceQueryController;
+use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStatusController;
+use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStoreController;
 use App\Http\Controllers\Laboratory\Toolroom\ToolCatalogController;
 use App\Http\Controllers\Laboratory\Toolroom\ToolReportController;
-
 
 /* CONTROLADORES DE QHSE */
 /* Módulo: Incidents */
@@ -347,59 +353,63 @@ Route::middleware(['web', 'auth'])->group(function () {
                 });
             });
 
-            // ===================================================
-            // GRUPO: USER MANAGEMENT (Gestión de Usuarios)3
+           // ===================================================
+            // SUBSISTEMA 3: GESTIÓN DE USUARIOS (user-management)
             // Prefijo: /systems/user-management
+            // Vistas (nav del layout, data-route):
+            //   - users           → /systems/user-management/users
+            //   - employee-cards  → /systems/user-management/employee-cards
             // ===================================================
-            Route::prefix('user-management')->group(function () {
-                // 1. Redirección automática
-                Route::get('/', function () {
-                    return redirect()->route('systems.users.index');
-                })
-                    ->name('systems.user-management')
-                    ->middleware('check.permission:systems,user-management');
+            // Fotos de empleados: fuera del permiso del submódulo porque
+            // otras vistas (p. ej. el perfil del header) también las muestran.
+            Route::get('user-management/photo/{path}', [UserManagementController::class, 'getEmployeePhoto'])
+                ->where('path', '.*')
+                ->name('systems.users.photo');
 
-                // --- RUTAS AUXILIARES, DE ARCHIVOS Y TARJETAS QR ---
-                // IMPORTANTE: deben ir ANTES del resource 'users',
-                // si no, 'users/{user}' captura 'users/employee-cards'.
-                Route::controller(UserManagementController::class)->group(function () {
-                    Route::get('get-permissions', 'getPermissions')->name('systems.users.permissions');
-                    Route::get('get-roles', 'getRoles')->name('systems.users.list');
-                    Route::get('search-employees', 'searchEmployees')->name('systems.users.search');
+            Route::prefix('user-management')
+                ->middleware('check.permission:systems,user-management')
+                ->group(function () {
 
-                    // Servir imágenes de forma segura
-                    Route::get('photo/{path}', 'getEmployeePhoto')
-                        ->where('path', '.*')
-                        ->name('systems.users.photo');
+                    // Redirección automática a la vista principal
+                    Route::get('/', function () {
+                        return redirect()->route('systems.users.index');
+                    })->name('systems.user-management');
 
-                    // Vista HTML del directorio de credenciales QR
-                    Route::get('users/employee-cards', 'employeeCards')
-                        ->name('users.employee-cards');
+                    Route::controller(UserManagementController::class)->group(function () {
+                        // 1. CATÁLOGOS (AJAX)
+                        Route::get('get-permissions', 'getPermissions')->name('systems.users.permissions');
+                        Route::get('get-roles', 'getRoles')->name('systems.users.list');
+                        Route::get('search-employees', 'searchEmployees')->name('systems.users.search');
 
-                    // Datos JSON del directorio (consumidos por el fetch del JS)
-                    Route::get('employee-cards', 'employeeCardsData')
-                        ->name('systems.employee-cards.data');
+                        // 2. CREDENCIALES QR
+                        // Vista HTML (data-route="employee-cards")
+                        Route::get('employee-cards', 'employeeCards')
+                            ->name('users.employee-cards');
 
-                    // Generar / regenerar token QR de un empleado
-                    Route::post('employees/{employee}/qr/generate', 'generateQr')
-                        ->name('systems.employees.qr.generate');
+                        // Datos JSON del directorio (fetch del JS)
+                        Route::get('employee-cards/data', 'employeeCardsData')
+                            ->name('systems.employee-cards.data');
 
-                    // Activar / pausar QR de un empleado
-                    Route::post('employees/{employee}/qr/toggle', 'toggleQr')
-                        ->name('systems.employees.qr.toggle');
+                        // Generar / regenerar token QR
+                        Route::post('employees/{employee}/qr/generate', 'generateQr')
+                            ->name('systems.employees.qr.generate');
+
+                        // Activar / pausar QR
+                        Route::post('employees/{employee}/qr/toggle', 'toggleQr')
+                            ->name('systems.employees.qr.toggle');
+                    });
+
+                    // 3. USUARIOS (CRUD) — vista + JSON en index (data-route="users")
+                    //    El alta/edición se hace en modal, por eso no hay create/edit/show.
+                    Route::resource('users', UserManagementController::class)
+                        ->only(['index', 'store', 'update', 'destroy'])
+                        ->names([
+                            'index'   => 'systems.users.index',
+                            'store'   => 'systems.users.store',
+                            'update'  => 'systems.users.update',
+                            'destroy' => 'systems.users.destroy',
+                        ]);
                 });
-
-                // --- RUTAS DE RECURSOS (CRUD) ---
-                Route::resource('users', UserManagementController::class)
-                    ->names([
-                        'index' => 'systems.users.index',
-                        'create' => 'systems.users.create',
-                        'store' => 'systems.users.store',
-                        'edit' => 'systems.users.edit',
-                        'update' => 'systems.users.update',
-                        'destroy' => 'systems.users.destroy',
-                    ]);
-            });
         });
 
     // ===================================================
@@ -698,6 +708,29 @@ Route::middleware(['web', 'auth'])->group(function () {
                         ->name('operations.sgc.operations');
                 });
             });
+
+
+            // ===================================================
+    // SUBSISTEMA 2: FLOTA VES (Unidades y Cabinas)
+    // ===================================================
+    // Va dentro del Route::prefix('operations')->group(...) existente,
+    // justo después del bloque de SGC.
+    Route::prefix('fleet')->group(function () {
+
+        // 1. Redirección / Vista principal del subsistema
+        Route::get('/', function () {
+            return redirect()->route('operations.fleet.index');
+        })
+            ->name('operations.fleet')
+            ->middleware('check.permission:operations,fleet');
+
+        // 2. Programa de mantenimiento (vista hija con la tabla)
+        Route::controller(FleetController::class)->group(function () {
+            Route::get('/program', 'index')
+                ->name('operations.fleet.index');
+        });
+    });
+
         });
 
 
@@ -722,19 +755,69 @@ Route::prefix('laboratory')
                     return redirect()->route('laboratory.toolroom.maintenance');
                 })->name('laboratory.toolroom');
 
-                // 1. Mantenimientos
+                // ===================================================
+                // 1. MANTENIMIENTOS
+                // ===================================================
                 Route::controller(ToolMaintenanceController::class)->group(function () {
                     Route::get('/tool-maintenance', 'index')->name('laboratory.toolroom.maintenance');
                 });
 
-                // 2. Catálogo (categorías y equipos en la misma vista)
+                Route::prefix('tool-maintenance')
+                    ->name('laboratory.toolroom.maintenance.')
+                    ->group(function () {
+
+                        // Consultas: datos de la vista y PDFs
+                        Route::controller(ToolMaintenanceQueryController::class)->group(function () {
+                            Route::get('/data', 'data')->name('data');
+                            Route::get('/requests/{maintenance}/report', 'report')->name('report');
+                            Route::get('/logs/{log}/file', 'logFile')->name('log-file');
+                            Route::get('/notifications/{notification}/file', 'notificationFile')->name('notification-file');
+                        });
+
+                        // Altas: nueva solicitud y comentarios
+                        Route::controller(ToolMaintenanceStoreController::class)->group(function () {
+                            Route::post('/requests', 'store')->name('store');
+                            Route::post('/requests/{maintenance}/comments', 'comment')->name('comment');
+                        });
+
+                        // Estatus: atender, cerrar y revisar avisos
+                        Route::controller(ToolMaintenanceStatusController::class)->group(function () {
+                            Route::post('/requests/{maintenance}/open', 'open')->name('open');
+                            Route::post('/requests/{maintenance}/status', 'update')->name('status');
+                            Route::post('/notification-items/{item}/dismiss', 'dismiss')->name('dismiss');
+                        });
+                    });
+
+                // ===================================================
+                // 2. CATÁLOGO (categorías, equipos, certificados y Ubicaciones)
+                // ===================================================
                 Route::controller(ToolCatalogController::class)->group(function () {
                     Route::get('/catalog', 'index')->name('laboratory.toolroom.catalog');
+
+                    Route::prefix('catalog')->name('laboratory.toolroom.catalog.')->group(function () {
+                        Route::get('/data', 'data')->name('data');
+
+                        Route::post('/categories', 'storeCategory')->name('categories.store');
+
+                        Route::post('/tools', 'storeTool')->name('tools.store');
+                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
+                        Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
+                        Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
+
+                        Route::post('/tools/{tool}/certificates', 'storeCertificate')->name('certificates.store');
+                        Route::get('/certificates/{certificate}/file', 'certificateFile')->name('certificates.file');
+
+                        Route::post('/units', 'storeUnit')->name('units.store');
+                        Route::delete('/units/{unit}', 'destroyUnit')->name('units.destroy');
+                    });
                 });
 
-                // 3. Reportes
+                // ===================================================
+                // 3. REPORTES
+                // ===================================================
                 Route::controller(ToolReportController::class)->group(function () {
                     Route::get('/reports', 'index')->name('laboratory.toolroom.reports');
+                    Route::get('/reports/data', 'data')->name('laboratory.toolroom.reports.data');
                 });
             });
     });
