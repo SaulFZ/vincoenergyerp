@@ -800,7 +800,7 @@ Route::prefix('laboratory')
                         Route::post('/categories', 'storeCategory')->name('categories.store');
 
                         Route::post('/tools', 'storeTool')->name('tools.store');
-                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
+                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');   
                         Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
                         Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
 
