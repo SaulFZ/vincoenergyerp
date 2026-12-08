@@ -37,8 +37,8 @@ use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceQueryController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStatusController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStoreController;
-use App\Http\Controllers\Laboratory\Toolroom\ToolCatalogController;
-use App\Http\Controllers\Laboratory\Toolroom\ToolReportController;
+use App\Http\Controllers\Laboratory\ToolRoom\ToolCatalogController;
+use App\Http\Controllers\Laboratory\ToolRoom\ToolReportController;
 
 /* CONTROLADORES DE QHSE */
 /* Módulo: Incidents */
@@ -800,7 +800,7 @@ Route::prefix('laboratory')
                         Route::post('/categories', 'storeCategory')->name('categories.store');
 
                         Route::post('/tools', 'storeTool')->name('tools.store');
-                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');   
+                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');
                         Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
                         Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
 
