@@ -806,12 +806,13 @@ Route::prefix('laboratory')
                         Route::post('/categories', 'storeCategory')->name('categories.store');
 
                         Route::post('/tools', 'storeTool')->name('tools.store');
-                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');
+                        Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
                         Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
                         Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
 
                         Route::post('/tools/{tool}/certificates', 'storeCertificate')->name('certificates.store');
                         Route::get('/certificates/{certificate}/file', 'certificateFile')->name('certificates.file');
+                        Route::post('/certificates/{certificate}/retire', 'retireCertificate')->name('certificates.retire');
 
                         Route::post('/units', 'storeUnit')->name('units.store');
                         Route::delete('/units/{unit}', 'destroyUnit')->name('units.destroy');
@@ -828,6 +829,5 @@ Route::prefix('laboratory')
             });
     });
 
+  });
 
-
-});

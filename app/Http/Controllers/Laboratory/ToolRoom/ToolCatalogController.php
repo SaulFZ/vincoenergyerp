@@ -48,7 +48,7 @@ class ToolCatalogController extends Controller
         $categories = ToolCategory::query()->orderBy('name')->get();
 
         $tools = Tool::query()
-            ->with(['certificates', 'latestMaintenance', 'decommissionedBy:id,name'])
+            ->with(['certificates.retiredBy:id,name', 'latestMaintenance', 'decommissionedBy:id,name'])
             ->orderBy('name')
             ->orderBy('serial')
             ->get();
@@ -83,7 +83,7 @@ class ToolCatalogController extends Controller
 
     public function storeCategory(Request $request): JsonResponse
     {
-        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el catálogo.');
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:80', 'not_regex:/[()]/', Rule::unique('toolroom_categories', 'name')],
@@ -108,7 +108,7 @@ class ToolCatalogController extends Controller
 
     public function storeTool(Request $request): JsonResponse
     {
-        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el catálogo.');
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
 
         $data = $this->validateTool($request);
 
@@ -131,7 +131,7 @@ class ToolCatalogController extends Controller
     /** Se usa POST (no PUT) porque puede llevar el manual en el mismo FormData */
     public function updateTool(Request $request, Tool $tool): JsonResponse
     {
-        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el catálogo.');
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
 
         $data = $this->validateTool($request, $tool);
 
@@ -143,7 +143,7 @@ class ToolCatalogController extends Controller
                 || in_array($tool->status, [Tool::STATUS_IN_USE, Tool::STATUS_IN_OPERATION], true);
             $status = $locked ? $tool->status : ($data['status'] ?? $tool->status);
             if (! $locked && ! in_array($status, array_merge([$tool->status], Tool::CATALOG_STATUSES), true)) {
-                throw ValidationException::withMessages(['status' => 'Ese estado no se puede elegir desde el Catálogo.']);
+                throw ValidationException::withMessages(['status' => 'Ese estado no se puede elegir desde Inventario.']);
             }
 
             // Ubicación: si está en una unidad o en un servicio se cambia desde Ubicaciones / servicios
@@ -192,6 +192,8 @@ class ToolCatalogController extends Controller
             'hours_max' => ['nullable', 'integer', 'min:1'],
             'hours_warn' => ['nullable', 'integer', 'min:1'],
             'pm2_months' => ['nullable', 'integer', 'between:1,60'],
+            // Solo para herramientas que ya tuvieron PM2 antes del sistema (se captura a mano)
+            'last_pm2' => ['nullable', 'date', 'before_or_equal:today'],
             'max_temp' => ['nullable', 'numeric', 'min:0'],
             'temp_unit' => ['nullable', Rule::in(['C', 'F'])],
             'h2s' => ['nullable', 'numeric', 'between:0,100'],
@@ -203,6 +205,7 @@ class ToolCatalogController extends Controller
             'decommission_reason.required' => 'Captura el motivo de la baja.',
             'manual.mimes' => 'El manual debe ser PDF.',
             'manual.max' => 'El manual pesa más de 10 MB.',
+            'last_pm2.before_or_equal' => 'La fecha del último PM2 no puede ser futura.',
         ]);
 
         // Semáforo: el aviso necesita un máximo y debe ser menor
@@ -221,6 +224,10 @@ class ToolCatalogController extends Controller
             'max_temp', 'h2s', 'fishing', 'max_pressure',
         ])->all();
         $fields['temp_unit'] = $data['temp_unit'] ?? 'C';
+        // El último PM2 solo cambia si se capturó; si no, se respeta el que ya tiene
+        if (! empty($data['last_pm2'])) {
+            $fields['last_pm2'] = $data['last_pm2'];
+        }
 
         return array_merge($data, ['fields' => $fields]);
     }
@@ -275,7 +282,7 @@ class ToolCatalogController extends Controller
      */
     public function storeCertificate(Request $request, Tool $tool): JsonResponse
     {
-        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el catálogo.');
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
 
         $data = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf', 'max:10240'],
@@ -289,11 +296,15 @@ class ToolCatalogController extends Controller
             'expiry_date.after_or_equal' => 'El vencimiento no puede ser antes de la fecha del certificado.',
         ]);
 
+        // Solo se renueva un certificado activo que está por vencer o ya venció
         $renewed = null;
         if (! empty($data['renews_id'])) {
-            $renewed = $tool->certificates()->whereKey($data['renews_id'])->whereNull('renewed_by_id')->first();
-            if (! $renewed) {
+            $renewed = $tool->certificates()->whereKey($data['renews_id'])->first();
+            if (! $renewed || ! $renewed->isActive()) {
                 throw ValidationException::withMessages(['renews_id' => 'Ese certificado ya no está activo.']);
+            }
+            if (! $renewed->isRenewable()) {
+                throw ValidationException::withMessages(['renews_id' => 'Solo se pueden renovar certificados por vencer o vencidos.']);
             }
         }
 
@@ -316,6 +327,33 @@ class ToolCatalogController extends Controller
         });
 
         return response()->json(['message' => 'Certificado guardado', 'id' => $certificate->id], 201);
+    }
+
+    /**
+     * Retira un certificado activo que ya no se va a renovar: deja de contar para el
+     * estado del equipo y queda en el historial con la fecha, el motivo y quién lo retiró.
+     */
+    public function retireCertificate(Request $request, ToolCertificate $certificate): JsonResponse
+    {
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:200'],
+        ], [
+            'reason.required' => 'Escribe el motivo por el que se retira.',
+        ]);
+
+        if (! $certificate->isActive()) {
+            throw ValidationException::withMessages(['certificate' => 'Ese certificado ya no está activo.']);
+        }
+
+        $certificate->update([
+            'retired_at' => now()->toDateString(),
+            'retire_reason' => trim($data['reason']),
+            'retired_by' => auth()->id(),
+        ]);
+
+        return response()->json(['message' => "Certificado {$certificate->file_name} retirado"]);
     }
 
     public function certificateFile(ToolCertificate $certificate): StreamedResponse

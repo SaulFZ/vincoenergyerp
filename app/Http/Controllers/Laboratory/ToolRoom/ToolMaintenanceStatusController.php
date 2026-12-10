@@ -9,6 +9,7 @@ use App\Models\Laboratory\ToolRoom\ToolMaintenance;
 use App\Models\Laboratory\ToolRoom\ToolMaintenanceLog;
 use App\Models\Laboratory\ToolRoom\ToolNotification;
 use App\Models\Laboratory\ToolRoom\ToolNotificationItem;
+use App\Models\Auth\User;
 use App\Services\Laboratory\ToolRoom\ToolRoomFiles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -80,6 +81,7 @@ class ToolMaintenanceStatusController extends Controller
             'hold_reason' => [Rule::requiredIf($request->input('status') === ToolMaintenance::STATUS_ON_HOLD
                 && $maintenance->status !== ToolMaintenance::STATUS_ON_HOLD), 'nullable', 'string', 'max:300'],
             'report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'assigned_to' => ['nullable', 'integer'],
         ], [
             'close_date.required' => 'Indica la fecha de cierre.',
             'close_date.after_or_equal' => 'La fecha de cierre no puede ser anterior a la de solicitud.',
@@ -90,8 +92,25 @@ class ToolMaintenanceStatusController extends Controller
             'report.mimes' => 'El archivo debe ser PDF.',
         ]);
 
+        // Cambio de responsable: solo quien tiene permiso de asignar mantenimientos,
+        // y solo a alguien con permiso de atender mantenimientos.
+        $newAssignee = null;
+        if (! empty($data['assigned_to']) && (int) $data['assigned_to'] !== (int) $maintenance->assigned_to) {
+            abort_unless(PermissionHelper::hasDirectPermission('asignar_mantenimientos_toolroom'), 403,
+                'Solo quien tiene permiso de asignar mantenimientos puede cambiar al responsable.');
+
+            $newAssignee = User::query()
+                ->whereKey($data['assigned_to'])
+                ->whereHas('directPermissions', fn ($query) => $query->where('name', 'atender_mantenimientos_toolroom'))
+                ->first(['id', 'name']);
+            if (! $newAssignee) {
+                throw ValidationException::withMessages(['assigned_to' => 'Esa persona no tiene permiso para atender mantenimientos.']);
+            }
+        }
+
         $status = $data['status'];
         $changes = $status !== $maintenance->status
+            || $newAssignee
             || $request->hasFile('report')
             || $data['tool_state'] !== $tool->status
             || $data['location'] !== $tool->location;
@@ -99,8 +118,15 @@ class ToolMaintenanceStatusController extends Controller
             throw ValidationException::withMessages(['status' => 'No hay cambios para guardar.']);
         }
 
-        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing) {
+        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing, $newAssignee) {
             $date = $closing ? $data['close_date'] : now()->toDateString();
+
+            // Responsable (queda en la bitácora con quién hizo el cambio)
+            if ($newAssignee) {
+                $before = $maintenance->assignee?->name ?? 'sin asignar';
+                $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT, "Responsable: {$before} → {$newAssignee->name}");
+                $maintenance->assigned_to = $newAssignee->id;
+            }
 
             // PDF del mantenimiento
             $file = null;
@@ -169,7 +195,8 @@ class ToolMaintenanceStatusController extends Controller
         });
 
         return response()->json([
-            'message' => $closing ? "Solicitud {$maintenance->folio} cerrada como {$status}" : 'Cambios guardados',
+            'message' => $closing ? "Solicitud {$maintenance->folio} cerrada como {$status}"
+                : ($newAssignee ? "Solicitud {$maintenance->folio} reasignada a {$newAssignee->name}" : 'Cambios guardados'),
             'folio' => $maintenance->folio,
             'status' => $status,
         ]);

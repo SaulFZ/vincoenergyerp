@@ -50,27 +50,28 @@ class GenerateToolRoomNotifications extends Command
     /** PM2 por tiempo */
     private function pm2(Tool $tool, Carbon $tomorrow): int
     {
-        if (! $tool->pm2_months || ! $tool->last_pm2) {
+        // Se cuenta desde el último PM2; si nunca ha tenido, desde su fecha de alta
+        $due = $tool->nextPm2Date();
+        if (! $due || $due->greaterThan($tomorrow)) {
             return 0;
         }
 
-        $due = $tool->last_pm2->copy()->addMonthsNoOverflow($tool->pm2_months);
-        if ($due->greaterThan($tomorrow)) {
-            return 0;
-        }
-
+        $base = $tool->pm2BaseDate();
+        $since = $tool->last_pm2
+            ? "último PM2 el {$base->format('d/m/Y')}"
+            : "sin PM2 registrado, desde su alta el {$base->format('d/m/Y')}";
         $months = $tool->pm2_months === 1 ? 'mes' : 'meses';
 
         return $this->create($tool, [
             'kind' => ToolNotification::KIND_PM2,
             'reference' => "pm2:{$tool->id}:{$due->toDateString()}",
             'title' => 'PM2 por tiempo',
-            'detail' => "Cada {$tool->pm2_months} {$months} · último PM2 el {$tool->last_pm2->format('d/m/Y')} · le toca el {$due->format('d/m/Y')}",
+            'detail' => "Cada {$tool->pm2_months} {$months} · {$since} · le toca el {$due->format('d/m/Y')}",
             'notified_at' => $due->toDateString(),
         ], [
             'type' => ToolMaintenance::TYPE_PREVENTIVE,
             'level' => 'PM2',
-            'notes' => "PM2 programado: se cumplió el periodo de {$tool->pm2_months} {$months} desde el último PM2 ({$tool->last_pm2->format('d/m/Y')}).",
+            'notes' => "PM2 programado: se cumplió el periodo de {$tool->pm2_months} {$months} ({$since}).",
         ]);
     }
 

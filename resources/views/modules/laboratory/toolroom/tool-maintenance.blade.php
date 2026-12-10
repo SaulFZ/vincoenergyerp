@@ -369,7 +369,7 @@
                                 </select>
                             </div>
 
-                            {{-- Lo decide quien atiende (la baja se hace solo en el Catálogo) --}}
+                            {{-- Lo decide quien atiende (la baja se hace solo en Inventario) --}}
                             <div class="mnt-form-group">
                                 <label for="mnt-manage-tool-state">Estado de la herramienta *</label>
                                 <select id="mnt-manage-tool-state" class="mnt-select">
@@ -389,7 +389,15 @@
                                 <input type="date" id="mnt-close-date" class="mnt-input">
                             </div>
 
-
+                            {{-- Cambio de responsable: solo con permiso de asignar mantenimientos --}}
+                            @if (!empty($permissions['assign']))
+                                <div class="mnt-form-group" id="mnt-reassign-group">
+                                    <label for="mnt-manage-assigned"><i class="fas fa-user-gear"></i> Responsable *</label>
+                                    <select id="mnt-manage-assigned" class="mnt-select">
+                                        {{-- Personal con permiso de atender mantenimientos (cargado por JS) --}}
+                                    </select>
+                                </div>
+                            @endif
 
                             {{-- Solo con "En espera": abajo, a lo ancho; se guarda en la bitácora al guardar los cambios --}}
                             <div class="mnt-form-group mnt-span-all mnt-hold-group" id="mnt-hold-group" hidden>

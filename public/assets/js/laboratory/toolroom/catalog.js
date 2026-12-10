@@ -66,13 +66,28 @@
     }
 
     /** Desactiva el botón mientras se guarda (evita doble clic) */
-    async function withBusy(button, task) {
-        if (button?.disabled) return undefined;
-        if (button) button.disabled = true;
+    /**
+     * Bloquea el botón mientras se guarda y muestra "Guardando…" con un spinner,
+     * para que se vea que algo está pasando. Al terminar regresa el texto original.
+     */
+    async function withBusy(button, task, label = 'Guardando…') {
+        if (!button) return task();
+        if (button.disabled) return undefined;
+
+        const original = button.innerHTML;
+        button.style.minWidth = `${button.offsetWidth}px`;   // el botón no cambia de tamaño
+        button.disabled = true;
+        button.classList.add('cat-is-busy');
+        button.setAttribute('aria-busy', 'true');
+        button.innerHTML = `<span class="cat-btn-spinner" aria-hidden="true"></span>${label}`;
         try {
             return await task();
         } finally {
-            if (button) button.disabled = false;
+            button.innerHTML = original;
+            button.disabled = false;
+            button.classList.remove('cat-is-busy');
+            button.removeAttribute('aria-busy');
+            button.style.minWidth = '';
         }
     }
 
@@ -480,6 +495,9 @@
         paramHoursNow: document.getElementById('cat-param-hours-now'),
         paramPm2Months: document.getElementById('cat-param-pm2-months'),
         paramPm2: document.getElementById('cat-param-pm2'),
+        paramPm2Date: document.getElementById('cat-param-pm2-date'),
+        paramPm2Edit: document.getElementById('cat-param-pm2-edit'),
+        paramPm2Next: document.getElementById('cat-param-pm2-next'),
         paramTemp: document.getElementById('cat-param-temp'),
         paramTempUnit: document.getElementById('cat-param-temp-unit'),
         paramPressure: document.getElementById('cat-param-pressure'),
@@ -515,6 +533,7 @@
         certExpiry: document.getElementById('cat-cert-expiry'),
         certNotes: document.getElementById('cat-cert-notes'),
         certRenews: document.getElementById('cat-cert-renews'),
+        certRenewsHint: document.getElementById('cat-cert-renews-hint'),
         certCancel: document.getElementById('cat-cert-cancel'),
     };
 
@@ -575,6 +594,16 @@
             .replace('.', '');
     }
 
+    /** Suma meses a una fecha ISO sin pasarse de mes (31 ene + 1 mes → 28/29 feb) */
+    function addMonthsIso(iso, months) {
+        const [year, month, day] = iso.split('-').map(Number);
+        const target = new Date(year, month - 1 + months, 1);
+        const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+        target.setDate(Math.min(day, lastDay));
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
+    }
+
     const daysUntil = (iso) => Math.round((Date.parse(iso) - Date.parse(today())) / 86400000);
 
     function formatHours(hours) {
@@ -608,8 +637,11 @@
         return { key: 'valid', label: 'Vigente', tone: 'ok', days };
     }
 
-    /** Activos = los que no han sido renovados por otro (puede haber varios a la vez) */
-    const activeCerts = (tool) => tool.certificates.filter((cert) => !cert.renewedById);
+    /** Activos = ni renovados por otro ni retirados (puede haber varios a la vez) */
+    const activeCerts = (tool) => tool.certificates.filter((cert) => !cert.renewedById && !cert.retired);
+
+    /** Solo se puede renovar un activo que está por vencer o ya venció */
+    const renewableCerts = (tool) => activeCerts(tool).filter((cert) => certStatus(cert).key !== 'valid');
 
     /** Estado del certificado → key: valid | soon | expired | missing | na */
     function certInfo(tool) {
@@ -859,7 +891,10 @@
             </div>`;
 
         const pm2Value = p.pm2Months ? `Cada ${plural(p.pm2Months, 'mes', 'meses')}` : 'Sin definir';
-        const pm2Detail = p.lastPm2 ? `Último PM2: ${formatDate(p.lastPm2)}` : 'Sin fecha de último PM2';
+        const pm2Base = p.lastPm2 || p.registeredAt;
+        const pm2Detail = p.pm2Months && pm2Base
+            ? `${p.lastPm2 ? `Último PM2: ${formatDate(p.lastPm2)}` : `Sin PM2 · alta: ${formatDate(p.registeredAt)}`} · siguiente: ${formatDate(addMonthsIso(pm2Base, p.pm2Months))}`
+            : (p.lastPm2 ? `Último PM2: ${formatDate(p.lastPm2)}` : 'Sin fecha de último PM2');
         const fishing = p.fishing === null ? 'Sin definir' : p.fishing ? 'Sí, va a PM2 y se genera solicitud' : 'No aplica';
 
         /** Corridas / horas: valor actual contra el máximo, con barra del semáforo */
@@ -1644,7 +1679,12 @@
             els.certSummary.innerHTML = note + info.active.map(({ cert, ...status }) => `
                 <div class="cat-cert-current is-${status.tone}">
                     <span class="cat-cert-current-text"><strong>${escapeHtml(cert.file.name)}</strong>${daysText(status, cert)}</span>
-                    ${badge(status.label, status.tone)}
+                    <span class="cat-cert-current-side">
+                        ${badge(status.label, status.tone)}
+                        ${can.catalog ? `<button type="button" class="cat-cert-retire" data-retire-cert="${cert.id}" title="Ya no se va a renovar: deja de contar y queda en el historial">
+                            <i class="fas fa-box-archive"></i> Retirar
+                        </button>` : ''}
+                    </span>
                 </div>`).join('');
         }
 
@@ -1655,8 +1695,10 @@
             ? history.map((cert) => {
                 const status = certStatus(cert);
                 const renewedBy = cert.renewedById ? byId.get(cert.renewedById) : null;
+                const retired = cert.retired;
+                const inactive = Boolean(renewedBy || retired);
                 return `
-                <li class="cat-timeline-item${renewedBy ? ' is-renewed' : ' is-current'}">
+                <li class="cat-timeline-item${inactive ? ' is-renewed' : ' is-current'}">
                     <div class="cat-timeline-card">
                         <div class="cat-timeline-body">
                             <a class="cat-cert-file" href="${fileUrl('certificates', cert.file)}" target="_blank" rel="noopener">
@@ -1667,9 +1709,10 @@
                                 <span><i class="fas fa-calendar-xmark"></i> Vence: ${formatDate(cert.expiryDate)}</span>
                             </div>
                             ${renewedBy ? `<div class="cat-cert-renewed"><i class="fas fa-arrow-rotate-right"></i>Renovado por ${escapeHtml(renewedBy.file.name)} · ya no cuenta para el estado</div>` : ''}
+                            ${retired ? `<div class="cat-cert-renewed is-retired"><i class="fas fa-box-archive"></i>Retirado el ${formatDate(retired.date)}${retired.by ? ` por ${escapeHtml(retired.by)}` : ''} · ${escapeHtml(retired.reason || 'sin motivo')}</div>` : ''}
                             ${cert.notes ? `<div class="cat-cert-notes">${escapeHtml(cert.notes)}</div>` : ''}
                         </div>
-                        ${badge(status.label, renewedBy ? 'neutral' : status.tone)}
+                        ${retired ? badge('Retirado', 'neutral') : badge(status.label, renewedBy ? 'neutral' : status.tone)}
                     </div>
                 </li>`;
             }).join('')
@@ -1697,14 +1740,65 @@
         if (!document.querySelector('.cat-modal-backdrop.is-open')) document.body.style.overflow = '';
     }
 
+    /** Retirar un certificado que ya no se va a renovar (pide el motivo) */
+    async function retireCertificate(certId) {
+        const tool = toolById(state.drawerToolId);
+        const cert = tool?.certificates.find((c) => c.id === certId);
+        if (!cert || !window.Swal) return;
+
+        const result = await window.Swal.fire({
+            title: '¿Retirar este certificado?',
+            html: `<b>${escapeHtml(cert.file.name)}</b> · vence ${formatDate(cert.expiryDate)}<br>
+                   Deja de contar para el estado del equipo y se queda en el historial.`,
+            icon: 'warning',
+            input: 'text',
+            inputLabel: 'Motivo *',
+            inputPlaceholder: 'Ej. Ya no se va a recertificar, se cambió de proveedor...',
+            inputAttributes: { maxlength: 200 },
+            showCancelButton: true,
+            confirmButtonText: 'Sí, retirar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: SWAL_DANGER,
+            cancelButtonColor: '#8a9696',
+            reverseButtons: true,
+            showLoaderOnConfirm: true,
+            allowOutsideClick: () => !window.Swal.isLoading(),
+            inputValidator: (value) => (value.trim() ? undefined : 'Escribe el motivo'),
+            preConfirm: async (reason) => {
+                try {
+                    return await api(urlFor(urls.certificatesRetireUrl, cert.id), { method: 'POST', body: { reason: reason.trim() } });
+                } catch (error) {
+                    window.Swal.showValidationMessage(error.message);
+                    return false;
+                }
+            },
+        });
+        if (!result.isConfirmed) return;
+
+        await reload();
+        renderDrawer();
+        refreshScreen();
+        toast('Certificado retirado');
+    }
+
     function showCertForm() {
         els.certForm.reset();
         certDrop.reset();
         els.certIssue.value = today();
         const tool = toolById(state.drawerToolId);
-        els.certRenews.innerHTML = option('', 'No, se suma como otro certificado activo')
-            + activeCerts(tool).map((cert) => option(String(cert.id),
-                `Sí, renueva a ${cert.file.name} (vence ${formatDate(cert.expiryDate)})`)).join('');
+        // Solo se ofrecen los que están por vencer o vencidos
+        const renewable = renewableCerts(tool);
+        els.certRenews.innerHTML = option('', 'No, se suma como otro certificado')
+            + renewable.map((cert) => {
+                const status = certStatus(cert);
+                return option(String(cert.id), `Sí, renueva a ${cert.file.name} (${status.label.toLowerCase()} · ${formatDate(cert.expiryDate)})`);
+            }).join('');
+        els.certRenews.disabled = !renewable.length;
+        els.certRenewsHint.textContent = renewable.length
+            ? 'Si lo renueva, el anterior queda en el historial y ya no cuenta. Si no, los dos quedan activos.'
+            : activeCerts(tool).length
+                ? `Los certificados vigentes todavía no se pueden renovar: solo los que vencen en ${CERT_WARNING_DAYS} días o menos, o ya vencidos.`
+                : 'No hay certificados por renovar: este se agrega como activo.';
         els.certForm.hidden = false;
         if (els.certBtnAdd) els.certBtnAdd.hidden = true;
     }
@@ -1830,6 +1924,56 @@
     }
 
     /** Abre el formulario; focus = 'params' baja directo a los parámetros */
+    // ── Último PM2 y siguiente PM2 ─────────────────────────
+    /** Activa / desactiva la captura manual del último PM2 */
+    function setPm2Manual(on) {
+        const tool = state.pm2Tool;
+        state.pm2Manual = on;
+        els.paramPm2.hidden = on;
+        els.paramPm2.textContent = tool?.params.lastPm2 ? formatDate(tool.params.lastPm2) : 'Sin registro';
+        els.paramPm2Date.hidden = !on;
+        els.paramPm2Date.max = today();
+        els.paramPm2Date.value = on ? (tool?.params.lastPm2 || '') : '';
+        els.paramPm2Edit.innerHTML = on
+            ? '<i class="fas fa-xmark"></i> Cancelar captura'
+            : `<i class="fas fa-pen"></i> ${tool?.params.lastPm2 ? 'Corregir fecha previa' : 'Capturar fecha previa'}`;
+        if (on) els.paramPm2Date.focus();
+        renderPm2Next();
+    }
+
+    /** "Siguiente PM2: …" según el periodo y desde cuándo se cuenta */
+    function renderPm2Next() {
+        const months = Number(els.paramPm2Months.value) || 0;
+        const tool = state.pm2Tool;
+        if (!months) {
+            els.paramPm2Next.innerHTML = '<i class="fas fa-circle-info"></i> Define cada cuántos meses para calcular el siguiente PM2.';
+            return;
+        }
+        const manual = state.pm2Manual && els.paramPm2Date.value;
+        const last = manual ? els.paramPm2Date.value : tool?.params.lastPm2;
+        const base = last || tool?.params.registeredAt || today();
+        const since = last
+            ? `desde el último PM2 (${formatDate(last)})`
+            : tool ? `desde su alta (${formatDate(base)}), porque no tiene PM2 registrado` : 'desde hoy, que se da de alta';
+        els.paramPm2Next.innerHTML = `<i class="fas fa-calendar-check"></i> Siguiente PM2: <strong>${formatDate(addMonthsIso(base, months))}</strong> · ${since}`;
+    }
+
+    async function togglePm2Manual() {
+        if (state.pm2Manual) {
+            setPm2Manual(false);
+            return;
+        }
+        const ok = await confirmAction({
+            title: '¿Capturar la fecha del último PM2?',
+            html: `Esta opción es <b>solo para herramientas que ya tuvieron un PM2 antes de usar el sistema</b>.<br><br>
+                   Después, la fecha se actualiza sola cada vez que se cierra un PM2 como <b>Reparado</b> en Mantenimientos.
+                   Si no la capturas, el PM2 se cuenta desde la fecha de alta.`,
+            confirmText: 'Sí, capturar fecha',
+            icon: 'warning',
+        });
+        if (ok) setPm2Manual(true);
+    }
+
     function openToolModal(toolId = null, focus = null) {
         const tool = toolId ? toolById(toolId) : null;
         const p = tool?.params ?? EMPTY_PARAMS;
@@ -1883,8 +2027,10 @@
         els.paramHoursWarn.value = p.hoursWarn ?? '';
         els.paramHoursNow.textContent = `${number(tool?.hours ?? 0, 2)} h`;
         els.paramPm2Months.value = p.pm2Months ?? '';
-        // Último PM2: solo lectura, lo actualiza Mantenimientos al cerrar un PM2
-        els.paramPm2.textContent = p.lastPm2 ? formatDate(p.lastPm2) : 'Sin registro';
+        // Último PM2: solo lectura, lo actualiza Mantenimientos al cerrar un PM2.
+        // Solo se captura a mano si ya tuvo PM2 antes del sistema (botón con advertencia).
+        state.pm2Tool = tool;
+        setPm2Manual(false);
         els.paramTemp.value = p.maxTemp ?? '';
         els.paramTempUnit.value = p.tempUnit || 'C';
         els.paramPressure.value = p.maxPressure ?? '';
@@ -1956,7 +2102,7 @@
                 hoursMax: numberOrNull(els.paramHoursMax),
                 hoursWarn: numberOrNull(els.paramHoursWarn),
                 pm2Months: numberOrNull(els.paramPm2Months),
-                lastPm2: editing ? editing.params.lastPm2 : null,
+                lastPm2: state.pm2Manual && els.paramPm2Date.value ? els.paramPm2Date.value : (editing ? editing.params.lastPm2 : null),
                 maxTemp: numberOrNull(els.paramTemp),
                 tempUnit: els.paramTempUnit.value,
                 h2s: numberOrNull(els.paramH2s),
@@ -2013,6 +2159,7 @@
             hours_max: p.hoursMax,
             hours_warn: p.hoursWarn,
             pm2_months: p.pm2Months,
+            last_pm2: state.pm2Manual ? els.paramPm2Date.value : '',   // solo si se capturó a mano
             max_temp: p.maxTemp,
             temp_unit: p.tempUnit,
             h2s: p.h2s,
@@ -2231,7 +2378,14 @@
     els.drawerBackdrop.addEventListener('click', closeDrawer);
     els.drawerEdit?.addEventListener('click', () => openToolModal(state.drawerToolId));
     els.paramsEdit?.addEventListener('click', () => openToolModal(state.drawerToolId, 'params'));
+    els.paramPm2Edit.addEventListener('click', togglePm2Manual);
+    els.paramPm2Months.addEventListener('input', renderPm2Next);
+    els.paramPm2Date.addEventListener('input', renderPm2Next);
     els.certBtnAdd?.addEventListener('click', showCertForm);
+    els.certSummary.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-retire-cert]');
+        if (button && can.catalog) retireCertificate(Number(button.dataset.retireCert));
+    });
     els.certCancel.addEventListener('click', hideCertForm);
     els.certIssue.addEventListener('change', () => { els.certExpiry.min = els.certIssue.value; });
 
@@ -2318,7 +2472,7 @@
         try {
             await reload();
         } catch (error) {
-            toast(error.message || 'No se pudo cargar el catálogo', 'error');
+            toast(error.message || 'No se pudo cargar el inventario', 'error');
         }
         fillSelects();
         syncFromUrl();

@@ -337,6 +337,37 @@
     }
 }
 
+/* ── Botón guardando ─────────────────────────────────────────
+   Mientras se guarda, el botón muestra un spinner y "Guardando…". */
+@keyframes mnt-spin {
+    to { transform: rotate(360deg); }
+}
+
+.mnt-is-busy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: progress !important;
+    opacity: 0.85;
+}
+
+.mnt-btn-spinner {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: mnt-spin 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mnt-btn-spinner {
+        animation-duration: 1.6s;
+    }
+}
+
 /* ── Modal ──────────────────────────────────────────────── */
 .mnt-modal-backdrop {
     position: fixed;

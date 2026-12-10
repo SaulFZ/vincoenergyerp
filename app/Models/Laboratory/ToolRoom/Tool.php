@@ -142,6 +142,25 @@ class Tool extends Model
         return $this->maintenances()->whereNotIn('status', ToolMaintenance::CLOSED_STATUSES)->exists();
     }
 
+    /**
+     * Desde cuándo se cuenta el PM2 por tiempo:
+     *  - el último PM2 (se actualiza solo al cerrar un PM2 como Reparado, o se captura
+     *    a mano si la herramienta ya tuvo PM2 antes del sistema);
+     *  - si nunca ha tenido, la fecha en que se dio de alta.
+     */
+    public function pm2BaseDate(): ?\Illuminate\Support\Carbon
+    {
+        return $this->last_pm2?->copy() ?? $this->created_at?->copy()->startOfDay();
+    }
+
+    /** Fecha en que le toca el siguiente PM2 (null si no tiene periodo definido) */
+    public function nextPm2Date(): ?\Illuminate\Support\Carbon
+    {
+        $base = $this->pm2BaseDate();
+
+        return $this->pm2_months && $base ? $base->addMonthsNoOverflow($this->pm2_months) : null;
+    }
+
     // ── Forma que usan las vistas (JS) ──────────────────────
     public function paramsToFrontend(): array
     {
@@ -153,6 +172,7 @@ class Tool extends Model
             'hoursWarn' => $this->hours_warn,
             'pm2Months' => $this->pm2_months,
             'lastPm2' => $this->last_pm2?->toDateString(),
+            'registeredAt' => $this->created_at?->toDateString(),   // base del PM2 si nunca ha tenido
             'maxTemp' => $this->max_temp,
             'tempUnit' => $this->temp_unit ?: 'C',
             'h2s' => $this->h2s,

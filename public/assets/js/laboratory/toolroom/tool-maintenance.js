@@ -66,13 +66,28 @@
     }
 
     /** Desactiva el botón mientras se guarda (evita doble clic) */
-    async function withBusy(button, task) {
-        if (button?.disabled) return undefined;
-        if (button) button.disabled = true;
+    /**
+     * Bloquea el botón mientras se guarda y muestra "Guardando…" con un spinner,
+     * para que se vea que algo está pasando. Al terminar regresa el texto original.
+     */
+    async function withBusy(button, task, label = 'Guardando…') {
+        if (!button) return task();
+        if (button.disabled) return undefined;
+
+        const original = button.innerHTML;
+        button.style.minWidth = `${button.offsetWidth}px`;   // el botón no cambia de tamaño
+        button.disabled = true;
+        button.classList.add('mnt-is-busy');
+        button.setAttribute('aria-busy', 'true');
+        button.innerHTML = `<span class="mnt-btn-spinner" aria-hidden="true"></span>${label}`;
         try {
             return await task();
         } finally {
-            if (button) button.disabled = false;
+            button.innerHTML = original;
+            button.disabled = false;
+            button.classList.remove('mnt-is-busy');
+            button.removeAttribute('aria-busy');
+            button.style.minWidth = '';
         }
     }
 
@@ -460,6 +475,8 @@
         mLock: document.getElementById('mnt-manage-lock'),
         mForm: document.getElementById('mnt-manage-form'),
         mSubmit: document.getElementById('mnt-manage-submit'),
+        // Solo existe con permiso de asignar mantenimientos (el Blade no lo pinta si no)
+        mAssigned: document.getElementById('mnt-manage-assigned'),
         mCancel: document.getElementById('mnt-manage-cancel'),
         mSummaryTool: document.getElementById('mnt-summary-tool'),
         mSummaryGrid: document.getElementById('mnt-summary-grid'),
@@ -1343,6 +1360,14 @@
             delete els.mToolState.dataset.for;
             els.mToolState.dataset.initial = toolStateOptions(tool).includes(tool.status) ? tool.status : TOOL_AVAILABLE;
             els.mLocation.innerHTML = '';
+            // Responsable: quien asigna puede pasar la solicitud a otra persona
+            if (els.mAssigned) {
+                const people = technicians.some((t) => t.id === item.assignedToId) || !item.assignedToId
+                    ? technicians
+                    : [{ id: item.assignedToId, name: `${item.assignedTo} (sin permiso de atender)` }, ...technicians];
+                els.mAssigned.innerHTML = people.map((t) => option(String(t.id), t.name)).join('');
+                els.mAssigned.value = String(item.assignedToId ?? '');
+            }
             els.reportCurrent.innerHTML = item.report
                 ? `Actual: <a href="${fileUrl(item.report)}" target="_blank" rel="noopener">${escapeHtml(item.report.name)}</a> · arrastra otro para reemplazarlo`
                 : '';
@@ -1396,7 +1421,7 @@
             : `${toolBadge(tool.status)} <i class="fas fa-arrow-right"></i> ${toolBadge(after)}`;
         els.mEffect.innerHTML = `<i class="fas fa-circle-info"></i>
             <span>Estado de la herramienta: ${change}${pm2}
-            ${closing ? '<small>Al guardar, la solicitud se cierra y queda solo para consulta. La baja se hace en el Catálogo.</small>' : ''}</span>`;
+            ${closing ? '<small>Al guardar, la solicitud se cierra y queda solo para consulta. La baja se hace en Inventario.</small>' : ''}</span>`;
     }
 
     /** Qué va a pasar al cerrar la solicitud (se muestra en la confirmación) */
@@ -1422,6 +1447,9 @@
         const location = els.mLocation.value;
         const toolState = els.mToolState.value;
         const holdReason = els.holdComment.value.trim();
+        const assignedTo = els.mAssigned ? Number(els.mAssigned.value) : item.assignedToId;
+        const reassigning = Boolean(assignedTo) && assignedTo !== item.assignedToId;
+        const newAssignee = reassigning ? technicians.find((t) => t.id === assignedTo)?.name : null;
 
         if (status === 'En espera' && item.status !== 'En espera' && !holdReason) {
             toast('Escribe el motivo de la espera', 'error');
@@ -1438,7 +1466,7 @@
             els.closeDate.focus();
             return;
         }
-        if (status === item.status && !file && location === tool.location && toolState === tool.status) {
+        if (status === item.status && !file && location === tool.location && toolState === tool.status && !reassigning) {
             toast('No hay cambios para guardar', 'error');
             return;
         }
@@ -1464,6 +1492,7 @@
         body.append('location', location);
         if (holdReason) body.append('hold_reason', holdReason);
         if (file) body.append('report', file);
+        if (reassigning) body.append('assigned_to', assignedTo);
 
         await withBusy(els.mSubmit, async () => {
             try {
@@ -1471,7 +1500,7 @@
                 await reload();
                 manageModal.close();
                 render();
-                notify(closing ? `Solicitud ${status.toLowerCase()}` : 'Cambios guardados',
+                notify(closing ? `Solicitud ${status.toLowerCase()}` : (reassigning ? `Reasignada a ${newAssignee}` : 'Cambios guardados'),
                     `${item.folio} · ${tool.name} S/N ${tool.serial}${closing ? ` · herramienta ${toolState}` : ''}`);
             } catch (error) {
                 toast(error.message, 'error');
