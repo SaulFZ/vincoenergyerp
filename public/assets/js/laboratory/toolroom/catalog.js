@@ -441,6 +441,9 @@
         btnNew: document.getElementById('cat-btn-new'),
         form: document.getElementById('cat-form'),
         name: document.getElementById('cat-name'),
+        categoryModalTitle: document.getElementById('cat-modal-title'),
+        categorySubmit: document.getElementById('cat-category-submit'),
+        btnEditCategory: document.getElementById('cat-btn-edit-category'),
         categoryDescription: document.getElementById('cat-description'),
         iconPicker: document.getElementById('cat-icon-picker'),
 
@@ -1031,6 +1034,9 @@
             return `
                 <a class="cat-tile" data-key="c${category.id}" href="?category=${category.id}" data-category-id="${category.id}"
                    data-search="${viaTools ? escapeHtml(state.search) : ''}">
+                    ${can.catalog ? `<span class="cat-tile-edit" role="button" tabindex="0" data-edit-category="${category.id}" title="Editar categoría">
+                        <i class="fas fa-pen"></i>
+                    </span>` : ''}
                     <div class="cat-card-head">
                         <span class="cat-card-icon"><i class="fas ${categoryIcon(category)}"></i></span>
                         <span class="cat-card-title">
@@ -1080,7 +1086,12 @@
                 <td class="cat-num">${s.total}</td>
                 <td>${stateCell(s)}</td>
                 <td class="cat-num">${certCount ? badge(String(certCount), 'warn') : '<span class="cat-muted-dash">0</span>'}</td>
-                <td class="cat-chevron"><i class="fas fa-chevron-right"></i></td>
+                <td class="cat-chevron">
+                    ${can.catalog ? `<button type="button" class="cat-icon-btn cat-category-edit" data-edit-category="${category.id}" title="Editar categoría">
+                        <i class="fas fa-pen"></i>
+                    </button>` : ''}
+                    <i class="fas fa-chevron-right"></i>
+                </td>
             </tr>`;
     }
 
@@ -2190,12 +2201,28 @@
     // CATEGORÍA NUEVA
     // ======================================================
     /** Selector de ícono de la categoría (radio buttons con vista previa) */
-    function renderIconPicker() {
-        els.iconPicker.innerHTML = ICON_OPTIONS.map(([icon, label]) => `
+    function renderIconPicker(selected = DEFAULT_CATEGORY_ICON) {
+        // Si la categoría tiene un ícono que no está en la lista, se agrega al inicio
+        const options = ICON_OPTIONS.some(([icon]) => icon === selected) ? ICON_OPTIONS : [[selected, 'Ícono actual'], ...ICON_OPTIONS];
+        els.iconPicker.innerHTML = options.map(([icon, label]) => `
             <label class="cat-icon-option" title="${label}">
-                <input type="radio" name="cat-icon" value="${icon}" ${icon === DEFAULT_CATEGORY_ICON ? 'checked' : ''}>
+                <input type="radio" name="cat-icon" value="${icon}" ${icon === selected ? 'checked' : ''}>
                 <span><i class="fas ${icon}"></i></span>
             </label>`).join('');
+    }
+
+    /** Abre el modal de categoría: vacío para crear, lleno para editar */
+    function openCategoryModal(categoryId = null) {
+        const category = categoryId ? categoryById(categoryId) : null;
+        state.editingCategoryId = category ? category.id : null;
+        els.form.reset();
+        els.categoryModalTitle.textContent = category ? 'Editar categoría' : 'Nueva categoría';
+        els.categorySubmit.textContent = category ? 'Guardar cambios' : 'Guardar';
+        els.name.value = category?.name || '';
+        els.categoryDescription.value = category?.description || '';
+        renderIconPicker(category?.icon || DEFAULT_CATEGORY_ICON);
+        categoryModal.open();
+        els.name.focus();
     }
 
     function handleCategorySubmit(event) {
@@ -2210,7 +2237,8 @@
             return;
         }
 
-        if (categories.some((c) => normalize(c.name) === normalize(name))) {
+        const editingId = state.editingCategoryId;
+        if (categories.some((c) => c.id !== editingId && normalize(c.name) === normalize(name))) {
             toast('Ya existe una categoría con ese nombre', 'error');
             els.name.focus();
             return;
@@ -2219,11 +2247,20 @@
         const button = els.form.querySelector('[type="submit"]');
         withBusy(button, async () => {
             try {
-                await api(urls.categoriesStoreUrl, { method: 'POST', body: { name, description, icon } });
+                const url = editingId ? urlFor(urls.categoriesUpdateUrl, editingId) : urls.categoriesStoreUrl;
+                await api(url, { method: 'POST', body: { name, description, icon } });
                 await reload();
                 categoryModal.close();
                 renderCategories();
-                notify('Categoría creada', name);
+                // Si está dentro de esa categoría, se actualiza el encabezado
+                if (editingId && state.categoryId === editingId) {
+                    els.categoryName.textContent = name;
+                    els.categoryDesc.textContent = description;
+                    els.categoryDesc.hidden = !description;
+                    renderTools();
+                }
+                if (state.drawerToolId) renderDrawer();
+                notify(editingId ? 'Categoría actualizada' : 'Categoría creada', name);
             } catch (error) {
                 toast(error.message, 'error');
             }
@@ -2235,11 +2272,22 @@
     // ======================================================
     // Clic en una categoría (cuadros o lista): cambia de pantalla sin recargar
     els.grid.addEventListener('click', (event) => {
+        const edit = event.target.closest('[data-edit-category]');
+        if (edit) {
+            event.preventDefault();   // el lápiz está dentro del cuadro (que es un enlace)
+            if (can.catalog) openCategoryModal(Number(edit.dataset.editCategory));
+            return;
+        }
         const card = event.target.closest('.cat-tile');
         if (card) openCategory(card, event);
     });
 
     els.listBody.addEventListener('click', (event) => {
+        const edit = event.target.closest('[data-edit-category]');
+        if (edit) {
+            if (can.catalog) openCategoryModal(Number(edit.dataset.editCategory));
+            return;
+        }
         const row = event.target.closest('.cat-category-row');
         if (row) openCategory(row, event);
     });
@@ -2314,11 +2362,8 @@
     });
 
     // Los botones con permiso pueden no existir (el Blade no los pinta): por eso el ?.
-    els.btnNew?.addEventListener('click', () => {
-        els.form.reset();
-        renderIconPicker();
-        categoryModal.open();
-    });
+    els.btnNew?.addEventListener('click', () => openCategoryModal());
+    els.btnEditCategory?.addEventListener('click', () => openCategoryModal(state.categoryId));
 
     els.btnNewTool?.addEventListener('click', () => openToolModal());
     els.toolStatus.addEventListener('change', () => syncOutFields());

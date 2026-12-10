@@ -102,6 +102,31 @@ class ToolCatalogController extends Controller
         ], 201);
     }
 
+    /**
+     * Edita nombre, descripción e ícono de una categoría.
+     * Las herramientas se ligan por id (category_id), así que no se afecta nada más.
+     */
+    public function updateCategory(Request $request, ToolCategory $category): JsonResponse
+    {
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80', 'not_regex:/[()]/', Rule::unique('toolroom_categories', 'name')->ignore($category->id)],
+            'description' => ['nullable', 'string', 'max:160'],
+            'icon' => ['required', 'string', 'max:60', 'regex:/^fa-[a-z0-9-]+$/'],
+        ], [
+            'name.unique' => 'Ya existe una categoría con ese nombre.',
+            'name.not_regex' => 'El nombre no puede llevar paréntesis.',
+        ]);
+
+        $category->update($data);
+
+        return response()->json([
+            'message' => "Categoría {$category->name} actualizada",
+            'category' => $category->toFrontend(),
+        ]);
+    }
+
     // ======================================================
     // EQUIPOS
     // ======================================================

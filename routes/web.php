@@ -804,6 +804,7 @@ Route::prefix('laboratory')
                         Route::get('/data', 'data')->name('data');
 
                         Route::post('/categories', 'storeCategory')->name('categories.store');
+                        Route::post('/categories/{category}', 'updateCategory')->name('categories.update');
 
                         Route::post('/tools', 'storeTool')->name('tools.store');
                         Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
@@ -828,6 +829,5 @@ Route::prefix('laboratory')
                 });
             });
     });
-
-  });
+});
 

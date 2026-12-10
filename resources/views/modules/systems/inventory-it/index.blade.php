@@ -1,66 +1,33 @@
-<!DOCTYPE html>
-<html lang="es">
+{{-- resources/views/modules/systems/inventory-it/index.blade.php --}}
+@extends('components.layouts.module')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <!-- Título actualizado -->
-    <title>VesCore - Inventario TI</title>
-    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+@php
+    $moduleTitle = 'VesCore - Inventario TI';
+    $moduleBase = 'systems/inventory-it';
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+    // Colores del módulo (mismos nombres que el :root de module.css)
+    $moduleTheme = [
+        // ── TONOS PRINCIPALES (Azules grisáceos suaves) ──
+        'primary-darker' => '#2a3441',
+        'primary-dark' => '#465669',
+        'primary-mid' => '#687a8f',
+        'primary-light' => '#f3f6f9',
 
-    <!-- CSS del Layout Principal Inventario TI -->
-    <link href="{{ asset('assets/css/systems/inventoryit/index.css') }}" rel="stylesheet">
+        // ── TONOS SECUNDARIOS / NEUTROS ──
+        'secondary-dark' => '#354253',
+        'secondary-medium' => '#546578',
+        'secondary-light' => '#899ab0',
+        'secondary-lighter' => '#b9c6d6',
 
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    @stack('styles')
-</head>
+        // ── SUPERFICIES ──
+        'surface' => '#ffffff',
+        'surface-alt' => '#eef2f6',
+        'surface-muted' => '#e4e9f0',
+        'surface-dark' => '#465669',
+    ];
 
-<body>
-    <header class="header-main">
-        <div class="logo-container">
-            <div class="logo-wrapper">
-                <div class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
-                </div>
-            </div>
-        </div>
-
-        <nav class="nav-main">
-            <!-- Menú adaptado a Inventario TI -->
-
-
-            <a href="#" class="nav-link" data-route="equipment">
-                <i class="fas fa-laptop"></i> Equipos
-            </a>
-        </nav>
-
-        @include('components.layouts._user-profile')
-    </header>
-
-    <main class="main-container" id="main-content">
-        {{-- Aquí se inyectará el dashboard con las tarjetas o las tablas --}}
-        @yield('content')
-    </main>
-
-    <footer class="footer-main">
-        <p>
-            Vinco Energy © <span id="current-year"></span> | Todos los derechos reservados
-        </p>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
-
-    <!-- JS General del módulo -->
-    <script src="{{ asset('assets/js/systems/inventoryit/index.js') }}"></script>
-
-    @stack('scripts')
-</body>
-
-</html>
+    // Links del nav: route es relativo a $moduleBase
+    $moduleNav = [
+        ['route' => 'equipment', 'label' => 'Equipos', 'icon' => 'fa-laptop', 'default' => true],
+    ];
+@endphp

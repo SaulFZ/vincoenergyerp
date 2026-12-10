@@ -10,6 +10,7 @@
      data-user-name="{{ auth()->user()->name ?? '' }}"
      data-data-url="{{ route('laboratory.toolroom.catalog.data') }}"
      data-categories-store-url="{{ route('laboratory.toolroom.catalog.categories.store') }}"
+     data-categories-update-url="{{ route('laboratory.toolroom.catalog.categories.update', '__ID__') }}"
      data-tools-store-url="{{ route('laboratory.toolroom.catalog.tools.store') }}"
      data-tools-update-url="{{ route('laboratory.toolroom.catalog.tools.update', '__ID__') }}"
      data-location-url="{{ route('laboratory.toolroom.catalog.tools.location', '__ID__') }}"
@@ -135,6 +136,9 @@
 
             <div class="cat-actions">
                 @if (!empty($permissions['catalog']))
+                    <button type="button" class="cat-btn cat-btn-secondary" id="cat-btn-edit-category" title="Editar nombre, descripción e ícono de la categoría">
+                        <i class="fas fa-pen"></i> Editar categoría
+                    </button>
                     <button type="button" class="cat-btn cat-btn-primary" id="cat-btn-new-tool">
                         <i class="fas fa-plus"></i> Nuevo equipo
                     </button>
@@ -394,7 +398,7 @@
     </div>
 </aside>
 
-<!-- ===================== MODAL: NUEVA CATEGORÍA ===================== -->
+<!-- ===================== MODAL: NUEVA / EDITAR CATEGORÍA ===================== -->
 <div class="cat-modal-backdrop" id="cat-modal">
     <div class="cat-modal cat-modal-sm" role="dialog" aria-modal="true" aria-labelledby="cat-modal-title">
         <div class="cat-modal-header">
@@ -422,7 +426,7 @@
 
             <div class="cat-modal-footer">
                 <button type="button" class="cat-btn cat-btn-secondary" data-modal-close>Cancelar</button>
-                <button type="submit" class="cat-btn cat-btn-primary">Guardar</button>
+                <button type="submit" class="cat-btn cat-btn-primary" id="cat-category-submit">Guardar</button>
             </div>
         </form>
     </div>

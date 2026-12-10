@@ -3154,3 +3154,64 @@
 .cat-pm2-next strong {
     color: var(--primary-darker);
 }
+
+/* ── Editar categoría (lápiz en lista y cuadros) ───────────────
+   Siempre visible, fondo --primary-dark e ícono blanco. */
+.cat-chevron {
+    white-space: nowrap;
+}
+
+.cat-category-edit,
+.cat-tile-edit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background-color: var(--primary-dark);
+    font-size: 0.75rem;
+    color: #ffffff;
+    cursor: pointer;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.cat-category-edit i,
+.cat-tile-edit i {
+    color: #ffffff;
+}
+
+.cat-category-edit:hover,
+.cat-tile-edit:hover {
+    background-color: var(--primary-darker);
+    transform: translateY(-1px);
+}
+
+.cat-category-edit:focus-visible,
+.cat-tile-edit:focus-visible {
+    outline: 2px solid var(--primary-mid);
+    outline-offset: 2px;
+}
+
+.cat-category-edit {
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+.cat-tile {
+    position: relative;
+}
+
+.cat-tile-edit {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+}
+
+/* El nombre del cuadro no se encima con el lápiz */
+.cat-tile .cat-card-head {
+    padding-right: 34px;
+}
