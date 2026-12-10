@@ -21,11 +21,15 @@
 
     const $ = (sel, ctx = root) => ctx.querySelector(sel);
 
-    const CONFIG = window.VES_INVENTORY_CONFIG || {
-        items: [],
-        storeUrl: '',
-        csrfToken: '',
-    };
+    const CONFIG = Object.assign(
+        {
+            items: [],
+            storeUrl: '',
+            updateUrl: '',
+            csrfToken: '',
+        },
+        window.VES_INVENTORY_CONFIG || {}
+    );
 
     /* ---------------------------------------------------
        Utilidades
@@ -324,7 +328,7 @@
                 'Chromebook',
             ],
             specs: [
-                { k: 'procesador', l: 'Procesador', ph: 'Intel Core i7-1355U' },
+                { k: 'procesador', l: 'Procesador', ph: 'Intel Core i7-1355U', combo: true },
                 { k: 'ram', l: 'Memoria RAM', opts: OPT_RAM },
                 { k: 'tipo_ram', l: 'Tipo de memoria RAM', opts: OPT_TIPO_RAM },
                 { k: 'almacenamiento', l: 'Capacidad de almacenamiento', opts: OPT_ALMACENAMIENTO },
@@ -357,7 +361,7 @@
                 'Cliente ligero',
             ],
             specs: [
-                { k: 'procesador', l: 'Procesador', ph: 'Intel Core i7-13700' },
+                { k: 'procesador', l: 'Procesador', ph: 'Intel Core i7-13700', combo: true },
                 { k: 'ram', l: 'Memoria RAM', opts: OPT_RAM },
                 { k: 'tipo_ram', l: 'Tipo de memoria RAM', opts: OPT_TIPO_RAM },
                 { k: 'almacenamiento', l: 'Capacidad de almacenamiento', opts: OPT_ALMACENAMIENTO },
@@ -1250,6 +1254,7 @@
 
     let items = [];
     let guardando = false;
+    let equipoEditando = null;
 
     const state = {
         tipo: 'todos',
@@ -1308,8 +1313,198 @@
             series.push(c.serie, c.serie_teclado, c.serie_mouse, c.serie_receptor);
         });
 
-        return series.map((s) => String(s ?? '').trim()).filter(Boolean);
+        return series.map((s) => String(s ?? '').trim()).filter(esSerieReal);
     }
+
+    /* ---------------------------------------------------
+       Números de serie genéricos que NO cuentan como duplicado
+       (N/A, S/N, Sin serie, 0, -...). Antes provocaban el aviso
+       "ya existe" al registrar dos accesorios sin etiqueta.
+    --------------------------------------------------- */
+
+    const SERIES_GENERICAS = new Set([
+        'na', 'n/a', 'n.a', 'n.a.', 'n-a',
+        'sn', 's/n', 's-n', 's.n.', 'sin serie', 'sin numero de serie', 'sin n/s', 'sin ns',
+        'no aplica', 'no tiene', 'ninguno', 'ninguna', 'pendiente', 'generico', 'generica',
+        '0', '00', '000', '-', '--', '---', '.', 'x', 'xx', 'xxx',
+    ]);
+
+    function esSerieReal(s) {
+        const n = norm(String(s ?? '').trim());
+        return Boolean(n) && !SERIES_GENERICAS.has(n);
+    }
+
+    // Series registradas en BD, sin contar el equipo que se está editando
+    function seriesRegistradas() {
+        const excluir = equipoEditando ? Number(equipoEditando.id) : null;
+
+        return new Set(
+            items
+                .filter((e) => Number(e.id) !== excluir)
+                .flatMap((e) => todasLasSeriesDe(e).map(norm))
+        );
+    }
+
+    /* ---------------------------------------------------
+       Catálogos dinámicos: se arman con lo que ya existe en
+       las columnas de la BD (marca, modelo, specs y accesorios),
+       sin tablas nuevas. Laptops y desktops comparten catálogo.
+    --------------------------------------------------- */
+
+    const GRUPO_CATALOGO = {
+        laptop: 'computo',
+        desktop: 'computo',
+    };
+
+    const grupoDe = (tipo) => GRUPO_CATALOGO[tipo] || tipo;
+
+    function distintos(valores) {
+        const mapa = new Map();
+
+        valores.forEach((v) => {
+            const texto = String(v ?? '').trim();
+            if (!texto) return;
+
+            const clave = norm(texto);
+            if (!mapa.has(clave)) mapa.set(clave, texto);
+        });
+
+        return [...mapa.values()].sort((a, b) =>
+            a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true })
+        );
+    }
+
+    const equiposDelGrupo = (tipo) =>
+        items.filter((e) => grupoDe(e.tipo) === grupoDe(tipo));
+
+    function marcasEquipo(tipo) {
+        return distintos(equiposDelGrupo(tipo).map((e) => e.marca));
+    }
+
+    function modelosEquipo(tipo, marca) {
+        const m = norm(String(marca ?? '').trim());
+
+        return distintos(
+            equiposDelGrupo(tipo)
+                .filter((e) => !m || norm(e.marca) === m)
+                .map((e) => e.modelo)
+        );
+    }
+
+    function valoresSpec(tipo, clave) {
+        return distintos(equiposDelGrupo(tipo).map((e) => e.specs?.[clave]));
+    }
+
+    function componentesDelTipo(tipoComp) {
+        return [...items.flatMap((e) => e.extras || []), ...extrasAgregados]
+            .map(normalizarComponente)
+            .filter((c) => c && c.tipo === tipoComp);
+    }
+
+    function marcasComponente(tipoComp) {
+        return distintos(componentesDelTipo(tipoComp).map((c) => c.marca));
+    }
+
+    function modelosComponente(tipoComp, marca) {
+        const m = norm(String(marca ?? '').trim());
+
+        return distintos(
+            componentesDelTipo(tipoComp)
+                .filter((c) => !m || norm(c.marca) === m)
+                .map((c) => c.modelo)
+        );
+    }
+
+    /* ---------------------------------------------------
+       Selector con botón para capturar un valor nuevo
+       (Marca, Modelo, Procesador y los del accesorio).
+       Solo el control visible está habilitado, así que
+       FormData y la validación toman únicamente ese.
+    --------------------------------------------------- */
+
+    function comboPartes(wrap) {
+        return {
+            select: wrap.querySelector('select'),
+            input: wrap.querySelector('input'),
+            btn: wrap.querySelector('[data-combo-toggle]'),
+        };
+    }
+
+    function comboModo(wrap, modo, enfocar = false) {
+        const { select, input, btn } = comboPartes(wrap);
+        const nuevo = modo === 'nuevo';
+        const etiqueta = wrap.dataset.comboLabel || 'valor';
+        const hayOpciones = select.options.length > 1;
+
+        wrap.dataset.modo = nuevo ? 'nuevo' : 'lista';
+
+        select.hidden = nuevo;
+        select.disabled = nuevo;
+        input.hidden = !nuevo;
+        input.disabled = !nuevo;
+
+        const texto = nuevo
+            ? `Volver a la lista de ${etiqueta}`
+            : `Capturar ${etiqueta} que no está en la lista`;
+
+        btn.innerHTML = `<i class="fas ${nuevo ? 'fa-list' : 'fa-plus'}" aria-hidden="true"></i>`;
+        btn.setAttribute('aria-label', texto);
+        btn.title = texto;
+
+        // Si no hay registros previos no hay lista a la cual regresar
+        btn.hidden = nuevo && !hayOpciones;
+
+        if (enfocar) (nuevo ? input : select).focus();
+    }
+
+    function comboCargar(wrap, opciones, valor = '') {
+        const { select, input } = comboPartes(wrap);
+        const v = String(valor ?? '').trim();
+        const ph = wrap.dataset.comboPlaceholder || 'Seleccionar…';
+
+        select.innerHTML =
+            `<option value="">${esc(opciones.length ? ph : 'Sin registros previos')}</option>` +
+            opciones.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+
+        const existente = v ? opciones.find((o) => norm(o) === norm(v)) : '';
+
+        if (existente) {
+            select.value = existente;
+            input.value = '';
+            comboModo(wrap, 'lista');
+        } else if (v || !opciones.length) {
+            select.value = '';
+            input.value = v;
+            comboModo(wrap, 'nuevo');
+        } else {
+            select.value = '';
+            input.value = '';
+            comboModo(wrap, 'lista');
+        }
+    }
+
+    // Recarga un combo dependiente conservando el valor solo si sigue aplicando
+    function comboRecargar(wrap, opciones) {
+        const actual = comboValor(wrap);
+        const escrito = wrap.dataset.modo === 'nuevo';
+        const existe = opciones.some((o) => norm(o) === norm(actual));
+
+        comboCargar(wrap, opciones, existe || escrito ? actual : '');
+    }
+
+    function comboValor(wrap) {
+        const { select, input } = comboPartes(wrap);
+        return String(wrap.dataset.modo === 'nuevo' ? input.value : select.value).trim();
+    }
+
+    function comboControl(wrap) {
+        const { select, input } = comboPartes(wrap);
+        return wrap.dataset.modo === 'nuevo' ? input : select;
+    }
+
+    // Valor del control habilitado cuando dos campos comparten name
+    const leerCampo = (form, name) =>
+        [...form.querySelectorAll(`[name="${name}"]`)].find((el) => !el.disabled)?.value || '';
 
     function cargarDatosIniciales() {
         const iniciales = Array.isArray(CONFIG.items) ? CONFIG.items : [];
@@ -1721,8 +1916,19 @@
                                 class="icon-btn"
                                 data-ver="${e.id}"
                                 aria-label="Ver detalle de ${esc(e.codigo)}"
+                                title="Ver detalle"
                             >
                                 <i class="fas fa-eye" aria-hidden="true"></i>
+                            </button>
+
+                            <button
+                                type="button"
+                                class="icon-btn"
+                                data-editar="${e.id}"
+                                aria-label="Editar ${esc(e.codigo)}"
+                                title="Editar"
+                            >
+                                <i class="fas fa-pen-to-square" aria-hidden="true"></i>
                             </button>
                         </td>
                     </tr>
@@ -2011,6 +2217,7 @@
             : '<span class="text-muted">Sin accesorios ni componentes incluidos.</span>';
 
         $('#dObs').textContent = e.observaciones || 'Sin observaciones.';
+        $('#btnEditarDetalle').dataset.id = e.id;
 
         activarSeccion($('#detalleModal'), 'general');
         abrirModal($('#detalleModal'));
@@ -2022,6 +2229,38 @@
 
     function campoSpecHTML(f) {
         const name = `spec_${f.k}`;
+
+        if (f.combo) {
+            const lbl = `${name}_lbl`;
+
+            return `
+                <div class="field">
+                    <label for="${name}_sel" id="${lbl}">${esc(f.l)}</label>
+                    <div
+                        class="combo-field"
+                        data-combo
+                        data-spec-combo="${esc(f.k)}"
+                        data-combo-label="${esc(f.l.replace(/\s*\*$/, '').toLowerCase())}"
+                        data-combo-placeholder="Seleccionar…"
+                    >
+                        <select id="${name}_sel" name="${name}" aria-labelledby="${lbl}" ${f.req ? 'required' : ''}></select>
+                        <input
+                            type="text"
+                            name="${name}"
+                            maxlength="150"
+                            placeholder="Ej. ${esc(f.ph || '')}"
+                            aria-labelledby="${lbl}"
+                            ${f.req ? 'required' : ''}
+                            hidden
+                            disabled
+                        >
+                        <button type="button" class="combo-toggle" data-combo-toggle>
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
 
         if (f.opts) {
             return `
@@ -2138,11 +2377,11 @@
 
         $('#compMarcaLabel').textContent = cfg.reqMarca ? 'Marca *' : 'Marca';
         $('#compMarca').placeholder = `Ej. ${cfg.phMarca || 'Logitech'}`;
-        $('#compMarca').value = '';
+        comboCargar($('#compMarcaCombo'), marcasComponente(nombreComp), '');
 
         $('#compModeloLabel').textContent = 'Modelo o detalle';
         $('#compModelo').placeholder = `Ej. ${cfg.phModelo || 'Modelo'}`;
-        $('#compModelo').value = '';
+        comboCargar($('#compModeloCombo'), modelosComponente(nombreComp, ''), '');
 
         const simpleWrap = $('#compSerieSimpleWrap');
         const comboWrap = $('#compSerieComboWrap');
@@ -2167,7 +2406,26 @@
             $('#compSerie').value = '';
         }
 
-        $('#compMarca').focus();
+        comboControl($('#compMarcaCombo')).focus();
+    }
+
+    function refrescarModelosComp() {
+        const tipoComp = $('#altaExtras').value;
+        if (!tipoComp) return;
+
+        comboRecargar(
+            $('#compModeloCombo'),
+            modelosComponente(tipoComp, comboValor($('#compMarcaCombo')))
+        );
+    }
+
+    function refrescarModelosAlta() {
+        const tipo = $('#altaTipo').value;
+
+        comboRecargar(
+            $('#altaModeloCombo'),
+            modelosEquipo(tipo, comboValor($('#altaMarcaCombo')))
+        );
     }
 
     function mostrarErrorBuilder(msg, inputFocus) {
@@ -2182,8 +2440,8 @@
         if (!tipoComp) return;
 
         const cfg = CATALOGO_COMPONENTES[tipoComp] || { modo: 'serie' };
-        const marca = $('#compMarca').value.trim();
-        const modelo = $('#compModelo').value.trim();
+        const marca = comboValor($('#compMarcaCombo'));
+        const modelo = comboValor($('#compModeloCombo'));
 
         let serie = '';
         let serie_teclado = '';
@@ -2191,20 +2449,28 @@
         let serie_receptor = '';
 
         if (cfg.reqMarca && !marca) {
-            mostrarErrorBuilder(`Indica la marca para "${tipoComp}".`, $('#compMarca'));
+            mostrarErrorBuilder(`Indica la marca para "${tipoComp}".`, comboControl($('#compMarcaCombo')));
             return;
         }
 
+        // Solo se comparan números de serie reales; marca y modelo pueden repetirse
         const seriesOcupadas = new Set([
-            ...items.flatMap((e) => todasLasSeriesDe(e).map(norm)),
+            ...seriesRegistradas(),
             ...extrasAgregados
                 .flatMap((c) => [c.serie, c.serie_teclado, c.serie_mouse, c.serie_receptor])
-                .filter(Boolean)
+                .filter(esSerieReal)
                 .map(norm),
         ]);
 
-        const serieEquipoActual = $('#altaSerie').value.trim();
-        if (serieEquipoActual) seriesOcupadas.add(norm(serieEquipoActual));
+        [
+            $('#altaSerie'),
+            $('#altaSerieTeclado'),
+            $('#altaSerieMouse'),
+            $('#altaSerieReceptor'),
+        ].forEach((input) => {
+            const valor = input.closest('[hidden]') ? '' : input.value.trim();
+            if (esSerieReal(valor)) seriesOcupadas.add(norm(valor));
+        });
 
         if (cfg.modo === 'combo') {
             serie_teclado = $('#compSerieTeclado').value.trim();
@@ -2223,11 +2489,11 @@
                 mostrarErrorBuilder('El N/S del mouse no puede ser igual al del teclado.', $('#compSerieMouse'));
                 return;
             }
-            if (seriesOcupadas.has(norm(serie_teclado))) {
+            if (esSerieReal(serie_teclado) && seriesOcupadas.has(norm(serie_teclado))) {
                 mostrarErrorBuilder('Ese N/S de teclado ya está registrado.', $('#compSerieTeclado'));
                 return;
             }
-            if (seriesOcupadas.has(norm(serie_mouse))) {
+            if (esSerieReal(serie_mouse) && seriesOcupadas.has(norm(serie_mouse))) {
                 mostrarErrorBuilder('Ese N/S de mouse ya está registrado.', $('#compSerieMouse'));
                 return;
             }
@@ -2242,7 +2508,7 @@
                 mostrarErrorBuilder(`Ingresa el número de serie para "${tipoComp}".`, $('#compSerie'));
                 return;
             }
-            if (serie && seriesOcupadas.has(norm(serie))) {
+            if (esSerieReal(serie) && seriesOcupadas.has(norm(serie))) {
                 mostrarErrorBuilder('Ese número de serie ya existe en el inventario o en este equipo.', $('#compSerie'));
                 return;
             }
@@ -2318,12 +2584,11 @@
     function renderCamposAlta() {
         const form = $('#altaForm');
 
+        const grupoPrevio = altaTipoActual ? grupoDe(altaTipoActual) : null;
+
         if (altaTipoActual && TIPOS[altaTipoActual]) {
             altaSpecsBorrador[altaTipoActual] = Object.fromEntries(
-                TIPOS[altaTipoActual].specs.map((f) => [
-                    f.k,
-                    form.elements.namedItem(`spec_${f.k}`)?.value || '',
-                ])
+                TIPOS[altaTipoActual].specs.map((f) => [f.k, leerCampo(form, `spec_${f.k}`)])
             );
             altaExtrasBorrador[altaTipoActual] = [...extrasAgregados];
         }
@@ -2338,11 +2603,36 @@
         headerIcon.className = `tipo-icon lg ${t.color}`;
         headerIcon.innerHTML = `<i class="fas ${t.icon}"></i>`;
 
-        $('#altaFolio').value = siguienteCodigoPreview(tipo);
+        $('#altaFolio').value = equipoEditando
+            ? equipoEditando.codigo
+            : siguienteCodigoPreview(tipo);
         $('#altaTipoLabel').textContent = `· ${t.singular}`;
 
-        $('#altaMarca').placeholder = `Ej. ${t.placeholderMarca || 'Lenovo'}`;
-        $('#altaModelo').placeholder = `Ej. ${t.placeholderModelo || 'Modelo'}`;
+        $('#altaMarcaNueva').placeholder = `Ej. ${t.placeholderMarca || 'Lenovo'}`;
+        $('#altaModeloNuevo').placeholder = `Ej. ${t.placeholderModelo || 'Modelo'}`;
+
+        // Marca y modelo: se filtran por categoría (laptop y desktop comparten).
+        // Si cambia de grupo solo se conserva lo que exista en el nuevo catálogo.
+        const marcaWrap = $('#altaMarcaCombo');
+        const modeloWrap = $('#altaModeloCombo');
+        const mismoGrupo = grupoPrevio === grupoDe(tipo);
+        const marcas = marcasEquipo(tipo);
+        const marcaPrev = comboValor(marcaWrap);
+
+        comboCargar(
+            marcaWrap,
+            marcas,
+            mismoGrupo || marcas.some((o) => norm(o) === norm(marcaPrev)) ? marcaPrev : ''
+        );
+
+        const modelos = modelosEquipo(tipo, comboValor(marcaWrap));
+        const modeloPrev = comboValor(modeloWrap);
+
+        comboCargar(
+            modeloWrap,
+            modelos,
+            mismoGrupo || modelos.some((o) => norm(o) === norm(modeloPrev)) ? modeloPrev : ''
+        );
 
         const subSelect = $('#altaSubtipo');
 
@@ -2356,10 +2646,22 @@
         $('#altaSpecs').innerHTML = t.specs.map(campoSpecHTML).join('');
 
         t.specs.forEach((f) => {
-            const input = form.elements.namedItem(`spec_${f.k}`);
-            if (input) {
-                input.value = altaSpecsBorrador[tipo]?.[f.k] || '';
+            const valor = altaSpecsBorrador[tipo]?.[f.k] || '';
+
+            if (f.combo) {
+                const wrap = $(`[data-spec-combo="${f.k}"]`);
+                if (wrap) comboCargar(wrap, valoresSpec(tipo, f.k), valor);
+                return;
             }
+
+            const input = form.elements.namedItem(`spec_${f.k}`);
+            if (!input) return;
+
+            // Valores guardados que ya no están en la lista se conservan
+            if (input.tagName === 'SELECT' && valor && ![...input.options].some((o) => o.value === valor)) {
+                input.insertAdjacentHTML('beforeend', `<option value="${esc(valor)}">${esc(valor)}</option>`);
+            }
+            input.value = valor;
         });
 
         extrasAgregados = [...(altaExtrasBorrador[tipo] || [])];
@@ -2417,9 +2719,7 @@
         if (contenedor === form || contenedor.id === 'altaGeneral') {
             const tipo = $('#altaTipo').value;
             const subtipo = $('#altaSubtipo').value;
-            const seriesExistentes = new Set(
-                items.flatMap((e) => todasLasSeriesDe(e).map(norm))
-            );
+            const seriesExistentes = seriesRegistradas();
 
             if (esModoKitSerie(tipo, subtipo)) {
                 const kb = $('#altaSerieTeclado').value.trim();
@@ -2440,21 +2740,21 @@
                     );
                 }
 
-                if (kb && seriesExistentes.has(norm(kb))) {
+                if (esSerieReal(kb) && seriesExistentes.has(norm(kb))) {
                     return mostrarErrorAlta(
                         $('#altaSerieTeclado'),
                         'Ya existe un registro en el inventario con este N/S de teclado.'
                     );
                 }
 
-                if (ms && seriesExistentes.has(norm(ms))) {
+                if (esSerieReal(ms) && seriesExistentes.has(norm(ms))) {
                     return mostrarErrorAlta(
                         $('#altaSerieMouse'),
                         'Ya existe un registro en el inventario con este N/S de mouse.'
                     );
                 }
 
-                if (rcv && seriesExistentes.has(norm(rcv))) {
+                if (esSerieReal(rcv) && seriesExistentes.has(norm(rcv))) {
                     return mostrarErrorAlta(
                         $('#altaSerieReceptor'),
                         'Ya existe un registro con ese N/S de receptor.'
@@ -2462,7 +2762,7 @@
                 }
             } else {
                 const serie = $('#altaSerie').value.trim();
-                if (serie && seriesExistentes.has(norm(serie))) {
+                if (esSerieReal(serie) && seriesExistentes.has(norm(serie))) {
                     return mostrarErrorAlta(
                         $('#altaSerie'),
                         'Ya existe un equipo o accesorio con ese número de serie.'
@@ -2500,10 +2800,39 @@
         }
     }
 
-    function abrirAlta() {
+    const soloFecha = (v) => (v ? String(v).split('T')[0].slice(0, 10) : '');
+
+    function opcionesMapa(mapa) {
+        return Object.entries(mapa)
+            .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`)
+            .join('');
+    }
+
+    function asegurarOpcion(select, valor) {
+        if (valor && ![...select.options].some((o) => o.value === valor)) {
+            select.insertAdjacentHTML('beforeend', `<option value="${esc(valor)}">${esc(valor)}</option>`);
+        }
+        select.value = valor || '';
+    }
+
+    function areaIdDe(e) {
+        if (e.area_id) return String(e.area_id);
+        if (!e.area) return '';
+
+        // Respaldo si toFrontendArray() aún no envía area_id
+        const op = [...$('#altaArea').options].find((o) => norm(o.textContent) === norm(e.area));
+        return op ? op.value : '';
+    }
+
+    /**
+     * Abre el modal en modo alta (sin equipo) o edición (con equipo).
+     * En edición la categoría queda fija porque define el folio VES.
+     */
+    function abrirFormulario(equipo = null) {
         const form = $('#altaForm');
         form.reset();
 
+        equipoEditando = equipo;
         altaTipoActual = null;
         altaSpecsBorrador = {};
         altaExtrasBorrador = {};
@@ -2515,42 +2844,91 @@
 
         $('#altaExtrasEstado').textContent = '';
 
-        $('#altaTipo').innerHTML = Object.entries(TIPOS)
+        // Textos del modal
+        $('#altaTitulo').textContent = equipo ? `Editar equipo ${equipo.codigo}` : 'Alta de equipo';
+        $('#altaDescripcion').textContent = equipo
+            ? 'Modifica los datos por sección. La categoría y el folio VES no cambian.'
+            : 'Completa los datos por sección. El folio VES se asigna automáticamente.';
+        $('#altaFolioLabel').textContent = equipo
+            ? 'Folio del equipo'
+            : 'Folio del equipo (próximo disponible)';
+        $('#altaGuardarTexto').textContent = equipo ? 'Guardar cambios' : 'Guardar equipo';
+
+        // Categoría
+        const selTipo = $('#altaTipo');
+        selTipo.innerHTML = Object.entries(TIPOS)
             .map(([k, t]) => `<option value="${k}">${esc(t.singular)}</option>`)
             .join('');
 
-        if (state.tipo !== 'todos') {
-            $('#altaTipo').value = state.tipo;
+        if (equipo && TIPOS[equipo.tipo]) {
+            selTipo.value = equipo.tipo;
+        } else if (state.tipo !== 'todos') {
+            selTipo.value = state.tipo;
+        }
+        selTipo.disabled = Boolean(equipo);
+
+        // Estado, condición y estatus
+        $('#altaEstado').innerHTML = opcionesMapa(ESTADOS);
+        $('#altaEstado').value = equipo && ESTADOS[equipo.estado] ? equipo.estado : 'nuevo';
+
+        $('#altaCondicion').innerHTML = opcionesMapa(CONDICIONES);
+        $('#altaCondicion').value =
+            equipo && CONDICIONES[equipo.condicion] ? equipo.condicion : 'excelente';
+
+        $('#altaEstatus').innerHTML = opcionesMapa(ESTATUS);
+        $('#altaEstatus').value =
+            equipo && ESTATUS[equipo.estatus] ? equipo.estatus : ESTATUS_DEFAULT;
+
+        form.elements.fecha_alta.value = equipo ? soloFecha(equipo.fecha_alta) : hoyISO();
+
+        // Specs y accesorios del equipo se cargan como borrador de su categoría
+        if (equipo) {
+            altaSpecsBorrador[equipo.tipo] = { ...(equipo.specs || {}) };
+            altaExtrasBorrador[equipo.tipo] = (equipo.extras || [])
+                .map(normalizarComponente)
+                .filter(Boolean)
+                .map((c) => ({ ...c }));
         }
 
-        // 1. Estado del equipo
-        $('#altaEstado').innerHTML = Object.entries(ESTADOS)
-            .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`)
-            .join('');
-        form.elements.estado.value = 'nuevo';
-
-        // 2. Condición
-        const selectCondicion = $('#altaCondicion');
-        if (selectCondicion) {
-            selectCondicion.innerHTML = Object.entries(CONDICIONES)
-                .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`)
-                .join('');
-            selectCondicion.value = 'excelente';
-        }
-
-        // 3. Estatus
-        $('#altaEstatus').innerHTML = Object.entries(ESTATUS)
-            .map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`)
-            .join('');
-        $('#altaEstatus').value = ESTATUS_DEFAULT;
-
-        form.elements.fecha_alta.value = hoyISO();
+        // Limpia marca y modelo antes de pintar los campos de la categoría
+        comboCargar($('#altaMarcaCombo'), [], '');
+        comboCargar($('#altaModeloCombo'), [], '');
 
         renderCamposAlta();
+
+        if (equipo) {
+            const tipo = equipo.tipo;
+
+            asegurarOpcion($('#altaSubtipo'), obtenerSubtipo(equipo));
+            actualizarModoSerieAlta();
+
+            comboCargar($('#altaMarcaCombo'), marcasEquipo(tipo), equipo.marca);
+            comboCargar($('#altaModeloCombo'), modelosEquipo(tipo, equipo.marca), equipo.modelo);
+
+            if (esModoKitSerie(tipo, obtenerSubtipo(equipo))) {
+                $('#altaSerieTeclado').value = equipo.serie_teclado || '';
+                $('#altaSerieMouse').value = equipo.serie_mouse || '';
+                $('#altaSerieReceptor').value = equipo.serie_receptor || '';
+            } else {
+                $('#altaSerie').value = equipo.serie || '';
+            }
+
+            $('#altaArea').value = areaIdDe(equipo);
+            form.elements.garantia_hasta.value = soloFecha(equipo.garantia_hasta);
+            form.elements.observaciones.value = equipo.observaciones || '';
+        }
+
         activarSeccion($('#altaModal'), 'general');
         abrirModal($('#altaModal'));
 
         form.elements.fecha_alta.focus();
+    }
+
+    const abrirAlta = () => abrirFormulario(null);
+
+    function abrirEdicion(id) {
+        const e = porId(id);
+        if (e) abrirFormulario(e);
     }
 
     async function guardar(ev) {
@@ -2570,7 +2948,8 @@
         const fd = new FormData(form);
         const get = (k) => String(fd.get(k) ?? '').trim();
 
-        const tipo = get('tipo');
+        const editando = equipoEditando;
+        const tipo = editando ? editando.tipo : get('tipo');
         const t = TIPOS[tipo];
         const subtipo = get('subtipo');
 
@@ -2624,8 +3003,12 @@
             btnGuardar.disabled = true;
             btnGuardar.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Guardando...';
 
-            const response = await fetch(CONFIG.storeUrl, {
-                method: 'POST',
+            const url = editando
+                ? CONFIG.updateUrl.replace('__ID__', encodeURIComponent(editando.id))
+                : CONFIG.storeUrl;
+
+            const response = await fetch(url, {
+                method: editando ? 'PUT' : 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
@@ -2634,31 +3017,45 @@
                 body: JSON.stringify(payload),
             });
 
-            const data = await response.json();
+            const data = await response.json().catch(() => ({}));
 
             if (!response.ok) {
                 const msgError =
-                    data?.message ||
                     Object.values(data?.errors || {})[0]?.[0] ||
-                    'No se pudo guardar el equipo. Verifica los datos.';
+                    data?.message ||
+                    (response.status === 419
+                        ? 'La sesión expiró. Recarga la página e inténtalo de nuevo.'
+                        : 'No se pudo guardar el equipo. Verifica los datos.');
                 toast(msgError);
                 return;
             }
 
             if (data.equipment) {
-                items.unshift({
+                const registro = {
                     ...data.equipment,
+                    condicion: data.equipment.condicion || 'excelente',
+                    subtipo: data.equipment.subtipo || data.equipment.specs?.subtipo || '',
                     extras: (data.equipment.extras || []).map(normalizarComponente).filter(Boolean),
-                });
+                };
+
+                const idx = items.findIndex((e) => Number(e.id) === Number(registro.id));
+                if (idx >= 0) items[idx] = registro;
+                else items.unshift(registro);
             }
 
             cerrarModal($('#altaModal'));
+            equipoEditando = null;
 
-            state.tipo = tipo;
-            state.pagina = 1;
+            if (!editando) {
+                state.tipo = tipo;
+                state.pagina = 1;
+            }
 
             render();
-            toast(data.message || `Equipo ${data.equipment?.codigo} guardado.`);
+            toast(
+                data.message ||
+                    `Equipo ${data.equipment?.codigo || ''} ${editando ? 'actualizado' : 'guardado'}.`
+            );
         } catch (err) {
             toast('Error de conexión al intentar guardar el equipo.');
         } finally {
@@ -2818,8 +3215,18 @@
         const body = $('#equiposBody');
 
         body.addEventListener('click', (ev) => {
+            const editar = ev.target.closest('[data-editar]');
+            if (editar) {
+                abrirEdicion(editar.dataset.editar);
+                return;
+            }
+
             const row = ev.target.closest('.equipo-row');
             if (row) abrirDetalle(row.dataset.id);
+        });
+
+        $('#btnEditarDetalle').addEventListener('click', (ev) => {
+            abrirEdicion(ev.currentTarget.dataset.id);
         });
 
         body.addEventListener('keydown', (ev) => {
@@ -2851,6 +3258,44 @@
                 return;
             }
             abrirCompBuilder(nombre);
+        });
+
+        // Marca -> filtra modelos (equipo y accesorio)
+        $('#altaMarcaCombo').addEventListener('change', refrescarModelosAlta);
+        $('#compMarcaCombo').addEventListener('change', refrescarModelosComp);
+
+        // Botón dentro del campo: alterna entre lista y captura libre
+        root.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('[data-combo-toggle]');
+            if (!btn) return;
+
+            const wrap = btn.closest('[data-combo]');
+            const pasarANuevo = wrap.dataset.modo !== 'nuevo';
+
+            if (pasarANuevo) comboPartes(wrap).input.value = '';
+            comboModo(wrap, pasarANuevo ? 'nuevo' : 'lista', true);
+
+            wrap.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        // Si lo escrito ya existe en la lista (sin importar mayúsculas o acentos),
+        // se selecciona el registro existente para no duplicar "Lenovo" y "lenovo"
+        root.addEventListener('change', (ev) => {
+            const input = ev.target.closest('[data-combo] input');
+            if (!input) return;
+
+            const wrap = input.closest('[data-combo]');
+            const { select } = comboPartes(wrap);
+            const texto = input.value.trim();
+            const op = [...select.options].find((o) => o.value && norm(o.value) === norm(texto));
+
+            input.value = texto;
+
+            if (op) {
+                select.value = op.value;
+                input.value = '';
+                comboModo(wrap, 'lista');
+            }
         });
 
         $('#btnConfirmarComp').addEventListener('click', confirmarCompBuilder);
@@ -2929,6 +3374,7 @@
 
             const backdrop = closeBtn.closest('.modal-backdrop');
             if (backdrop) {
+                if (backdrop.id === 'altaModal') equipoEditando = null;
                 cerrarModal(backdrop);
             }
         });

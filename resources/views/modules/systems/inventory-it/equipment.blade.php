@@ -256,6 +256,11 @@
                 </div>
 
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" id="btnEditarDetalle">
+                        <i class="fas fa-pen-to-square" aria-hidden="true"></i>
+                        Editar
+                    </button>
+
                     <button type="button" class="btn btn-primary" data-close>
                         Cerrar
                     </button>
@@ -276,7 +281,7 @@
                         <div>
                             <h2 id="altaTitulo">Alta de equipo</h2>
 
-                            <p class="modal-description">
+                            <p class="modal-description" id="altaDescripcion">
                                 Completa los datos por sección. El folio VES se asigna automáticamente.
                             </p>
                         </div>
@@ -327,7 +332,7 @@
 
                                 {{-- 2. Folio --}}
                                 <label class="field">
-                                    <span>Folio del equipo (próximo disponible)</span>
+                                    <span id="altaFolioLabel">Folio del equipo (próximo disponible)</span>
 
                                     <input type="text" name="codigo_preview" id="altaFolio" class="input-readonly"
                                         readonly tabindex="-1">
@@ -381,20 +386,38 @@
                                 </label>
 
                                 {{-- 9. Marca --}}
-                                <label class="field">
-                                    <span>Marca *</span>
+                                <div class="field">
+                                    <label for="altaMarca" id="altaMarcaLbl">Marca *</label>
 
-                                    <input type="text" name="marca" id="altaMarca" placeholder="Ej. Lenovo"
-                                        required>
-                                </label>
+                                    <div class="combo-field" id="altaMarcaCombo" data-combo data-combo-label="marca"
+                                        data-combo-placeholder="Seleccionar marca…">
+                                        <select id="altaMarca" name="marca" aria-labelledby="altaMarcaLbl" required></select>
+
+                                        <input type="text" id="altaMarcaNueva" name="marca" maxlength="100"
+                                            placeholder="Ej. Lenovo" aria-labelledby="altaMarcaLbl" required hidden disabled>
+
+                                        <button type="button" class="combo-toggle" data-combo-toggle>
+                                            <i class="fas fa-plus" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                </div>
 
                                 {{-- 10. Modelo --}}
-                                <label class="field">
-                                    <span>Modelo *</span>
+                                <div class="field">
+                                    <label for="altaModelo" id="altaModeloLbl">Modelo *</label>
 
-                                    <input type="text" name="modelo" id="altaModelo"
-                                        placeholder="Ej. ThinkPad E16 Gen 3" required>
-                                </label>
+                                    <div class="combo-field" id="altaModeloCombo" data-combo data-combo-label="modelo"
+                                        data-combo-placeholder="Seleccionar modelo…">
+                                        <select id="altaModelo" name="modelo" aria-labelledby="altaModeloLbl" required></select>
+
+                                        <input type="text" id="altaModeloNuevo" name="modelo" maxlength="150"
+                                            placeholder="Ej. ThinkPad E16 Gen 3" aria-labelledby="altaModeloLbl" required hidden disabled>
+
+                                        <button type="button" class="combo-toggle" data-combo-toggle>
+                                            <i class="fas fa-plus" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                </div>
 
                                 {{-- 11. Número de serie --}}
                                 <label class="field" id="altaSerieSimpleWrap">
@@ -482,15 +505,37 @@
                                     </div>
 
                                     <div class="form-grid form-grid-inner">
-                                        <label class="field" id="compMarcaWrap">
-                                            <span id="compMarcaLabel">Marca</span>
-                                            <input type="text" id="compMarca" placeholder="Ej. Logitech">
-                                        </label>
+                                        <div class="field" id="compMarcaWrap">
+                                            <label for="compMarcaSel" id="compMarcaLabel">Marca</label>
 
-                                        <label class="field" id="compModeloWrap">
-                                            <span id="compModeloLabel">Modelo o detalle</span>
-                                            <input type="text" id="compModelo" placeholder="Ej. M220">
-                                        </label>
+                                            <div class="combo-field" id="compMarcaCombo" data-combo data-combo-label="marca"
+                                        data-combo-placeholder="Seleccionar marca…">
+                                        <select id="compMarcaSel" aria-labelledby="compMarcaLabel"></select>
+
+                                        <input type="text" id="compMarca" maxlength="100"
+                                            placeholder="Ej. Logitech" aria-labelledby="compMarcaLabel" hidden disabled>
+
+                                        <button type="button" class="combo-toggle" data-combo-toggle>
+                                            <i class="fas fa-plus" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                        </div>
+
+                                        <div class="field" id="compModeloWrap">
+                                            <label for="compModeloSel" id="compModeloLabel">Modelo o detalle</label>
+
+                                            <div class="combo-field" id="compModeloCombo" data-combo data-combo-label="modelo"
+                                        data-combo-placeholder="Seleccionar modelo…">
+                                        <select id="compModeloSel" aria-labelledby="compModeloLabel"></select>
+
+                                        <input type="text" id="compModelo" maxlength="150"
+                                            placeholder="Ej. M220" aria-labelledby="compModeloLabel" hidden disabled>
+
+                                        <button type="button" class="combo-toggle" data-combo-toggle>
+                                            <i class="fas fa-plus" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                        </div>
 
                                         {{-- Serie única del componente --}}
                                         <label class="field field-wide" id="compSerieSimpleWrap">
@@ -573,7 +618,7 @@
 
                         <button type="submit" class="btn btn-primary" id="altaGuardar" hidden>
                             <i class="fas fa-floppy-disk" aria-hidden="true"></i>
-                            Guardar equipo
+                            <span id="altaGuardarTexto">Guardar equipo</span>
                         </button>
                     </div>
                 </form>
@@ -590,6 +635,7 @@
         window.VES_INVENTORY_CONFIG = {
             items: @json($initialEquipments ?? []),
             storeUrl: @json(route('systems.inventory-it.equipment.store')),
+            updateUrl: @json(route('systems.inventory-it.equipment.update', ['id' => '__ID__'])),
             csrfToken: @json(csrf_token()),
         };
     </script>

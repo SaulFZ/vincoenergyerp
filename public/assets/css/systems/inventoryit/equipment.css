@@ -1669,3 +1669,78 @@
         padding: 12px 16px;
     }
 }
+
+/* =======================================================
+   Selector con captura libre (Marca, Modelo, Procesador)
+   ======================================================= */
+
+.equipment-wrapper .combo-field {
+    position: relative;
+    display: flex;
+    min-width: 0;
+}
+
+.equipment-wrapper .field .combo-field select {
+    padding-right: 66px;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath fill='none' stroke='%237a8699' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 44px center;
+    background-size: 10px 7px;
+    cursor: pointer;
+}
+
+.equipment-wrapper .field .combo-field input {
+    padding-right: 44px;
+}
+
+.equipment-wrapper .combo-field[data-modo="nuevo"] input {
+    border-color: var(--primary-mid);
+    border-style: dashed;
+}
+
+.equipment-wrapper .combo-toggle {
+    position: absolute;
+    top: 50%;
+    right: 5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--surface-muted);
+    border-radius: 5px;
+    background: var(--surface-alt);
+    color: var(--primary-mid);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.equipment-wrapper .combo-toggle:hover {
+    border-color: var(--primary-mid);
+    background: var(--primary-light);
+    color: var(--primary-dark);
+}
+
+.equipment-wrapper .combo-toggle:focus-visible {
+    outline: 2px solid var(--primary-mid);
+    outline-offset: 1px;
+}
+
+/* Acciones de la tabla (ver y editar) */
+
+.equipment-wrapper .th-actions,
+.equipment-wrapper .td-actions {
+    width: 88px;
+    white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .equipment-wrapper .combo-toggle {
+        transition: none;
+    }
+}

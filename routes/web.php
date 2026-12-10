@@ -312,12 +312,17 @@ Route::middleware('throttle:30,1')->group(function () {
 
                     Route::post('/equipment', 'store')
                         ->name('systems.inventory-it.equipment.store');
+
+                    Route::put('/equipment/{id}', 'update')
+                        ->name('systems.inventory-it.equipment.update');
+
                 });
 
                 Route::controller(EquipmentAssignmentController::class)->group(function () {
                     Route::get('/assignments', 'index')
                         ->name('systems.inventory-it.assignments');
                 });
+
 
             });
 
