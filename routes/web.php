@@ -21,11 +21,6 @@ use App\Http\Controllers\Administration\ExpenseClaims\ReimbursementStoreControll
 use App\Http\Controllers\Administration\ExpenseClaims\SatRequestsController;
 
 /* CONTROLADORES DE OPERACIONES */
-/* Módulo: SGC */
-use App\Http\Controllers\Operations\Sgc\SgcController;
-use App\Http\Controllers\Operations\Sgc\SgcMaintenanceController;
-use App\Http\Controllers\Operations\Sgc\SgcOperationsController;
-use App\Http\Controllers\Operations\Sgc\SgcServicesController;
 
 /* Módulo: FLEET */
 use App\Http\Controllers\Operations\Fleet\FleetController;
@@ -89,46 +84,46 @@ use App\Http\Controllers\Systems\UserManagement\UserManagementController;
 // ===================================================
 // RUTAS DE AUTENTICACIÓN
 // ===================================================
-Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login']);
-Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+Route::controller(LoginController::class)->group(function () {
 
-// Rutas para restablecer contraseña
-// PASO 1: Obtener el correo asociado al nombre de usuario (AJAX desde Login)
-Route::post('password/get-email', [LoginController::class, 'getUserEmail'])->name('password.getUserEmail');
+    // ============================
+    // LOGIN / LOGOUT
+    // ============================
+    // 'guest': si ya hay sesión abierta, /login manda al home en lugar de mostrar el formulario
+    Route::get('/login', 'showLoginForm')->name('login')->middleware('guest');
+    Route::post('/login', 'login');
+    Route::post('/logout', 'logout')->name('logout');
 
-// PASO 2: Enviar código de 6 dígitos al correo (AJAX desde Login)
-Route::post('password/send-code', [LoginController::class, 'sendResetCode'])->name('password.sendCode');
+    // ============================
+    // RESTABLECER CONTRASEÑA
+    // Prefijo: /password · Nombres: password.*
+    // ============================
+    Route::prefix('password')->name('password.')->group(function () {
+        // PASO 1: Obtener el correo asociado al nombre de usuario (AJAX desde Login)
+        Route::post('/get-email', 'getUserEmail')->name('getUserEmail');
 
-// PASO 3: Verificar el código ingresado (AJAX desde Login)
-Route::post('password/verify-code', [LoginController::class, 'verifyResetCode'])->name('password.verifyCode');
+        // PASO 2: Enviar código de 6 dígitos al correo (AJAX desde Login)
+        Route::post('/send-code', 'sendResetCode')->name('sendCode');
 
-// PASO 4: Mostrar el formulario de restablecimiento, sin parámetros en la URL (PASO 4.a)
-Route::get('password/reset', [LoginController::class, 'showResetForm'])->name('password.resetForm');
+        // PASO 3: Verificar el código ingresado (AJAX desde Login)
+        Route::post('/verify-code', 'verifyResetCode')->name('verifyCode');
 
-// RUTA FINAL: Actualizar la contraseña (POST desde reset.blade.php)
-Route::post('password/update', [LoginController::class, 'resetPassword'])->name('password.update');
+        // PASO 4: Mostrar el formulario de restablecimiento, sin parámetros en la URL
+        Route::get('/reset', 'showResetForm')->name('resetForm');
+
+        // RUTA FINAL: Actualizar la contraseña (POST desde reset.blade.php)
+        Route::post('/update', 'resetPassword')->name('update');
+    });
+});
 
 // Redirección de la página principal según estado de autenticación
 Route::get('/', function () {
-    return session()->has('auth')
+    return auth()->check()
         ? redirect()->route('home')
         : redirect()->route('login');
 });
 
-// ===================================================
-// TARJETAS DE CONTACTO PÚBLICAS (sin login)
-// ===================================================
-Route::middleware('throttle:30,1')->group(function () {
-    Route::get('/tarjeta/{token}', [EmployeeCardController::class, 'show'])
-        ->name('employee-card.public');
 
-    Route::get('/tarjeta/{token}/foto', [EmployeeCardController::class, 'photo'])
-        ->name('employee-card.photo');
-
-    Route::get('/tarjeta/{token}/contacto.vcf', [EmployeeCardController::class, 'vcard'])
-        ->name('employee-card.vcard');
-});
 
 // En routes/web.php
 Route::post('/session-ping', function () {
@@ -149,12 +144,26 @@ Route::post('/session-ping', function () {
 
 Route::get('/splash', function () {
     return view('components.ui.splash');
-})->name('splash');
+})->name('splash')->middleware('auth');
 
+
+// ===================================================
+// TARJETAS DE CONTACTO PÚBLICAS (sin login)
+// ===================================================
+Route::middleware('throttle:30,1')->group(function () {
+    Route::get('/tarjeta/{token}', [EmployeeCardController::class, 'show'])
+        ->name('employee-card.public');
+
+    Route::get('/tarjeta/{token}/foto', [EmployeeCardController::class, 'photo'])
+        ->name('employee-card.photo');
+
+    Route::get('/tarjeta/{token}/contacto.vcf', [EmployeeCardController::class, 'vcard'])
+        ->name('employee-card.vcard');
+});
 // ===================================================
 // RUTAS PROTEGIDAS POR VERIFICACIÓN DE SESIÓN
 // ===================================================
-Route::middleware(['web', 'auth'])->group(function () {
+ Route::middleware(['web', 'auth'])->group(function () {
     // Ruta principal del panel
     Route::get('/home', function () {
         return view('home');
@@ -728,10 +737,7 @@ Route::middleware(['web', 'auth'])->group(function () {
         Route::controller(FleetController::class)->group(function () {
             Route::get('/program', 'index')
                 ->name('operations.fleet.index');
-        });
-    });
-
-        });
+        });}); });
 
 
 

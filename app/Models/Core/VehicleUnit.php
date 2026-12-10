@@ -19,7 +19,7 @@ class VehicleUnit extends Model
      */
     protected $fillable = [
         'economic_number',
-        'status',          // <--- ¡Disponible/Activa/En Taller/En Viaje!
+        'status',
         'assignment',
         'location',
         'unit_type',
@@ -29,7 +29,7 @@ class VehicleUnit extends Model
         'serial_number',
         'plate_number',
         'owner_name',
-        'ownership',       // <--- Nuevo campo agregado
+        'ownership',
     ];
 
     /**

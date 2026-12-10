@@ -1,5 +1,3 @@
-
-</html>
 <!DOCTYPE html>
 <html lang="es">
 
@@ -10,21 +8,27 @@
     <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
 
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-
     <style>
+        /* Misma paleta y nombres que home.css */
         :root {
-            --azul-oscuro: #1a2a5f;
-            --azul: #334c95;
-            --azul-medio: #2a3d7a;
-            --azul-claro: #5b7fd4;
-            --azul-brillante: #7fa4f2;
-            --naranja: #d67e29;
-            --blanco: #ffffff;
-            --texto: #334155;
-            --texto-claro: #64748b;
-            --fondo-track: #e8edf8;
+            /* ── TONOS PRINCIPALES (Azul marino predominante) ── */
+            --primary-darker: #111c42;                      /* Más oscuro que #1a2a5f (hovers profundos) */
+            --primary-dark: #1a2a5f;                        /* Azul oscuro (títulos, textos principales) */
+            --primary-mid: #2c4285;                         /* Azul medio (botones, iconos activos) */
+            --primary-bright: #3b57bd;                      /* Azul claro (focus, resaltados) */
+            --primary-light: #f4f7fe;                       /* Fondo claro */
+
+            /* ── TONOS SECUNDARIOS (Naranja institucional) ── */
+            --secondary-dark: #b4641b;                      /* Naranja oscuro */
+            --secondary-medium: #d67e29;                    /* Naranja principal */
+            --secondary-light: #e59a50;                     /* Naranja claro */
+            --secondary-lighter: #f9ecdf;                   /* Naranja muy claro */
+
+            /* ── SUPERFICIES Y BORDES ── */
+            --surface: #ffffff;                             /* Blanco */
+            --surface-alt: #f4f7fe;                         /* Fondos alternos e inputs */
+            --surface-muted: #e2e8f0;                       /* Bordes y divisores */
+            --surface-dark: #1a2a5f;                        /* Superficies oscuras */
         }
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -34,7 +38,7 @@
             width: 100%;
             font-family: 'Montserrat', sans-serif;
             overflow: hidden;
-            background-color: var(--blanco);
+            background-color: var(--surface);
         }
 
         /* === FONDO CON TEXTURA SUTIL === */
@@ -45,7 +49,7 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            background-color: var(--blanco);
+            background-color: var(--surface);
             position: relative;
         }
 
@@ -87,7 +91,7 @@
             left: 0;
             width: 100%;
             height: 3px;
-            background: linear-gradient(90deg, transparent 0%, var(--azul) 30%, var(--azul-claro) 60%, transparent 100%);
+            background: linear-gradient(90deg, transparent 0%, var(--primary-mid) 30%, var(--primary-bright) 60%, transparent 100%);
             opacity: 0;
         }
 
@@ -133,7 +137,7 @@
         .progress-track {
             width: 100%;
             height: 6px;
-            background-color: var(--fondo-track);
+            background-color: #e8edf8;
             border-radius: 10px;
             overflow: hidden;
             position: relative;
@@ -147,10 +151,10 @@
             /* Solo azules: del azul oscuro al azul claro/brillante */
             background: linear-gradient(
                 90deg,
-                var(--azul-oscuro) 0%,
-                var(--azul) 40%,
-                var(--azul-claro) 75%,
-                var(--azul-brillante) 100%
+                var(--primary-dark) 0%,
+                var(--primary-mid) 40%,
+                var(--primary-bright) 75%,
+                #7fa4f2 100%
             );
             border-radius: 10px;
             position: relative;
@@ -181,7 +185,7 @@
             width: 10px;
             height: 10px;
             border-radius: 50%;
-            background: var(--azul-brillante);
+            background: #7fa4f2;
             box-shadow: 0 0 8px 3px rgba(127, 164, 242, 0.6);
             opacity: 0;
             transition: opacity 0.3s ease;
@@ -201,7 +205,7 @@
         .status-text {
             font-size: 16px;
             font-weight: 700;
-            color: var(--azul-oscuro);
+            color: var(--primary-dark);
             margin-bottom: 6px;
             display: block;
             letter-spacing: -0.2px;
@@ -209,7 +213,7 @@
 
         .sub-status {
             font-size: 12px;
-            color: var(--texto-claro);
+            color: #64748b;
             font-weight: 500;
             letter-spacing: 0.3px;
             display: block;
@@ -228,17 +232,17 @@
             width: 5px;
             height: 5px;
             border-radius: 50%;
-            background-color: var(--fondo-track);
+            background-color: #e8edf8;
             transition: background-color 0.4s ease, transform 0.4s ease;
         }
 
         .dot.active {
-            background-color: var(--azul);
+            background-color: var(--primary-mid);
             transform: scale(1.3);
         }
 
         .dot.done {
-            background-color: var(--azul-claro);
+            background-color: var(--primary-bright);
         }
 
         /* === FOOTER === */
@@ -251,7 +255,143 @@
             letter-spacing: 1.5px;
             opacity: 0;
         }
+
+        /* ==========================================================
+           TRANSICIONES ENTRE PÁGINAS (login · splash · home · módulos)
+           Este bloque va IGUAL en login.css, splash, home.css y module.css.
+           Chrome/Edge 126+ y Safari 18.2+. En Firefox se navega normal.
+
+           Nombres que "viajan" entre páginas:
+             vc-logo        → logo (login → splash → home ↔ módulos)
+             vc-header      → barra superior (home ↔ módulos)
+             vc-sidebar     → menú lateral (solo home)
+             vc-module-nav  → nav de los módulos (solo módulos)
+           ========================================================== */
+        @view-transition {
+            navigation: auto;
+        }
+
+        /* Duración base de todo lo que viaja */
+        ::view-transition-group(*) {
+            animation-duration: 0.38s;
+            animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Contenido: la página vieja se va rápido y la nueva sube suave */
+        ::view-transition-old(root) {
+            animation: vc-fade-out 0.16s ease-in both;
+        }
+
+        ::view-transition-new(root) {
+            animation: vc-fade-up 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+        }
+
+        /* Logo: viaja un poco más lento para que se note, sin deformarse */
+        ::view-transition-group(vc-logo) {
+            animation-duration: 0.55s;
+        }
+
+        ::view-transition-old(vc-logo),
+        ::view-transition-new(vc-logo) {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* Header: baja desde arriba si la página anterior no tenía (splash) */
+        ::view-transition-new(vc-header):only-child {
+            animation: vc-slide-down 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        ::view-transition-old(vc-header):only-child {
+            animation: vc-fade-out 0.2s ease-in both;
+        }
+
+        /* Menú lateral del home: sale y entra por la izquierda */
+        ::view-transition-old(vc-sidebar):only-child {
+            animation: vc-slide-out-left 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+        }
+
+        ::view-transition-new(vc-sidebar):only-child {
+            animation: vc-slide-in-left 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+        }
+
+        /* Nav de los módulos: aparece deslizándose desde el logo */
+        ::view-transition-old(vc-module-nav):only-child {
+            animation: vc-fade-out 0.14s ease-in both;
+        }
+
+        ::view-transition-new(vc-module-nav):only-child {
+            animation: vc-nav-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+        }
+
+        @keyframes vc-fade-out {
+            to { opacity: 0; }
+        }
+
+        @keyframes vc-fade-up {
+            from { opacity: 0; transform: translateY(10px); }
+        }
+
+        @keyframes vc-slide-down {
+            from { transform: translateY(-100%); }
+        }
+
+        @keyframes vc-slide-out-left {
+            to { transform: translateX(-100%); }
+        }
+
+        @keyframes vc-slide-in-left {
+            from { transform: translateX(-100%); }
+        }
+
+        @keyframes vc-nav-in {
+            from { opacity: 0; transform: translateX(-16px); }
+        }
+
+        /* Accesibilidad: sin animaciones si el usuario lo pide */
+        @media (prefers-reduced-motion: reduce) {
+            ::view-transition-group(*),
+            ::view-transition-old(*),
+            ::view-transition-new(*) {
+                animation: none !important;
+            }
+        }
+
+        /* --- Nombres de transición (solo splash) --- */
+        .logo-img {
+            view-transition-name: vc-logo;
+        }
+
+        /* Llegó desde el login con transición: el logo ya está en su lugar */
+        .vt-arrived .logo-container {
+            opacity: 1;
+            transform: none;
+        }
     </style>
+
+    {{-- Los scripts van DESPUÉS de los estilos: así el navegador lee a tiempo la transición --}}
+    <script src="https://code.jquery.com/jquery-3.6.4.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        // Si se llegó con transición desde el login, el logo ya viene "volando":
+        // se muestra de inmediato en lugar de hacer su animación de entrada
+        window.addEventListener('pagereveal', (e) => {
+            if (e.viewTransition) document.documentElement.classList.add('vt-arrived');
+        });
+
+        // Si el navegador cancela una transición entre páginas, la página carga normal
+        // sin animación: evitamos que ese aviso salga como error rojo en la consola
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'InvalidStateError' && /Transition was aborted/.test(r.message)) e.preventDefault();
+        });
+        ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (e) => {
+            const vt = e.viewTransition;
+            if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
+        }));
+    </script>
 </head>
 
 <body>
@@ -292,8 +432,8 @@
 
     <script>
         $(document).ready(function () {
-            const userName = "{{ Auth::check() ? Auth::user()->name : 'Usuario' }}";
-            const homeRoute = "{{ route('home') }}";
+            const userName = @json(Auth::check() ? Auth::user()->name : 'Usuario');
+            const homeRoute = @json(route('home'));
 
             const steps = [
                 { main: "Iniciando sistema",       sub: "Cargando configuraciones..." },
@@ -390,7 +530,7 @@
                 duration: 0.3, y: -10, opacity: 0, ease: "power2.in",
                 onComplete: () => {
                     $("#mainText").text("¡Bienvenido, " + userName + "!")
-                                  .css("color", "var(--azul)");
+                                  .css("color", "var(--primary-mid)");
                     $("#subText").text("Accediendo al panel principal");
                 }
             })
@@ -399,16 +539,31 @@
             });
 
             // 8. Salida hacia home
-            tl.to(".splash-wrapper", {
-                duration: 0.9,
-                opacity: 0,
-                scale: 1.04,
-                ease: "power2.inOut",
-                delay: 0.6,
-                onComplete: () => {
-                    window.location.href = homeRoute;
-                }
-            });
+            if ('CSSViewTransitionRule' in window) {
+                // Con transición: todo se desvanece menos el logo,
+                // que "vuela" al header del home
+                tl.to([".top-accent", ".bg-circle", ".loader-wrapper", ".splash-footer"], {
+                    duration: 0.45,
+                    opacity: 0,
+                    ease: "power2.in",
+                    delay: 0.6,
+                    onComplete: () => {
+                        window.location.href = homeRoute;
+                    }
+                });
+            } else {
+                // Sin transición (Firefox): salida de siempre
+                tl.to(".splash-wrapper", {
+                    duration: 0.9,
+                    opacity: 0,
+                    scale: 1.04,
+                    ease: "power2.inOut",
+                    delay: 0.6,
+                    onComplete: () => {
+                        window.location.href = homeRoute;
+                    }
+                });
+            }
         });
     </script>
 </body>

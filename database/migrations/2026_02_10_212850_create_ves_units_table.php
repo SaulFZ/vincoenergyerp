@@ -26,6 +26,8 @@ return new class extends Migration
             $table->string('vehicle_type')->nullable();
             // MARCA
             $table->string('brand')->nullable();
+
+            $table->string('vehicle_model')->nullable();
             // MODELO (Año)
             $table->string('model_year')->nullable();
             // NUMERO DE SERIE (Mayúsculas)

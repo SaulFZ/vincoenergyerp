@@ -72,14 +72,30 @@
 
     {{-- CSS de cada vista hija --}}
     @stack('styles')
+
+    {{-- Va después de los CSS: así el navegador lee a tiempo la transición --}}
+    <script>
+        // Si el navegador cancela una transición entre páginas, la página carga normal
+        // sin animación: evitamos que ese aviso salga como error rojo en la consola
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'InvalidStateError' && /Transition was aborted/.test(r.message)) e.preventDefault();
+        });
+        ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (e) => {
+            const vt = e.viewTransition;
+            if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
+        }));
+    </script>
 </head>
 
 <body>
     <header class="header-main">
         <div class="logo-container">
-            <a href="{{ url('/') }}" class="logo-wrapper" title="Volver al inicio">
+            <a href="{{ route('home') }}" class="logo-wrapper" title="Volver al inicio">
                 <span class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
+                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy" class="logo-full">
+                    {{-- Logo pequeño para pantallas pequeñas (el mismo del menú contraído del home) --}}
+                    <img src="{{ asset('assets/img/logo.png') }}" alt="Vinco Energy" class="logo-mini">
                 </span>
             </a>
         </div>

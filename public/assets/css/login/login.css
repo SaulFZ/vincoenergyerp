@@ -1,14 +1,27 @@
-/* --- VARIABLES --- */
+/* ==========================================================
+   LOGIN (login.css)
+   Misma paleta y nombres que home.css. El :root solo lleva colores;
+   textos e iconos van directo en cada regla.
+   ========================================================== */
 :root {
-    --azul-oscuro: #1a2a5f;
-    --azul: #334c95;
-    --naranja: #d67e29;
-    --naranja-claro: #ff9d42;
-    --blanco: #ffffff;
-    --gris-input: #f8fafc;
-    --gris-borde: #e2e8f0;
-    --texto: #334155;
-    --icono-color: #94a3b8;
+    /* ── TONOS PRINCIPALES (Azul marino predominante) ── */
+    --primary-darker: #111c42;                      /* Más oscuro que #1a2a5f (hovers profundos) */
+    --primary-dark: #1a2a5f;                        /* Azul oscuro (títulos, textos principales) */
+    --primary-mid: #2c4285;                         /* Azul medio (botones, iconos activos) */
+    --primary-bright: #3b57bd;                      /* Azul claro (focus, resaltados) */
+    --primary-light: #f4f7fe;                       /* Fondo claro */
+
+    /* ── TONOS SECUNDARIOS (Naranja institucional) ── */
+    --secondary-dark: #b4641b;                      /* Naranja oscuro */
+    --secondary-medium: #d67e29;                    /* Naranja principal */
+    --secondary-light: #e59a50;                     /* Naranja claro */
+    --secondary-lighter: #f9ecdf;                   /* Naranja muy claro */
+
+    /* ── SUPERFICIES Y BORDES ── */
+    --surface: #ffffff;                             /* Blanco */
+    --surface-alt: #f4f7fe;                         /* Fondos alternos e inputs */
+    --surface-muted: #e2e8f0;                       /* Bordes y divisores */
+    --surface-dark: #1a2a5f;                        /* Superficies oscuras */
 }
 
 * {
@@ -23,12 +36,12 @@ body {
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    color: var(--texto);
+    color: #334155;
     margin: 0;
     padding: 20px;
     position: relative;
     overflow: hidden;
-    background-color: var(--blanco); /* Fondo mientras carga el video */
+    background-color: var(--surface); /* Fondo mientras carga el video */
 }
 
 /* --- VIDEO BACKGROUND --- */
@@ -88,7 +101,7 @@ body {
 }
 
 h2 {
-    color: var(--azul-oscuro);
+    color: var(--primary-dark);
     font-weight: 700;
     font-size: 24px;
     margin-bottom: 8px;
@@ -111,7 +124,7 @@ p.subtitle {
 .input-group label {
     font-size: 12px;
     font-weight: 700;
-    color: var(--azul-oscuro);
+    color: var(--primary-dark);
     margin-bottom: 8px;
     display: block;
     margin-left: 5px;
@@ -123,15 +136,15 @@ p.subtitle {
     position: relative;
     border-radius: 8px;
     overflow: hidden;
-    background-color: var(--gris-input);
-    border: 1px solid var(--gris-borde);
+    background-color: var(--surface-alt);
+    border: 1px solid var(--surface-muted);
     transition: all 0.3s ease;
 }
 
 /* Efecto focus en AZUL */
 .field-wrapper:focus-within {
-    background-color: var(--blanco);
-    border-color: var(--azul);
+    background-color: var(--surface);
+    border-color: var(--primary-mid);
     box-shadow: 0 0 0 4px rgba(51, 76, 149, 0.15);
 }
 
@@ -141,7 +154,7 @@ p.subtitle {
     background-color: transparent;
     border: none;
     font-size: 14px;
-    color: var(--texto);
+    color: #334155;
     outline: none;
     transition: all 0.2s ease;
     font-weight: 500;
@@ -159,9 +172,9 @@ p.subtitle {
     height: 100%;
     width: 55px;
     background-color: rgba(0, 0, 0, 0.04);
-    border-right: 1px solid var(--gris-borde);
+    border-right: 1px solid var(--surface-muted);
     font-size: 16px;
-    color: var(--icono-color);
+    color: #94a3b8;
     /* Forzamos a FontAwesome a comportarse como un contenedor flex centrado */
     display: flex !important;
     align-items: center !important;
@@ -175,9 +188,9 @@ p.subtitle {
 .custom-input:focus + .input-icon,
 .custom-input.has-content + .input-icon,
 input:-webkit-autofill + .input-icon {
-    background-color: var(--azul);
-    border-right-color: var(--azul);
-    color: var(--blanco) !important;
+    background-color: var(--primary-mid);
+    border-right-color: var(--primary-mid);
+    color: var(--surface) !important;
 }
 
 input:-webkit-autofill,
@@ -194,7 +207,7 @@ input:-webkit-autofill:active {
     right: 15px;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--icono-color);
+    color: #94a3b8;
     cursor: pointer;
     transition: color 0.3s;
     z-index: 10;
@@ -202,19 +215,19 @@ input:-webkit-autofill:active {
 
 /* Ojo en Naranja al hacer hover o focus */
 .toggle-pass:hover {
-    color: var(--naranja);
+    color: var(--secondary-medium);
 }
 
 .field-wrapper:focus-within .toggle-pass {
-    color: var(--naranja);
+    color: var(--secondary-medium);
 }
 
 /* --- BOTÓN --- */
 .btn-login {
     width: 100%;
     padding: 15px;
-    background: linear-gradient(135deg, var(--azul) 0%, var(--azul-oscuro) 100%);
-    color: var(--blanco);
+    background: linear-gradient(135deg, var(--primary-mid) 0%, var(--primary-dark) 100%);
+    color: var(--surface);
     border: none;
     border-radius: 10px;
     font-size: 15px;
@@ -271,7 +284,7 @@ input:-webkit-autofill:active {
     align-items: center;
     gap: 8px;
     font-size: 13px;
-    color: var(--naranja-claro);
+    color: var(--secondary-light);
     text-decoration: none;
     font-weight: 600;
     transition: color 0.2s;
@@ -279,7 +292,7 @@ input:-webkit-autofill:active {
 }
 
 .forgot-link:hover {
-    color: var(--naranja);
+    color: var(--secondary-medium);
 }
 
 /* --- COPYRIGHT FOOTER --- */
@@ -298,12 +311,12 @@ div:where(.swal2-container) div:where(.swal2-popup) {
 }
 
 div:where(.swal2-title) {
-    color: var(--azul-oscuro) !important;
+    color: var(--primary-dark) !important;
     font-family: 'Montserrat', sans-serif !important;
 }
 
 .swal2-confirm {
-    background: var(--azul) !important;
+    background: var(--primary-mid) !important;
     box-shadow: none !important;
 }
 
@@ -326,6 +339,114 @@ div:where(.swal2-title) {
     font-size: 20px;
     border: 1px solid #ddd;
     border-radius: 8px;
-    color: var(--azul-oscuro);
+    color: var(--primary-dark);
     background: #f8fafc;
+}
+
+/* ==========================================================
+   TRANSICIONES ENTRE PÁGINAS (login · splash · home · módulos)
+   Este bloque va IGUAL en login.css, splash, home.css y module.css.
+   Chrome/Edge 126+ y Safari 18.2+. En Firefox se navega normal.
+
+   Nombres que "viajan" entre páginas:
+     vc-logo        → logo (login → splash → home ↔ módulos)
+     vc-header      → barra superior (home ↔ módulos)
+     vc-sidebar     → menú lateral (solo home)
+     vc-module-nav  → nav de los módulos (solo módulos)
+   ========================================================== */
+@view-transition {
+    navigation: auto;
+}
+
+/* Duración base de todo lo que viaja */
+::view-transition-group(*) {
+    animation-duration: 0.38s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Contenido: la página vieja se va rápido y la nueva sube suave */
+::view-transition-old(root) {
+    animation: vc-fade-out 0.16s ease-in both;
+}
+
+::view-transition-new(root) {
+    animation: vc-fade-up 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+}
+
+/* Logo: viaja un poco más lento para que se note, sin deformarse */
+::view-transition-group(vc-logo) {
+    animation-duration: 0.55s;
+}
+
+::view-transition-old(vc-logo),
+::view-transition-new(vc-logo) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Header: baja desde arriba si la página anterior no tenía (splash) */
+::view-transition-new(vc-header):only-child {
+    animation: vc-slide-down 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+::view-transition-old(vc-header):only-child {
+    animation: vc-fade-out 0.2s ease-in both;
+}
+
+/* Menú lateral del home: sale y entra por la izquierda */
+::view-transition-old(vc-sidebar):only-child {
+    animation: vc-slide-out-left 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(vc-sidebar):only-child {
+    animation: vc-slide-in-left 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Nav de los módulos: aparece deslizándose desde el logo */
+::view-transition-old(vc-module-nav):only-child {
+    animation: vc-fade-out 0.14s ease-in both;
+}
+
+::view-transition-new(vc-module-nav):only-child {
+    animation: vc-nav-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+}
+
+@keyframes vc-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes vc-fade-up {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes vc-slide-down {
+    from { transform: translateY(-100%); }
+}
+
+@keyframes vc-slide-out-left {
+    to { transform: translateX(-100%); }
+}
+
+@keyframes vc-slide-in-left {
+    from { transform: translateX(-100%); }
+}
+
+@keyframes vc-nav-in {
+    from { opacity: 0; transform: translateX(-16px); }
+}
+
+/* Accesibilidad: sin animaciones si el usuario lo pide */
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+/* --- Nombre de transición (solo login) ---
+   El logo solo "viaja" al salir hacia el splash (clase .is-leaving del JS) */
+.login-wrapper.is-leaving .logo-img {
+    view-transition-name: vc-logo;
 }

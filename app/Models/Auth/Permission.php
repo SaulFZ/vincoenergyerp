@@ -2,6 +2,7 @@
 
 namespace App\Models\Auth;
 
+use App\Models\User; // Quita esta línea solo si User también está en App\Models\Auth
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -13,10 +14,9 @@ class Permission extends Model
 
     protected $fillable = [
         'name',
-        'description'
+        'description',
+        'system_name',
     ];
-
-    protected $dates = ['deleted_at'];
 
     /**
      * Formatea el nombre del permiso para mostrarlo de manera legible
@@ -31,8 +31,8 @@ class Permission extends Model
      * Relación con usuarios que tienen este permiso directamente
      */
     public function users()
-{
-    return $this->belongsToMany(User::class, 'user_direct_permissions')
-                ->withTimestamps();
-}
+    {
+        return $this->belongsToMany(User::class, 'user_direct_permissions')
+                    ->withTimestamps();
+    }
 }

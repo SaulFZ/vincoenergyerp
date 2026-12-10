@@ -1,5 +1,3 @@
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
 @php
     // Ejemplo de cómo podrías pasar el conteo de notificaciones desde el backend
     $notificationCount = 3;
@@ -15,6 +13,9 @@
 
     // Asegurarse de tener la variable $employee si está autenticado
     $employee = Auth::check() && Auth::user()->employee ? Auth::user()->employee : null;
+
+    // Primer nombre (para el modal de cerrar sesión)
+    $firstName = Auth::check() ? (explode(' ', trim((string) Auth::user()->name))[0] ?? '') : '';
 
     // ✅ LÓGICA DE DETECCIÓN INTELIGENTE (Esquivando el choque de nombres)
     $areaName = null;
@@ -89,6 +90,9 @@
         --color-primary-male-dark: #0756b0;
         --color-primary-female: #D81B60;
         --color-primary-female-dark: #AD1457;
+
+        /* Fondo oscuro detrás de los modales (un solo tono, sin desenfoque) */
+        --color-overlay: rgba(0, 0, 0, 0.55);
         --color-neutral-hover: #e9ecef;
         --color-neutral-text: #343a40;
         --color-online: #28a745;
@@ -112,9 +116,8 @@
         font-family: "Poppins", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
     }
 
-    /* --- Icono de Notificación / Icono de Inicio --- */
-    .notification-icon,
-    .home-icon {
+    /* --- Icono de Notificación --- */
+    .notification-icon {
         width: 44px;
         height: 44px;
         border-radius: 50%;
@@ -130,8 +133,7 @@
         box-shadow: var(--sombra);
     }
 
-    .notification-icon:hover,
-    .home-icon:hover {
+    .notification-icon:hover {
         background: var(--color-light);
         color: var(--color-dark);
         transform: scale(1.05);
@@ -177,6 +179,11 @@
     .user-profile:hover {
         background: var(--color-light);
         box-shadow: var(--sombra-intensa);
+    }
+
+    .user-profile:focus-visible {
+        outline: 2px solid var(--color-dark);
+        outline-offset: 2px;
     }
 
     /* Contenedor para foto y estado */
@@ -236,139 +243,203 @@
         min-width: 0;
     }
 
-    /* --- Dropdown --- */
+    /* Flecha de la pastilla: gira cuando el menú está abierto */
+    .user-caret {
+        flex-shrink: 0;
+        font-size: 0.7rem;
+        color: var(--color-secondary);
+        transition: transform 0.25s ease, color 0.25s ease;
+    }
+
+    .user-profile[aria-expanded="true"] .user-caret {
+        transform: rotate(180deg);
+        color: var(--color-dark);
+    }
+
+    /* --- Dropdown: blanco y negro (sirve igual en cualquier módulo);
+           el rojo solo para "Cerrar sesión" --- */
     .user-dropdown {
         position: absolute;
         top: 100%;
         right: 0;
-        margin-top: 10px;
-        background: white;
-        box-shadow: var(--sombra-dropdown);
-        border-radius: var(--border-radius);
-        width: 320px;
-        padding: 0;
-        display: none;
-        border: 1px solid #e1e5e9;
         z-index: 1001;
+        width: 290px;
+        margin-top: 12px;
+        padding: 0;
         overflow: hidden;
-        transform-origin: top right;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        background: white;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.14);
         color: var(--color-dark);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(-8px) scale(0.97);
+        transform-origin: top right;
+        transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.2s;
     }
 
     .user-dropdown.active {
-        display: block;
-        animation: dropdownSlide 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
     }
 
     .dropdown-header {
-        padding: 15px 20px;
         display: flex;
         align-items: center;
-        gap: 15px;
-        background: #f4f6f9;
-        border-bottom: 1px solid #e1e5e9;
+        gap: 12px;
+        padding: 16px 16px 14px;
+        border-bottom: 1px solid #f1f3f5;
+        background: white;
+        color: var(--color-dark);
     }
 
     .dropdown-photo {
-        width: 50px;
-        height: 50px;
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
         border-radius: 50%;
         object-fit: cover;
-        border: 3px solid white;
-        box-shadow: var(--sombra);
+        border: 2px solid white;
+        box-shadow: 0 0 0 1px #e5e7eb, 0 4px 10px rgba(0, 0, 0, 0.1);
         opacity: 0;
     }
 
     .dropdown-icon {
-        width: 50px;
-        height: 50px;
-        border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
         background: var(--color-secondary);
         color: white;
         font-size: 20px;
-        box-shadow: var(--sombra);
-        flex-shrink: 0;
+    }
+
+    .dropdown-user-info {
+        flex: 1;
+        min-width: 0;
     }
 
     .dropdown-username {
-        font-weight: 700;
-        font-size: 15px;
         overflow: hidden;
+        font-size: 14.5px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: #212529;
         white-space: nowrap;
         text-overflow: ellipsis;
     }
 
     .dropdown-email {
-        font-size: 13px;
-        color: var(--color-secondary);
         overflow: hidden;
+        margin-top: 2px;
+        font-size: 12.5px;
+        color: var(--color-secondary);
         white-space: nowrap;
         text-overflow: ellipsis;
     }
 
-    .dropdown-user-info {
-        min-width: 0;
-        flex: 1;
+    .dropdown-menu-list {
+        padding: 8px;
     }
 
     .dropdown-divider {
         height: 1px;
-        background: #e9ecef;
-        margin: 5px 0;
+        margin: 6px 8px;
+        background: #f1f3f5;
     }
 
     .dropdown-item {
-        padding: 12px 20px;
-        cursor: pointer;
-        transition: var(--transicion);
         display: flex;
         align-items: center;
-        font-size: 14px;
-        text-decoration: none;
-        color: var(--color-neutral-text);
+        gap: 12px;
         width: 100%;
-        background: none;
+        padding: 9px 10px;
         border: none;
-        text-align: left;
-    }
-
-    .dropdown-item:hover {
-        background: var(--color-neutral-hover);
+        border-radius: 10px;
+        background: none;
         color: var(--color-neutral-text);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background 0.2s ease, color 0.2s ease;
     }
 
-    .dropdown-item i {
-        margin-right: 12px;
-        width: 18px;
-        text-align: center;
-        font-size: 15px;
-        color: var(--color-secondary);
-        transition: var(--transicion);
-    }
-
-    .dropdown-item:hover i {
+    .dropdown-item-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: #f1f3f5;
         color: var(--color-dark);
+        font-size: 14px;
+        transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
     }
 
-    .logout {
-        color: var(--color-danger) !important;
-        border-top: 1px solid #e9ecef;
+    .dropdown-item-text {
+        flex: 1;
     }
 
-    .logout i {
-        color: var(--color-danger) !important;
+    .dropdown-item-arrow {
+        font-size: 11px;
+        color: #adb5bd;
+        opacity: 0;
+        transform: translateX(-4px);
+        transition: opacity 0.2s ease, transform 0.2s ease;
     }
 
-    .logout:hover {
-        background: var(--color-danger) !important;
-        color: white !important;
+    .dropdown-item:hover,
+    .dropdown-item:focus-visible {
+        outline: none;
+        background: #f8f9fa;
+        color: #212529;
     }
 
-    .logout:hover i {
-        color: white !important;
+    .dropdown-item:hover .dropdown-item-icon,
+    .dropdown-item:focus-visible .dropdown-item-icon {
+        background: var(--color-dark);
+        color: white;
+    }
+
+    .dropdown-item:hover .dropdown-item-arrow,
+    .dropdown-item:focus-visible .dropdown-item-arrow {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    /* Cerrar sesión: rojo */
+    .dropdown-item.logout {
+        color: var(--color-danger);
+    }
+
+    .dropdown-item.logout .dropdown-item-icon {
+        background: rgba(220, 53, 69, 0.1);
+        color: var(--color-danger);
+    }
+
+    .dropdown-item.logout:hover,
+    .dropdown-item.logout:focus-visible {
+        background: rgba(220, 53, 69, 0.07);
+        color: #c82333;
+    }
+
+    .dropdown-item.logout:hover .dropdown-item-icon,
+    .dropdown-item.logout:focus-visible .dropdown-item-icon {
+        background: var(--color-danger);
+        color: white;
+        transform: translateX(2px);
     }
 
     /* ==========================================================================
@@ -404,7 +475,7 @@
         left: 0;
         width: 100%;
         height: 100%;
-        background-color: rgba(0, 0, 0, 0.6);
+        background-color: var(--color-overlay);
     }
 
     .profile-modal-container {
@@ -629,99 +700,162 @@
         color: rgba(255, 255, 255, 0.9);
     }
 
+    /* --- Columna derecha: Detalles laborales / Información personal --- */
     .profile-main {
         flex-grow: 1;
-        padding: 40px;
+        padding: 34px 34px 30px;
         overflow-y: auto;
         max-height: 90vh;
         box-sizing: border-box;
+        background: #fafbfc;
     }
 
+    /* Título de sección: ícono en cuadrito + texto + línea */
     .profile-modal-title {
-        font-size: 1.5rem;
-        font-weight: 600;
-        margin-bottom: 20px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid #e9ecef;
         display: flex;
         align-items: center;
-        gap: 10px;
-        color: var(--color-primary-male-dark);
-        margin-top: 25px;
+        gap: 12px;
+        margin: 28px 0 14px;
+        padding: 0;
+        border: none;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: #212529;
     }
 
     .profile-main h2:first-child {
         margin-top: 0;
     }
 
-    .profile-modal-title i {
-        font-size: 1.3rem;
+    .profile-modal-title::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        margin-left: 4px;
+        background: #e9ecef;
     }
 
-    .profile-modal.theme-female .profile-main .profile-modal-title {
-        color: var(--color-primary-female-dark);
+    .profile-title-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: rgba(15, 93, 182, 0.1);
+        color: var(--color-primary-male);
+        font-size: 0.95rem;
     }
 
+    .profile-modal.theme-female .profile-title-icon {
+        background: rgba(216, 27, 96, 0.1);
+        color: var(--color-primary-female);
+    }
+
+    /* Tarjetas de datos */
     .profile-info-grid {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 20px;
-        margin-bottom: 20px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .profile-info-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+        padding: 12px 14px;
+        border: 1px solid #edf0f3;
+        border-radius: 12px;
+        background: white;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+
+    .profile-info-item:hover {
+        border-color: rgba(15, 93, 182, 0.3);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+        transform: translateY(-1px);
+    }
+
+    .profile-modal.theme-female .profile-info-item:hover {
+        border-color: rgba(216, 27, 96, 0.3);
     }
 
     .profile-info-item.full-width {
         grid-column: 1 / -1;
     }
 
-    .profile-info-label {
-        font-size: 0.75rem;
-        color: var(--color-secondary);
-        font-weight: 600;
-        margin-bottom: 8px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
+    .profile-info-icon {
         display: flex;
         align-items: center;
-        gap: 8px;
-    }
-
-    .profile-info-label i {
-        width: 16px;
-        text-align: center;
-        font-size: 0.9rem;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: #f4f6f9;
         color: var(--color-primary-male);
+        font-size: 0.95rem;
     }
 
-    .profile-modal.theme-female .profile-main .profile-info-label i {
+    .profile-modal.theme-female .profile-info-icon {
         color: var(--color-primary-female);
     }
 
+    .profile-info-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .profile-info-label {
+        margin-bottom: 2px;
+        font-size: 0.68rem;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: var(--color-secondary);
+    }
+
     .profile-info-value {
-        font-size: 1rem;
-        color: var(--color-dark);
-        font-weight: 500;
-        padding: 12px 15px;
-        background: var(--color-light);
-        border-radius: var(--border-radius);
-        min-height: 45px;
-        display: flex;
-        align-items: center;
-        transition: var(--transicion);
-        border-left: 4px solid var(--color-primary-male);
-    }
-
-    .profile-modal.theme-female .profile-main .profile-info-value {
-        border-left: 4px solid var(--color-primary-female);
-    }
-
-    .profile-info-value:hover {
-        background: #e9ecef;
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        overflow: hidden;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #212529;
+        white-space: nowrap;
+        text-overflow: ellipsis;
     }
 
     .profile-info-value.empty {
-        color: var(--color-secondary);
+        font-weight: 500;
         font-style: italic;
+        color: var(--color-secondary);
+    }
+
+    /* Estado laboral como insignia */
+    .profile-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 12px;
+        border-radius: 999px;
+        background: #f1f3f5;
+        color: var(--color-secondary);
+        font-size: 0.85rem;
+        font-weight: 600;
+        font-style: normal;
+    }
+
+    .profile-status.is-active {
+        background: rgba(40, 167, 69, 0.12);
+        color: #1e7e34;
+    }
+
+    .profile-status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: currentColor;
     }
 
     .profile-main-placeholder {
@@ -837,23 +971,390 @@
     }
 
     /* ==========================================================================
+       MODAL DE CERRAR SESIÓN (HTML propio, sin librería)
+       Blanco y negro (sirve en cualquier módulo); rojo solo para la acción de salir
+     ========================================================================== */
+    .logout-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 1004;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.25s ease, visibility 0.25s ease;
+        font-family: "Poppins", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    .logout-modal.active {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .logout-modal-backdrop {
+        position: absolute;
+        inset: 0;
+        background: var(--color-overlay);
+    }
+
+    .logout-modal-card {
+        position: relative;
+        width: 100%;
+        max-width: 420px;
+        overflow: hidden;
+        border-radius: 18px;
+        background: white;
+        text-align: left;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.04);
+        opacity: 0;
+        transform: translateY(24px) scale(0.94);
+        transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+    }
+
+    .logout-modal.active .logout-modal-card {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+
+    /* Salida: se encoge y se desvanece */
+    .logout-modal.active.is-closing {
+        opacity: 0;
+    }
+
+    .logout-modal.active.is-closing .logout-modal-card {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+        transition: transform 0.2s ease-in, opacity 0.2s ease-in;
+    }
+
+    /* --- Cuerpo --- */
+    .logout-modal-body {
+        padding: 26px 26px 22px;
+    }
+
+    .logout-modal-x {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: #868e96;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: background 0.2s ease, color 0.2s ease, transform 0.25s ease;
+    }
+
+    .logout-modal-x:hover {
+        background: #f1f3f5;
+        color: #212529;
+        transform: rotate(90deg);
+    }
+
+    /* Ícono rojo de "salir" con una onda suave */
+    .logout-modal-icon {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 52px;
+        height: 52px;
+        margin-bottom: 18px;
+        border-radius: 14px;
+        background: rgba(220, 53, 69, 0.1);
+        color: var(--color-danger);
+        font-size: 1.25rem;
+        transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .logout-modal-icon::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border: 2px solid rgba(220, 53, 69, 0.35);
+        border-radius: 14px;
+        opacity: 0;
+    }
+
+    .logout-modal.active .logout-modal-icon::after {
+        animation: lmRipple 2s ease-out 0.6s infinite;
+    }
+
+    .logout-modal.active .logout-modal-icon i {
+        animation: lmNudge 1.6s ease-in-out 1s infinite;
+    }
+
+    .logout-modal-title {
+        margin: 0 0 6px;
+        padding-right: 28px;
+        font-size: 1.15rem;
+        font-weight: 700;
+        line-height: 1.35;
+        color: #212529;
+    }
+
+    .logout-modal-text {
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.6;
+        color: var(--color-secondary);
+    }
+
+    /* --- Pie con los botones --- */
+    .logout-modal-footer {
+        position: relative;
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        padding: 16px 26px;
+        border-top: 1px solid #f1f3f5;
+        background: #f8f9fa;
+    }
+
+    .logout-modal-footer button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 42px;
+        padding: 0 18px;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease, opacity 0.2s ease;
+    }
+
+    .logout-modal-footer button:active {
+        transform: scale(0.97);
+    }
+
+    .logout-btn-cancel {
+        border: 1px solid #dee2e6;
+        background: white;
+        color: #212529;
+    }
+
+    .logout-btn-cancel:hover {
+        border-color: #ced4da;
+        background: #f1f3f5;
+    }
+
+    .logout-btn-confirm {
+        border: none;
+        background: linear-gradient(135deg, #e04352 0%, #c82333 100%);
+        color: white;
+        box-shadow: 0 6px 16px rgba(220, 53, 69, 0.3);
+    }
+
+    .logout-btn-confirm:hover {
+        box-shadow: 0 8px 20px rgba(220, 53, 69, 0.42);
+        transform: translateY(-1px);
+    }
+
+    .logout-btn-cancel:focus-visible,
+    .logout-modal-x:focus-visible {
+        outline: 2px solid #212529;
+        outline-offset: 2px;
+    }
+
+    .logout-btn-confirm:focus-visible {
+        outline: 2px solid var(--color-danger);
+        outline-offset: 2px;
+    }
+
+    /* Entrada escalonada: ícono, título, texto y pie */
+    .logout-modal .lm-step {
+        opacity: 0;
+    }
+
+    .logout-modal.active .lm-step {
+        animation: lmFadeUp 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+
+    .logout-modal.active .lm-step-1 { animation-delay: 0.08s; }
+    .logout-modal.active .lm-step-2 { animation-delay: 0.14s; }
+    .logout-modal.active .lm-step-3 { animation-delay: 0.2s; }
+    .logout-modal.active .lm-step-4 { animation-delay: 0.26s; }
+
+    /* --- Estado "cerrando sesión" --- */
+    .logout-spinner {
+        display: none;
+        width: 16px;
+        height: 16px;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: lmSpin 0.7s linear infinite;
+    }
+
+    .logout-modal.is-loading .logout-spinner {
+        display: inline-block;
+    }
+
+    .logout-modal.is-loading .logout-confirm-icon {
+        display: none;
+    }
+
+    .logout-modal.is-loading .logout-btn-cancel,
+    .logout-modal.is-loading .logout-modal-x {
+        opacity: 0.4;
+        pointer-events: none;
+    }
+
+    .logout-modal.is-loading .logout-btn-confirm {
+        pointer-events: none;
+    }
+
+    /* El ícono se pone rojo sólido y la flecha "sale" */
+    .logout-modal.is-loading .logout-modal-icon {
+        background: var(--color-danger);
+        color: white;
+    }
+
+    .logout-modal.is-loading .logout-modal-icon i {
+        animation: lmExit 0.5s ease-in forwards;
+    }
+
+    /* Cuando la flecha sale, aparece un spinner blanco en su lugar */
+    .logout-icon-spinner {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border: 2.5px solid rgba(255, 255, 255, 0.35);
+        border-top-color: white;
+        border-radius: 50%;
+        opacity: 0;
+    }
+
+    .logout-modal.is-loading .logout-icon-spinner {
+        animation: lmSpin 0.7s linear infinite, lmFadeIn 0.2s ease 0.4s forwards;
+    }
+
+    /* Barra de progreso en la orilla de arriba del pie */
+    .logout-progress {
+        position: absolute;
+        top: -1px;
+        left: 0;
+        width: 100%;
+        height: 3px;
+        background: linear-gradient(90deg, #e04352 0%, #c82333 100%);
+        transform: scaleX(0);
+        transform-origin: left;
+    }
+
+    .logout-modal.is-loading .logout-progress {
+        animation: lmProgress 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    /* Cambio de texto suave */
+    .logout-modal-title.is-swapping,
+    .logout-modal-text.is-swapping {
+        animation: lmSwap 0.35s ease both;
+    }
+
+    @keyframes lmFadeUp {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes lmRipple {
+        0% { opacity: 0.7; transform: scale(1); }
+        100% { opacity: 0; transform: scale(1.35); }
+    }
+
+    @keyframes lmNudge {
+        0%, 60%, 100% { transform: translateX(0); }
+        30% { transform: translateX(3px); }
+    }
+
+    @keyframes lmExit {
+        0% { transform: translateX(0); opacity: 1; }
+        45% { transform: translateX(-3px); opacity: 1; }
+        100% { transform: translateX(24px); opacity: 0; }
+    }
+
+    @keyframes lmProgress {
+        to { transform: scaleX(1); }
+    }
+
+    @keyframes lmSwap {
+        0% { opacity: 0; transform: translateY(6px); }
+        100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes lmSpin {
+        to { transform: rotate(360deg); }
+    }
+
+    @keyframes lmFadeIn {
+        to { opacity: 1; }
+    }
+
+    /* Celular: botones a todo lo ancho, uno arriba del otro (salir primero) */
+    @media (max-width: 480px) {
+        .logout-modal-card {
+            border-radius: 16px;
+        }
+
+        .logout-modal-body {
+            padding: 22px 20px 18px;
+        }
+
+        .logout-modal-footer {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 8px;
+            padding: 14px 20px 18px;
+        }
+
+        .logout-btn-confirm {
+            order: -1;
+        }
+
+        .logout-modal-footer button {
+            width: 100%;
+            min-height: 48px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .logout-modal,
+        .logout-modal-card,
+        .user-dropdown {
+            transition: none !important;
+        }
+
+        .logout-modal *,
+        .logout-modal *::before,
+        .logout-modal *::after {
+            animation: none !important;
+        }
+
+        .logout-modal .lm-step {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    /* ==========================================================================
        ANIMACIONES Y RESPONSIVE
      ========================================================================== */
     @keyframes pulse {
         0% { transform: scale(1); }
         50% { transform: scale(1.1); }
         100% { transform: scale(1); }
-    }
-
-    @keyframes dropdownSlide {
-        from {
-            opacity: 0;
-            transform: translateY(-5px) scale(0.98);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0) scale(1);
-        }
     }
 
     @media (max-width: 992px) {
@@ -886,18 +1387,18 @@
         }
 
         .profile-modal-title {
-            margin-top: 15px;
-            font-size: 1.4rem;
+            margin-top: 22px;
         }
 
         .profile-info-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 15px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
         }
     }
 
     @media (max-width: 768px) {
-        .user-name { display: none; }
+        .user-name,
+        .user-caret { display: none; }
         .user-profile { padding: 4px 6px 4px 4px; }
         .user-dropdown {
             width: 90vw;
@@ -908,17 +1409,12 @@
         .profile-modal-container { width: 100%; }
         .profile-info-grid {
             grid-template-columns: 1fr;
-            gap: 15px;
+            gap: 10px;
         }
     }
 
     @media (max-width: 480px) {
-        .dropdown-header {
-            flex-direction: column;
-            text-align: center;
-            padding: 15px;
-        }
-        .dropdown-user-info { text-align: center; }
+        .dropdown-header { padding: 16px; }
         .user-photo,
         .user-icon,
         .user-photo-status-container {
@@ -926,8 +1422,7 @@
             height: 35px;
             font-size: 1rem;
         }
-        .notification-icon,
-        .home-icon {
+        .notification-icon {
             width: 40px;
             height: 40px;
         }
@@ -944,10 +1439,6 @@
 </style>
 
 <div class="user-actions" data-gender="{{ $userGender }}">
-    <a href="{{ route('home') }}" class="home-icon" title="Ir a Inicio">
-        <i class="fas fa-home"></i>
-    </a>
-
     <div class="notification-icon" style="display: none;">
         <i class="fas fa-bell"></i>
         @if ($notificationCount > 0)
@@ -955,7 +1446,8 @@
         @endif
     </div>
 
-    <div class="user-profile" id="userDropdownBtn">
+    <div class="user-profile" id="userDropdownBtn" role="button" tabindex="0" aria-haspopup="true"
+        aria-expanded="false" aria-controls="userDropdown" title="Mi cuenta">
         @auth
             <div class="user-photo-status-container">
                 @if ($photoUrl)
@@ -974,6 +1466,7 @@
             </div>
             <div class="user-name">Usuario</div>
         @endauth
+        <i class="fas fa-chevron-down user-caret" aria-hidden="true"></i>
     </div>
 
     <div class="user-dropdown" id="userDropdown">
@@ -1001,20 +1494,60 @@
             @endauth
         </div>
 
-        <div class="dropdown-divider"></div>
+        <div class="dropdown-menu-list">
+            <button type="button" class="dropdown-item" id="profileBtn">
+                <span class="dropdown-item-icon"><i class="fas fa-user"></i></span>
+                <span class="dropdown-item-text">Mi perfil</span>
+                <i class="fas fa-chevron-right dropdown-item-arrow" aria-hidden="true"></i>
+            </button>
 
-        <a class="dropdown-item" id="profileBtn">
-            <i class="fas fa-user-circle"></i>
-            Mi perfil
-        </a>
+            <div class="dropdown-divider"></div>
 
+            <button type="button" class="dropdown-item logout" id="logoutBtn">
+                <span class="dropdown-item-icon"><i class="fas fa-sign-out-alt"></i></span>
+                <span class="dropdown-item-text">Cerrar sesión</span>
+                <i class="fas fa-chevron-right dropdown-item-arrow" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        {{-- El formulario real: se envía al confirmar en el modal --}}
         <form id="logoutForm" action="{{ route('logout') }}" method="POST" class="logout-form">
             @csrf
-            <button type="submit" class="dropdown-item logout">
-                <i class="fas fa-sign-out-alt"></i>
-                Cerrar sesión
-            </button>
         </form>
+    </div>
+</div>
+
+{{-- MODAL DE CERRAR SESIÓN --}}
+<div class="logout-modal" id="logoutModal" role="dialog" aria-modal="true" aria-hidden="true"
+    aria-labelledby="logoutModalTitle" aria-describedby="logoutModalText">
+    <div class="logout-modal-backdrop" data-logout-close></div>
+    <div class="logout-modal-card">
+        <button type="button" class="logout-modal-x" data-logout-close aria-label="Cerrar">
+            <i class="fas fa-times"></i>
+        </button>
+
+        <div class="logout-modal-body">
+            <div class="logout-modal-icon lm-step lm-step-1">
+                <i class="fas fa-sign-out-alt"></i>
+                <span class="logout-icon-spinner" aria-hidden="true"></span>
+            </div>
+            <h3 class="logout-modal-title lm-step lm-step-2" id="logoutModalTitle">
+                ¿Cerrar sesión{{ $firstName ? ', ' . $firstName : '' }}?
+            </h3>
+            <p class="logout-modal-text lm-step lm-step-3" id="logoutModalText">
+                Se cerrará tu sesión en este equipo y tendrás que volver a ingresar con tu usuario y contraseña.
+            </p>
+        </div>
+
+        <div class="logout-modal-footer logout-modal-actions lm-step lm-step-4">
+            <span class="logout-progress" aria-hidden="true"></span>
+            <button type="button" class="logout-btn-cancel" data-logout-close>Cancelar</button>
+            <button type="button" class="logout-btn-confirm" id="logoutConfirm">
+                <span class="logout-spinner" aria-hidden="true"></span>
+                <i class="fas fa-sign-out-alt logout-confirm-icon" aria-hidden="true"></i>
+                <span class="logout-confirm-label">Cerrar sesión</span>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -1088,95 +1621,84 @@
 
                     <div class="profile-main">
                         <h2 class="profile-modal-title">
-                            <i class="fas fa-user-tie"></i>
-                            Detalles Laborales
+                            <span class="profile-title-icon"><i class="fas fa-user-tie"></i></span>
+                            Detalles laborales
                         </h2>
 
                         <div class="profile-info-grid">
-                            <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="{{ $emailIcon }}"></i>
-                                    {{ $emailLabel }}
-                                </div>
-                                <div class="profile-info-value {{ $emailValue == 'No disponible' ? 'empty' : '' }}">
-                                    {{ $emailValue }}
-                                </div>
-                            </div>
-
-                            <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-phone"></i>
-                                    Teléfono
-                                </div>
-                                <div class="profile-info-value {{ !$employee->phone ? 'empty' : '' }}">
-                                    {{ $employee->phone ?? 'No disponible' }}
-                                </div>
-                            </div>
-
-                            <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-id-badge"></i>
-                                    Número de empleado
-                                </div>
-                                <div class="profile-info-value {{ !$employee->employee_number ? 'empty' : '' }}">
-                                    {{ $employee->employee_number ?? 'No disponible' }}
-                                </div>
-                            </div>
-
-                            <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-calendar-alt"></i>
-                                    Fecha de contratación
-                                </div>
-                                <div class="profile-info-value {{ !$employee->hire_date ? 'empty' : '' }}">
-                                    {{ $hireDateFormatted }}
-                                </div>
-                            </div>
-
                             <div class="profile-info-item full-width">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-briefcase"></i>
-                                    Estado laboral
+                                <span class="profile-info-icon"><i class="{{ $emailIcon }}"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">{{ $emailLabel }}</div>
+                                    <div class="profile-info-value {{ $emailValue == 'No disponible' ? 'empty' : '' }}" title="{{ $emailValue }}">{{ $emailValue }}</div>
                                 </div>
-                                <div class="profile-info-value {{ $employmentStatusFormatted == 'No disponible' ? 'empty' : '' }}">
-                                    {{ $employmentStatusFormatted }}
+                            </div>
+
+                            <div class="profile-info-item">
+                                <span class="profile-info-icon"><i class="fas fa-phone"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Teléfono</div>
+                                    <div class="profile-info-value {{ !$employee->phone ? 'empty' : '' }}">{{ $employee->phone ?? 'No disponible' }}</div>
+                                </div>
+                            </div>
+
+                            <div class="profile-info-item">
+                                <span class="profile-info-icon"><i class="fas fa-id-badge"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Número de empleado</div>
+                                    <div class="profile-info-value {{ !$employee->employee_number ? 'empty' : '' }}">{{ $employee->employee_number ?? 'No disponible' }}</div>
+                                </div>
+                            </div>
+
+                            <div class="profile-info-item">
+                                <span class="profile-info-icon"><i class="fas fa-calendar-alt"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Fecha de contratación</div>
+                                    <div class="profile-info-value {{ !$employee->hire_date ? 'empty' : '' }}">{{ $hireDateFormatted }}</div>
+                                </div>
+                            </div>
+
+                            <div class="profile-info-item">
+                                <span class="profile-info-icon"><i class="fas fa-briefcase"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Estado laboral</div>
+                                    <div class="profile-info-value">
+                                        <span class="profile-status {{ $employmentStatusFormatted === 'Activo' ? 'is-active' : '' }}">
+                                            <span class="profile-status-dot"></span>
+                                            {{ $employmentStatusFormatted }}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
                         <h2 class="profile-modal-title">
-                            <i class="fas fa-info-circle"></i>
-                            Información Personal
+                            <span class="profile-title-icon"><i class="fas fa-info-circle"></i></span>
+                            Información personal
                         </h2>
 
                         <div class="profile-info-grid">
                             <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-venus-mars"></i>
-                                    Género
-                                </div>
-                                <div class="profile-info-value {{ !$employee->gender ? 'empty' : '' }}">
-                                    {{ $employee->gender ?? 'No disponible' }}
+                                <span class="profile-info-icon"><i class="fas fa-venus-mars"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Género</div>
+                                    <div class="profile-info-value {{ !$employee->gender ? 'empty' : '' }}">{{ $employee->gender ?? 'No disponible' }}</div>
                                 </div>
                             </div>
 
                             <div class="profile-info-item">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-birthday-cake"></i>
-                                    Fecha de nacimiento
-                                </div>
-                                <div class="profile-info-value {{ !$employee->birth_date ? 'empty' : '' }}">
-                                    {{ $birthDateFormatted }}
+                                <span class="profile-info-icon"><i class="fas fa-birthday-cake"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Fecha de nacimiento</div>
+                                    <div class="profile-info-value {{ !$employee->birth_date ? 'empty' : '' }}">{{ $birthDateFormatted }}</div>
                                 </div>
                             </div>
 
                             <div class="profile-info-item full-width">
-                                <div class="profile-info-label">
-                                    <i class="fas fa-globe-americas"></i>
-                                    Nacionalidad
-                                </div>
-                                <div class="profile-info-value {{ !$employee->nationality ? 'empty' : '' }}">
-                                    {{ $employee->nationality ?? 'No disponible' }}
+                                <span class="profile-info-icon"><i class="fas fa-globe-americas"></i></span>
+                                <div class="profile-info-body">
+                                    <div class="profile-info-label">Nacionalidad</div>
+                                    <div class="profile-info-value {{ !$employee->nationality ? 'empty' : '' }}">{{ $employee->nationality ?? 'No disponible' }}</div>
                                 </div>
                             </div>
                         </div>
@@ -1251,6 +1773,13 @@
         const profilePhotoContainer = document.getElementById('profilePhotoContainer');
         const photoModal = document.getElementById('photoModal');
         const photoModalClose = document.getElementById('photoModalClose');
+        const logoutModalEl = document.getElementById('logoutModal');
+
+        // Los modales se mueven al <body>: así quedan encima de todo y el fondo
+        // oscuro cubre la página completa (dentro del header quedaban "atrapados")
+        [profileModal, photoModal, logoutModalEl].forEach((m) => {
+            if (m && m.parentElement !== document.body) document.body.appendChild(m);
+        });
 
         // LÓGICA DE GÉNERO DINÁMICO
         const userActions = document.querySelector('.user-actions');
@@ -1261,51 +1790,125 @@
         }
 
         // DROPDOWN
+        function setDropdown(open) {
+            if (!userDropdown || !userDropdownBtn) return;
+            userDropdown.classList.toggle('active', open);
+            userDropdownBtn.setAttribute('aria-expanded', String(open));
+        }
+
         if (userDropdownBtn && userDropdown) {
             userDropdownBtn.addEventListener('click', function(e) {
                 e.stopPropagation();
-                userDropdown.classList.toggle('active');
+                setDropdown(!userDropdown.classList.contains('active'));
+            });
+
+            // Con teclado: Enter o Espacio abren el menú
+            userDropdownBtn.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setDropdown(!userDropdown.classList.contains('active'));
+                }
             });
 
             document.addEventListener('click', function(e) {
                 if (!userDropdown.contains(e.target) && !userDropdownBtn.contains(e.target)) {
-                    userDropdown.classList.remove('active');
+                    setDropdown(false);
                 }
             });
 
             document.addEventListener('keydown', function(e) {
                 if (e.key === 'Escape' && userDropdown.classList.contains('active')) {
-                    userDropdown.classList.remove('active');
+                    setDropdown(false);
                 }
             });
         }
 
-        // ALERTA DE CERRAR SESIÓN
+        // CERRAR SESIÓN (modal propio, con los colores del home)
         const logoutForm = document.getElementById('logoutForm');
-        if (logoutForm) {
-            logoutForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                Swal.fire({
-                    title: 'Cerrando sesión...',
-                    html: 'Por favor espere un momento.',
-                    icon: 'info',
-                    timer: 2000,
-                    timerProgressBar: true,
-                    showConfirmButton: false,
-                    allowOutsideClick: false,
-                    allowEscapeKey: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                        setTimeout(() => {
-                            logoutForm.submit();
-                        }, 1000);
-                    }
-                });
-            });
+        const logoutBtn = document.getElementById('logoutBtn');
+        const logoutModal = document.getElementById('logoutModal');
+        const logoutConfirm = document.getElementById('logoutConfirm');
+
+        let logoutCloseTimer;
+
+        function openLogoutModal() {
+            if (!logoutModal) return;
+            setDropdown(false);
+            clearTimeout(logoutCloseTimer);
+            logoutModal.classList.remove('is-closing');
+            logoutModal.classList.add('active');
+            logoutModal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+            // El foco va a "Cancelar" para que un Enter accidental no cierre la sesión
+            setTimeout(() => logoutModal.querySelector('.logout-btn-cancel')?.focus(), 80);
         }
 
+        function closeLogoutModal() {
+            if (!logoutModal || !logoutModal.classList.contains('active')) return;
+            if (logoutModal.classList.contains('is-loading')) return;
+            // Animación de salida y luego se oculta
+            logoutModal.classList.add('is-closing');
+            logoutModal.setAttribute('aria-hidden', 'true');
+            logoutCloseTimer = setTimeout(() => {
+                logoutModal.classList.remove('active', 'is-closing');
+                document.body.style.overflow = '';
+            }, 230);
+            userDropdownBtn?.focus();
+        }
+
+        function swapText(el, text) {
+            el.classList.remove('is-swapping');
+            void el.offsetWidth; // reinicia la animación
+            el.textContent = text;
+            el.classList.add('is-swapping');
+        }
+
+        function confirmLogout() {
+            if (!logoutModal || !logoutForm || logoutModal.classList.contains('is-loading')) return;
+            logoutModal.classList.add('is-loading');
+            swapText(logoutModal.querySelector('.logout-modal-title'), 'Cerrando sesión...');
+            swapText(logoutModal.querySelector('.logout-modal-text'), 'Un momento, por favor.');
+            logoutModal.querySelector('.logout-confirm-label').textContent = 'Cerrando...';
+            // Espera a que termine la barra de progreso y envía el formulario
+            setTimeout(() => logoutForm.submit(), 900);
+        }
+
+        logoutBtn?.addEventListener('click', openLogoutModal);
+        logoutConfirm?.addEventListener('click', confirmLogout);
+        logoutModal?.querySelectorAll('[data-logout-close]').forEach(el => el.addEventListener('click', closeLogoutModal));
+
+        // Escape cierra y Tab no se sale del modal
+        document.addEventListener('keydown', function(e) {
+            if (!logoutModal || !logoutModal.classList.contains('active')) return;
+            if (e.key === 'Escape') {
+                closeLogoutModal();
+                return;
+            }
+            if (e.key === 'Tab') {
+                const buttons = [...logoutModal.querySelectorAll('.logout-modal-x, .logout-modal-actions button')];
+                const first = buttons[0];
+                const last = buttons[buttons.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        });
+
+        // Si regresan con "Atrás" después de cerrar sesión, el modal no se queda cargando
+        window.addEventListener('pageshow', function(e) {
+            if (e.persisted && logoutModal) {
+                logoutModal.classList.remove('is-loading', 'active', 'is-closing');
+                logoutModal.setAttribute('aria-hidden', 'true');
+                document.body.style.overflow = '';
+            }
+        });
+
         function openProfileModal() {
-            if (userDropdown) userDropdown.classList.remove('active');
+            setDropdown(false);
             if (profileModal) {
                 profileModal.style.display = '';
                 profileModal.classList.add('active');
@@ -1401,7 +2004,7 @@
     });
 
     window.closeModals = function() {
-        document.querySelectorAll('.profile-modal, .photo-modal, .user-dropdown').forEach(modal => {
+        document.querySelectorAll('.profile-modal, .photo-modal, .user-dropdown, .logout-modal').forEach(modal => {
             modal.classList.remove('active');
             if (modal.id === 'profileModal' || modal.id === 'photoModal') {
                 modal.style.display = 'none';

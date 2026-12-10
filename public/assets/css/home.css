@@ -125,7 +125,7 @@ textarea {
     transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), padding 0.25s ease;
 }
 
-/* Acento naranja bajo la zona del logo */
+/* Línea blanca delgada bajo la zona del logo (igual que los separadores del menú) */
 @media (min-width: 769px) {
     .header-left::after {
         content: '';
@@ -133,8 +133,8 @@ textarea {
         left: 0;
         right: 0;
         bottom: -1px;
-        height: 2px;
-        background: var(--secondary-medium);
+        height: 1px;
+        background: rgba(255, 255, 255, 0.18);
     }
 }
 
@@ -169,7 +169,7 @@ textarea {
     transform: scale(0.94);
 }
 
-/* El logo es un botón: en escritorio contrae/expande el menú */
+/* El logo es un link: siempre regresa al inicio */
 .brand-container {
     display: flex;
     align-items: center;
@@ -178,6 +178,7 @@ textarea {
     border: none;
     background: transparent;
     font: inherit;
+    text-decoration: none;
     cursor: pointer;
     transition: opacity 0.2s ease, transform 0.2s ease;
 }
@@ -196,15 +197,16 @@ textarea {
     filter: brightness(0) invert(1);
 }
 
+/* Mismo tamaño que el logo de los módulos (module.css → .logo-img img) */
 .brand-logo--full {
-    height: 36px;
+    height: 48px;
     max-width: 100%;
 }
 
 .brand-logo--mini {
     display: none;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
 }
 
 /* ==========================================================
@@ -239,6 +241,25 @@ textarea {
 
 .sidebar-nav::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.15);
+}
+
+/* --- Pie del menú: botón para contraer / expandir --- */
+.sidebar-footer {
+    padding: 10px 14px 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.sidebar-collapse {
+    width: 100%;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sidebar-collapse .nav-icon {
+    transition: background 0.2s ease, transform 0.25s ease;
 }
 
 /* --- Grupos: separados por una línea blanca fina --- */
@@ -1646,8 +1667,6 @@ textarea {
     align-items: center;
     justify-content: center;
     background: rgba(15, 23, 42, 0.88);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     opacity: 0;
     visibility: hidden;
     cursor: zoom-out;
@@ -1722,8 +1741,7 @@ textarea {
     align-items: center;
     justify-content: center;
     padding: 16px;
-    background: rgba(26, 42, 95, 0.55);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.55);
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.25s ease, visibility 0.25s ease;
@@ -1977,13 +1995,14 @@ textarea {
         border-top: none;
     }
 
-    /* Los títulos de grupo se convierten en separadores */
+    /* Los títulos de grupo se convierten en separadores (blancos y delgados,
+       del mismo ancho que los iconos) */
     .sidebar-minimized .nav-header {
         height: 1px;
-        margin: 14px;
+        margin: 12px 5px;
         padding: 0;
         border-radius: 0;
-        background: rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.18);
         pointer-events: none;
     }
 
@@ -2018,6 +2037,14 @@ textarea {
     .sidebar-minimized .nav-item .nav-text {
         display: none;
     }
+
+    .sidebar-minimized .sidebar-footer {
+        padding: 10px 12px 14px;
+    }
+
+    .sidebar-minimized .sidebar-collapse .nav-icon {
+        transform: rotate(180deg);
+    }
 }
 
 /* ==========================================================
@@ -2033,6 +2060,17 @@ textarea {
     }
 }
 
+/* Tablet: mismo espacio que el header de los módulos (logo a 20px) */
+@media (max-width: 1024px) {
+    .header {
+        padding-right: 20px;
+    }
+
+    .header-left {
+        padding: 0 20px;
+    }
+}
+
 @media (max-width: 992px) {
     .main-content {
         padding: 24px;
@@ -2040,44 +2078,73 @@ textarea {
 }
 
 @media (max-width: 768px) {
-    /* Header + sidebar */
+    /* Header + sidebar (separación entre el botón del menú y el perfil) */
     .header {
+        gap: 12px;
         padding: 0 14px;
     }
 
+    /* Logo a la izquierda (igual que en los módulos) y el botón del menú justo al lado */
     .header-left {
+        flex: 1;
+        min-width: 0;
         gap: 12px;
         width: auto;
         padding: 0;
         border-right: none;
     }
 
+    .brand-container {
+        order: 1;
+    }
+
+    /* Botón del menú: cuadrado con esquinas suaves, junto al logo */
     .menu-toggle {
         display: inline-flex;
+        order: 2;
+        flex-shrink: 0;
+        width: 38px;
+        height: 38px;
+        border-color: rgba(255, 255, 255, 0.15);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.1);
+        font-size: 16px;
     }
 
-    /* En móvil el logo es solo imagen (no contrae nada) y va completo */
-    .brand-container {
-        padding-left: 14px;
-        border-left: 1px solid rgba(255, 255, 255, 0.14);
-        cursor: default;
+    .menu-toggle:hover {
+        background: rgba(255, 255, 255, 0.2);
     }
 
-    .brand-container:hover {
-        opacity: 1;
+    /* Menú abierto: botón blanco (como el link activo de los módulos) y con la ✕ */
+    .menu-toggle[aria-expanded="true"] {
+        border-color: var(--surface);
+        background: var(--surface);
+        color: var(--primary-dark);
     }
 
+    /* Pantallas pequeñas: logo pequeño (el mismo del menú contraído),
+       igual que en los módulos */
     .brand-logo--full {
-        height: 34px;
+        display: none;
+    }
+
+    .brand-logo--mini {
+        display: block;
+    }
+
+    /* El botón de contraer solo existe en escritorio */
+    .sidebar-footer {
+        display: none;
     }
 
     .sidebar {
         width: 280px;
-        box-shadow: 10px 0 30px rgba(0, 0, 0, 0.25);
         transform: translateX(-100%);
     }
 
+    /* La sombra solo cuando está abierto (cerrado se asomaba en la orilla) */
     .sidebar.open {
+        box-shadow: 10px 0 30px rgba(0, 0, 0, 0.25);
         transform: translateX(0);
     }
 
@@ -2085,8 +2152,7 @@ textarea {
         position: fixed;
         inset: 0;
         z-index: 80;
-        background: rgba(26, 42, 95, 0.5);
-        backdrop-filter: blur(4px);
+        background: rgba(0, 0, 0, 0.55);
         opacity: 0;
         visibility: hidden;
         transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
@@ -2170,11 +2236,229 @@ textarea {
     }
 }
 
+/* Celular pequeño: misma altura y espacio que el header de los módulos */
+@media (max-width: 480px) {
+    .header {
+        gap: 10px;
+        height: 58px;
+        padding: 0 10px;
+    }
+
+
+    .sidebar {
+        top: 58px;
+    }
+
+    .main-content {
+        min-height: calc(100vh - 58px);
+        margin-top: 58px;
+    }
+}
+
+@media (max-width: 360px) {
+    .header {
+        height: 54px;
+    }
+
+    .menu-toggle {
+        width: 34px;
+        height: 34px;
+        font-size: 14px;
+    }
+
+    .sidebar {
+        top: 54px;
+    }
+
+    .main-content {
+        min-height: calc(100vh - 54px);
+        margin-top: 54px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+/* ==========================================================
+   TRANSICIONES ENTRE PÁGINAS (login · splash · home · módulos)
+   Este bloque va IGUAL en login.css, splash, home.css y module.css.
+   Chrome/Edge 126+ y Safari 18.2+. En Firefox se navega normal.
+
+   Nombres que "viajan" entre páginas:
+     vc-logo        → logo (login → splash → home ↔ módulos)
+     vc-header      → barra superior (home ↔ módulos)
+     vc-sidebar     → menú lateral (solo home)
+     vc-module-nav  → nav de los módulos (solo módulos)
+   ========================================================== */
+@view-transition {
+    navigation: auto;
+}
+
+/* Duración base de todo lo que viaja */
+::view-transition-group(*) {
+    animation-duration: 0.38s;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Contenido: la página vieja se va rápido y la nueva sube suave */
+::view-transition-old(root) {
+    animation: vc-fade-out 0.16s ease-in both;
+}
+
+::view-transition-new(root) {
+    animation: vc-fade-up 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+}
+
+/* Logo: viaja un poco más lento para que se note, sin deformarse */
+::view-transition-group(vc-logo) {
+    animation-duration: 0.55s;
+}
+
+::view-transition-old(vc-logo),
+::view-transition-new(vc-logo) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* Header: baja desde arriba si la página anterior no tenía (splash) */
+::view-transition-new(vc-header):only-child {
+    animation: vc-slide-down 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+::view-transition-old(vc-header):only-child {
+    animation: vc-fade-out 0.2s ease-in both;
+}
+
+/* Menú lateral del home: sale y entra por la izquierda */
+::view-transition-old(vc-sidebar):only-child {
+    animation: vc-slide-out-left 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(vc-sidebar):only-child {
+    animation: vc-slide-in-left 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Nav de los módulos: aparece deslizándose desde el logo */
+::view-transition-old(vc-module-nav):only-child {
+    animation: vc-fade-out 0.14s ease-in both;
+}
+
+::view-transition-new(vc-module-nav):only-child {
+    animation: vc-nav-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+}
+
+@keyframes vc-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes vc-fade-up {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes vc-slide-down {
+    from { transform: translateY(-100%); }
+}
+
+@keyframes vc-slide-out-left {
+    to { transform: translateX(-100%); }
+}
+
+@keyframes vc-slide-in-left {
+    from { transform: translateX(-100%); }
+}
+
+@keyframes vc-nav-in {
+    from { opacity: 0; transform: translateX(-16px); }
+}
+
+/* Accesibilidad: sin animaciones si el usuario lo pide */
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+/* --- Barra de carga superior (la crea el JS al dar clic en un link) --- */
+.vc-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 10000;
+    width: 100%;
+    height: 3px;
+    background: var(--secondary-medium);
+    box-shadow: 0 0 8px rgba(214, 126, 41, 0.5);
+    transform: scaleX(0);
+    transform-origin: left;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.vc-progress.is-loading {
+    opacity: 1;
+    animation: vc-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes vc-progress {
+    0%   { transform: scaleX(0); }
+    15%  { transform: scaleX(0.4); }
+    100% { transform: scaleX(0.92); }
+}
+
+/* --- Respaldo para navegadores sin transición (Firefox) --- */
+.vc-leaving .main-content,
+.vc-leaving .main-container {
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+/* --- Nombres de transición (solo home) ---
+   Con ".dashboard" delante para que ninguna vista hija repita el nombre
+   (si un nombre se repite en la página, la transición se cancela) */
+.dashboard > .header {
+    view-transition-name: vc-header;
+}
+
+.dashboard > .sidebar {
+    view-transition-name: vc-sidebar;
+}
+
+.dashboard .brand-logo--full {
+    view-transition-name: vc-logo;
+}
+
+/* Menú contraído: el que viaja es el logo pequeño */
+@media (min-width: 769px) {
+    .sidebar-minimized .dashboard .brand-logo--full {
+        view-transition-name: none;
+    }
+
+    .sidebar-minimized .dashboard .brand-logo--mini {
+        view-transition-name: vc-logo;
+    }
+}
+
+/* En móvil: el menú lateral está oculto (no se anima) y el logo que viaja es el pequeño */
+@media (max-width: 768px) {
+    .dashboard > .sidebar {
+        view-transition-name: none;
+    }
+
+    .dashboard .brand-logo--full {
+        view-transition-name: none;
+    }
+
+    .dashboard .brand-logo--mini {
+        view-transition-name: vc-logo;
     }
 }

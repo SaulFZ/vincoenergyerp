@@ -16,6 +16,19 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        // Si el navegador cancela una transición entre páginas, la página carga normal
+        // sin animación: evitamos que ese aviso salga como error rojo en la consola
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'InvalidStateError' && /Transition was aborted/.test(r.message)) e.preventDefault();
+        });
+        ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (e) => {
+            const vt = e.viewTransition;
+            if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
+        }));
+    </script>
 </head>
 
 <body>
@@ -124,9 +137,14 @@
                 }, "-=0.3");
         });
 
+        // Si vuelven con "Atrás" desde el splash, recarga para no ver el login a medio desvanecer
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) window.location.reload();
+        });
+
         $(document).ready(function() {
 
-            // --- 0. RECARGA AUTOMÁTICA (Cada 10 Minutos) ---
+            // --- 0. RECARGA AUTOMÁTICA (Cada 15 Minutos) ---
             setTimeout(function() {
                 window.location.reload();
             }, 900000);
@@ -174,15 +192,38 @@
                     dataType: 'json',
                     success: function(resp) {
                         if (resp.success) {
-                            gsap.to(".login-wrapper", {
-                                duration: 0.5,
-                                opacity: 0,
-                                y: -20,
-                                ease: "power2.in"
-                            });
-                            setTimeout(() => {
-                                window.location.href = "{{ route('splash') }}";
-                            }, 500);
+                            const splashUrl = "{{ route('splash') }}";
+
+                            if ('CSSViewTransitionRule' in window) {
+                                // Con transición: el logo se queda y "viaja" al splash,
+                                // lo demás se desvanece
+                                $('.login-wrapper').addClass('is-leaving');
+                                gsap.to(".login-wrapper > *:not(.logo-container)", {
+                                    duration: 0.3,
+                                    opacity: 0,
+                                    y: -10,
+                                    ease: "power2.in"
+                                });
+                                gsap.to("#video-bg", {
+                                    duration: 0.3,
+                                    opacity: 0,
+                                    ease: "power2.in"
+                                });
+                                setTimeout(() => {
+                                    window.location.href = splashUrl;
+                                }, 320);
+                            } else {
+                                // Sin transición (Firefox): salida de siempre
+                                gsap.to(".login-wrapper", {
+                                    duration: 0.5,
+                                    opacity: 0,
+                                    y: -20,
+                                    ease: "power2.in"
+                                });
+                                setTimeout(() => {
+                                    window.location.href = splashUrl;
+                                }, 500);
+                            }
                         } else {
                             showError(resp.message);
                             btn.removeClass('loading').prop('disabled', false);
@@ -227,7 +268,7 @@
                     title: 'Acceso Denegado',
                     text: msg || 'Credenciales incorrectas',
                     confirmButtonText: 'Reintentar',
-                    confirmButtonColor: '#334c95'
+                    confirmButtonColor: '#2c4285'
                 });
             }
 
@@ -315,13 +356,13 @@
             @if (session('success'))
                 Swal.fire({
                     icon: 'success',
-                    text: "{{ session('success') }}"
+                    text: @json(session('success'))
                 });
             @endif
             @if (session('error'))
                 Swal.fire({
                     icon: 'error',
-                    text: "{{ session('error') }}"
+                    text: @json(session('error'))
                 });
             @endif
         });

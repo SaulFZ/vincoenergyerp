@@ -7,6 +7,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Vinco Energy Services</title>
 
+    {{-- FontAwesome --}}
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
+
+    {{-- CSS Principal: va antes de cualquier script para que el navegador lea a tiempo la transición --}}
+    <link href="{{ asset('assets/css/home.css') }}" rel="stylesheet">
+    @stack('styles')
+
     <script>
         // Aplica el estado del menú antes de pintar (evita parpadeo)
         try {
@@ -14,15 +22,18 @@
                 document.documentElement.classList.add('sidebar-minimized');
             }
         } catch (e) {}
+
+        // Si el navegador cancela una transición entre páginas, la página carga normal
+        // sin animación: evitamos que ese aviso salga como error rojo en la consola
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'InvalidStateError' && /Transition was aborted/.test(r.message)) e.preventDefault();
+        });
+        ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (e) => {
+            const vt = e.viewTransition;
+            if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
+        }));
     </script>
-
-    {{-- FontAwesome --}}
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap">
-
-    {{-- CSS Principal --}}
-    <link href="{{ asset('assets/css/home.css') }}" rel="stylesheet">
-    @stack('styles')
 
 </head>
 
@@ -34,16 +45,16 @@
         {{-- HEADER --}}
         <header class="header">
             <div class="header-left">
-                <button class="menu-toggle" id="menuToggle" type="button" aria-label="Alternar menú"
+                <button class="menu-toggle" id="menuToggle" type="button" aria-label="Abrir menú"
                     aria-controls="sidebar" aria-expanded="false">
                     <i class="fas fa-bars"></i>
                 </button>
-                <button type="button" class="brand-container" id="brandToggle" aria-label="Contraer menú"
-                    title="Contraer menú">
+                {{-- El logo siempre regresa al inicio --}}
+                <a href="{{ route('home') }}" class="brand-container" title="Ir al inicio" aria-label="Ir al inicio">
                     <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Hub"
                         class="brand-logo brand-logo--full" />
                     <img src="{{ asset('assets/img/logo.png') }}" alt="Vinco Hub" class="brand-logo brand-logo--mini" />
-                </button>
+                </a>
             </div>
             <div class="header-right">
                 @include('components.layouts._user-profile')
@@ -211,6 +222,15 @@
                     @endif
                 @endforeach
             </nav>
+
+            {{-- Contraer / expandir el menú (solo escritorio) --}}
+            <div class="sidebar-footer">
+                <button type="button" class="nav-item sidebar-collapse" id="sidebarCollapse"
+                    data-name="Contraer menú" aria-label="Contraer menú">
+                    <i class="fas fa-angles-left nav-icon"></i>
+                    <span class="nav-text">Contraer menú</span>
+                </button>
+            </div>
         </aside>
 
 
@@ -695,7 +715,7 @@
             const sidebar = document.getElementById('sidebar');
             const sidebarOverlay = document.getElementById('sidebarOverlay');
             const menuToggle = document.getElementById('menuToggle');
-            const brandToggle = document.getElementById('brandToggle');
+            const collapseBtn = document.getElementById('sidebarCollapse');
             const isDesktop = () => window.innerWidth > 768;
             const store = {
                 get: (k) => {
@@ -744,18 +764,19 @@
             function setMinimized(min) {
                 [root, document.body].forEach(el => el.classList.toggle('sidebar-minimized', min));
                 store.set('vh.sidebarMin', min ? '1' : '0');
-                if (brandToggle) {
+                if (collapseBtn) {
                     const label = min ? 'Expandir menú' : 'Contraer menú';
-                    brandToggle.setAttribute('aria-label', label);
-                    brandToggle.title = label;
+                    collapseBtn.setAttribute('aria-label', label);
+                    collapseBtn.dataset.name = label;
+                    collapseBtn.querySelector('.nav-text').textContent = label;
                 }
                 hideTip();
             }
 
             if (store.get('vh.sidebarMin') === '1' && isDesktop()) setMinimized(true);
 
-            // El logo contrae/expande el menú (solo escritorio)
-            brandToggle?.addEventListener('click', () => {
+            // El botón al pie del menú lo contrae/expande (solo escritorio)
+            collapseBtn?.addEventListener('click', () => {
                 if (isDesktop()) setMinimized(!root.classList.contains('sidebar-minimized'));
             });
 
@@ -764,6 +785,8 @@
                 sidebar.classList.toggle('open', open);
                 sidebarOverlay.classList.toggle('show', open);
                 menuToggle.setAttribute('aria-expanded', String(open));
+                menuToggle.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+                menuToggle.querySelector('i').className = open ? 'fas fa-xmark' : 'fas fa-bars';
                 document.body.style.overflow = open ? 'hidden' : '';
             }
 
@@ -814,6 +837,58 @@
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape' && sidebar.classList.contains('open')) setDrawer(false);
             });
+
+            /* ========== TRANSICIONES AL NAVEGAR (barra de carga + respaldo Firefox) ========== */
+            (() => {
+                const root = document.documentElement;
+                const supportsVT = 'CSSViewTransitionRule' in window;
+                const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                // Links que descargan o abren archivos: no llevan transición
+                const FILE_LINK = /\/(pdf|report|file|manual|download|export)(\/|$)|\.(pdf|xlsx?|csv|zip|docx?)$/i;
+
+                const bar = document.createElement('div');
+                bar.className = 'vc-progress';
+                document.body.appendChild(bar);
+
+                let barTimer, safetyTimer;
+                const reset = () => {
+                    clearTimeout(barTimer);
+                    clearTimeout(safetyTimer);
+                    bar.classList.remove('is-loading');
+                    root.classList.remove('vc-leaving');
+                };
+
+                document.addEventListener('click', (e) => {
+                    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    const a = e.target.closest('a[href]');
+                    if (!a) return;
+                    const href = a.getAttribute('href');
+                    if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+                    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-no-transition')) return;
+
+                    const url = new URL(a.href, location.href);
+                    if (url.origin !== location.origin) return;
+                    if (url.pathname === location.pathname && url.search === location.search) return;
+                    if (FILE_LINK.test(url.pathname)) return;
+
+                    // Barra: solo aparece si la página tarda más de 150 ms
+                    clearTimeout(barTimer);
+                    barTimer = setTimeout(() => bar.classList.add('is-loading'), 150);
+                    // Si a los 10 s seguimos aquí (descarga, error, etc.), se limpia todo
+                    clearTimeout(safetyTimer);
+                    safetyTimer = setTimeout(reset, 10000);
+
+                    // Navegadores sin View Transitions: desvanece el contenido y luego navega
+                    if (!supportsVT && !reduceMotion) {
+                        e.preventDefault();
+                        root.classList.add('vc-leaving');
+                        setTimeout(() => { location.href = url.href; }, 180);
+                    }
+                });
+
+                // Al volver con "Atrás" el navegador restaura la página tal cual: la limpiamos
+                window.addEventListener('pageshow', reset);
+            })();
 
             /* ========== FEED ========== */
             const feedGrid = document.getElementById('feedGrid');
