@@ -66,6 +66,7 @@
     <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
 
     {{-- CSS del layout padre (trae los colores Vinco por defecto) --}}
     <link href="{{ asset('assets/css/layouts/module.css') }}" rel="stylesheet">
@@ -117,14 +118,21 @@
         @yield('content')
     </main>
 
+    {{-- Modales de las vistas hijas (fuera del main para que cubran toda la pantalla) --}}
+    @yield('modals')
+
     <footer class="footer-main">
         <p>
             Vinco Energy © <span id="current-year">{{ now()->year }}</span> | Todos los derechos reservados
         </p>
     </footer>
 
+    {{-- jQuery va primero: Select2 lo necesita --}}
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/es.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
     <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
 
     @if (session('swal'))

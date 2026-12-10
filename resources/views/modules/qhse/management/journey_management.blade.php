@@ -1,5 +1,9 @@
 @extends('modules.qhse.management.index')
 
+@push('styles')
+    <link href="{{ asset('assets/css/qhse/management/journey.css') }}" rel="stylesheet">
+@endpush
+
 @section('content')
     <div class="dashboard-container">
         <div class="compact-header">

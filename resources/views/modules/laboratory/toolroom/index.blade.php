@@ -29,7 +29,7 @@
     // Links del nav: route es relativo a $moduleBase
     $moduleNav = [
         ['route' => 'tool-maintenance', 'label' => 'Mantenimientos', 'icon' => 'fa-screwdriver-wrench', 'default' => true],
-        ['route' => 'catalog', 'label' => 'Catálogo', 'icon' => 'fa-toolbox'],
+        ['route' => 'catalog', 'label' => 'Inventario', 'icon' => 'fa-toolbox'],
         ['route' => 'reports', 'label' => 'Reportes', 'icon' => 'fa-chart-column'],
     ];
 @endphp

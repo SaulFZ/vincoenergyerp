@@ -246,7 +246,6 @@ body {
     }
 
     .nav-main {
-        flex: 1;
         flex-wrap: nowrap;
         justify-content: flex-end;
         gap: 12px;
