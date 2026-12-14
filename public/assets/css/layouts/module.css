@@ -266,6 +266,8 @@ body {
     gap: 6px;
     border: 1px solid rgba(255, 255, 255, 0.15);
     white-space: nowrap;
+    position: relative;
+    isolation: isolate;
 }
 
 .nav-link:hover {
@@ -279,10 +281,26 @@ body {
 }
 
 .nav-link.active {
-    background: var(--surface);
+    background: transparent;
     color: var(--primary-dark);
     font-weight: 600;
-    border: 1px solid var(--surface);
+    border-color: transparent;
+}
+
+/* Fondo blanco del link activo. Es un elemento aparte para que, al cambiar de
+   vista, se deslice de una pestaña a la otra mientras el texto se queda en su lugar */
+.nav-link-bg {
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--surface);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.nav-link.active .nav-link-bg {
+    opacity: 1;
 }
 
 /* ======================================================= */
@@ -655,4 +673,120 @@ body > .header-main {
 
 .header-main .nav-main {
     view-transition-name: vc-module-nav;
+}
+
+.header-main .nav-link.active .nav-link-bg {
+    view-transition-name: vc-nav-active;
+}
+
+.main-container {
+    view-transition-name: vc-content;
+}
+
+/* ==========================================================
+   TRANSICIÓN ENTRE VISTAS DEL MÓDULO
+   - El header, el logo y el nav se quedan quietos.
+   - El fondo blanco de la pestaña activa se desliza a la nueva.
+   - El contenido sale y entra de lado, según la dirección:
+     pestaña a la derecha → entra desde la derecha, y al revés.
+   - Desde el home u otro módulo, el contenido sube suave.
+   ========================================================== */
+
+/* Lo que no tiene nombre (fondo y footer) solo se desvanece, sin moverse */
+::view-transition-new(root) {
+    animation: vc-fade-in 0.28s ease 0.06s both;
+}
+
+/* Pastilla de la pestaña activa: se estira y viaja a la nueva pestaña */
+::view-transition-group(vc-nav-active) {
+    z-index: 1;
+    animation-duration: 0.45s;
+    animation-timing-function: cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+::view-transition-old(vc-nav-active),
+::view-transition-new(vc-nav-active) {
+    width: 100%;
+    height: 100%;
+    animation: none;
+}
+
+::view-transition-old(vc-nav-active) {
+    opacity: 0;
+}
+
+/* El texto del nav va encima de la pastilla y cambia de color suavemente */
+::view-transition-group(vc-module-nav) {
+    z-index: 2;
+}
+
+::view-transition-old(vc-module-nav),
+::view-transition-new(vc-module-nav) {
+    animation-duration: 0.3s;
+}
+
+/* Pastilla en la primera carga del módulo (viene del home): aparece con el nav */
+::view-transition-new(vc-nav-active):only-child {
+    animation: vc-nav-in 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both;
+}
+
+/* Contenido: por defecto (desde el home u otro módulo) sale rápido y sube suave */
+::view-transition-old(vc-content) {
+    animation: vc-fade-out 0.16s ease-in both;
+}
+
+::view-transition-new(vc-content) {
+    animation: vc-fade-up 0.34s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+}
+
+/* Hacia una pestaña de la derecha */
+html:active-view-transition-type(vc-forward)::view-transition-old(vc-content) {
+    animation: vc-content-out-left 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+html:active-view-transition-type(vc-forward)::view-transition-new(vc-content) {
+    animation: vc-content-in-right 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+
+/* Hacia una pestaña de la izquierda */
+html:active-view-transition-type(vc-backward)::view-transition-old(vc-content) {
+    animation: vc-content-out-right 0.18s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+html:active-view-transition-type(vc-backward)::view-transition-new(vc-content) {
+    animation: vc-content-in-left 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+
+/* El contenido no se deforma mientras cambia de alto */
+::view-transition-old(vc-content),
+::view-transition-new(vc-content) {
+    width: 100%;
+    height: auto;
+}
+
+@keyframes vc-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes vc-content-out-left {
+    to { opacity: 0; transform: translateX(-20px); }
+}
+
+@keyframes vc-content-in-right {
+    from { opacity: 0; transform: translateX(28px); }
+}
+
+@keyframes vc-content-out-right {
+    to { opacity: 0; transform: translateX(20px); }
+}
+
+@keyframes vc-content-in-left {
+    from { opacity: 0; transform: translateX(-28px); }
+}
+
+/* Accesibilidad: sin desplazamientos si el usuario pide menos movimiento */
+@media (prefers-reduced-motion: reduce) {
+    .nav-link-bg {
+        view-transition-name: none !important;
+    }
 }

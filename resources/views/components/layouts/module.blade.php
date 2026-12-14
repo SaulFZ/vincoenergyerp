@@ -40,6 +40,12 @@
         }
     }
 
+    // Rutas del nav en orden (el script del head las usa para saber la dirección de la transición)
+    $moduleNavPaths = collect($moduleNav)
+        ->map(fn ($item) => rtrim(parse_url($item['url'], PHP_URL_PATH) ?: '/', '/'))
+        ->values()
+        ->all();
+
     // Si estás en la raíz del módulo, se marca el ítem 'default'
     if ($activeIndex === null && $moduleBase !== '' && request()->is($moduleBase)) {
         foreach ($moduleNav as $i => $item) {
@@ -59,6 +65,8 @@
     <title>{{ $moduleTitle }}</title>
     <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- La primera pintura espera a que exista el contenido: así la transición lo encuentra --}}
+    <link rel="expect" href="#main-content" blocking="render">
     <meta name="session-lifetime" content="{{ config('session.lifetime') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
@@ -85,6 +93,42 @@
             const vt = e.viewTransition;
             if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
         }));
+
+        // Dirección de la transición entre vistas del módulo:
+        // si vas a una pestaña que está a la derecha en el nav, el contenido entra
+        // desde la derecha (vc-forward); si está a la izquierda, desde la izquierda.
+        (() => {
+            const NAV = @json($moduleNavPaths);
+
+            const navIndex = (url) => {
+                try {
+                    const path = new URL(url).pathname.replace(/\/+$/, '');
+                    let best = -1;
+                    let bestLength = -1;
+                    NAV.forEach((navPath, i) => {
+                        if ((path === navPath || path.startsWith(navPath + '/')) && navPath.length > bestLength) {
+                            best = i;
+                            bestLength = navPath.length;
+                        }
+                    });
+                    return best;
+                } catch (err) {
+                    return -1;
+                }
+            };
+
+            window.addEventListener('pagereveal', (e) => {
+                const vt = e.viewTransition;
+                const activation = window.navigation && window.navigation.activation;
+                if (!vt || !vt.types || !activation || !activation.from || !activation.entry) return;
+
+                const from = navIndex(activation.from.url);
+                const to = navIndex(activation.entry.url);
+                if (from >= 0 && to >= 0 && from !== to) {
+                    vt.types.add(to > from ? 'vc-forward' : 'vc-backward');
+                }
+            });
+        })();
     </script>
 </head>
 
@@ -108,6 +152,7 @@
                 <a href="{{ $item['url'] }}" class="nav-link {{ $i === $activeIndex ? 'active' : '' }}"
                     title="{{ $item['label'] }}" aria-label="{{ $item['label'] }}"
                     @if ($i === $activeIndex) aria-current="page" @endif>
+                    <span class="nav-link-bg" aria-hidden="true"></span>
                     <i class="fas {{ $item['icon'] ?? 'fa-circle' }}"></i> {{ $item['label'] }}
                 </a>
             @endforeach
@@ -158,6 +203,18 @@
 
     {{-- JS de cada vista hija --}}
     @stack('scripts')
+
+    {{-- Precarga: al dejar el mouse 200 ms sobre un link del nav o el logo, el navegador
+         descarga esa página por adelantado y al dar clic abre casi al instante.
+         Solo esos links y solo con intención real (mouse encima o dedo presionando). --}}
+    <script type="speculationrules">
+        {
+            "prefetch": [{
+                "where": { "selector_matches": ".header-main .nav-link[href], .header-main .logo-wrapper[href]" },
+                "eagerness": "moderate"
+            }]
+        }
+    </script>
 </body>
 
 </html>
