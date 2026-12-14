@@ -1,5 +1,7 @@
 @extends('modules.rh.loadchart.index')
 @push('styles')
+    {{-- calendar.css: para el calendario que se abre en el modal "Detalles del Empleado" --}}
+    <link href="{{ asset('assets/css/rh/loadchart/calendar.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/rh/loadchart/approval.css') }}" rel="stylesheet">
 @endpush
 @section('content')
@@ -26,7 +28,7 @@
                     @endif
 
                     @if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_guardias'))
-                        <button class="back-btn" id="toggle-auxiliar-pal-btn" type="button" aria-pressed="false" style="background-color: #4a5568; color: white;">
+                        <button class="back-btn" id="toggle-auxiliar-pal-btn" type="button" aria-pressed="false">
                             <i class="fas fa-user-shield"></i> Ver Auxiliar PAL
                         </button>
                     @endif
@@ -140,29 +142,10 @@
                 </div>
             </div>
         </div>
-
-        <script>
-            // ✅ Variables globales inyectadas de forma segura y completa
-            let currentMonth = {{ $currentMonth }};
-            let currentYear = {{ $currentYear }};
-            let currentView = 'quincena1';
-
-            // Los datos esenciales se cargan directo desde el servidor
-            let workLogsData = @json($workLogsData ?? []);
-            let fortnightlyConfig = @json($fortnightlyConfig);
-            let monthlyDays = @json($monthlyDays ?? []);
-            let employees = @json($employees ?? []);
-            let loadChartAssignments = @json($loadChartAssignments ?? []);
-            let userPermissions = @json($userPermissions ?? []);
-            let canSeeAmounts = @json($canSeeAmounts ?? false);
-            let canSeeFilters = @json(\App\Helpers\PermissionHelper::hasDirectPermission('ver_filtros'));
-            let currentUserId = {{ auth()->id() }};
-
-            let allEmployeeRows = [];
-            let allSquadRows = [];
-        </script>
     </div>
+@endsection
 
+@section('modals')
     {{-- Modal de Aprobación --}}
     <div class="modal-approval-custom" id="approvalModal">
         <div class="modal-approval-content">
@@ -402,6 +385,32 @@
             </div>
         </div>
     </div>
+@endsection
+
+@push('scripts')
+    {{-- calendar.js define initializeModalCalendarScripts() (calendario del modal) --}}
+    <script src="{{ asset('assets/js/rh/loadchart/calendar.js') }}"></script>
+
+    <script>
+        // ✅ Variables globales inyectadas de forma segura y completa
+        let currentMonth = {{ $currentMonth }};
+        let currentYear = {{ $currentYear }};
+        let currentView = 'quincena1';
+
+        // Los datos esenciales se cargan directo desde el servidor
+        let workLogsData = @json($workLogsData ?? []);
+        let fortnightlyConfig = @json($fortnightlyConfig);
+        let monthlyDays = @json($monthlyDays ?? []);
+        let employees = @json($employees ?? []);
+        let loadChartAssignments = @json($loadChartAssignments ?? []);
+        let userPermissions = @json($userPermissions ?? []);
+        let canSeeAmounts = @json($canSeeAmounts ?? false);
+        let canSeeFilters = @json(\App\Helpers\PermissionHelper::hasDirectPermission('ver_filtros'));
+        let currentUserId = {{ auth()->id() }};
+
+        let allEmployeeRows = [];
+        let allSquadRows = [];
+    </script>
 
     <script>
         window.appRoutes = {
@@ -415,4 +424,4 @@
 
     <script src="{{ asset('assets/js/rh/loadchart/approval.js') }}"></script>
     <script src="{{ asset('assets/js/rh/loadchart/approvalModals.js') }}"></script>
-@endsection
+@endpush

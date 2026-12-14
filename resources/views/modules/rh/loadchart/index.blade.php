@@ -1,91 +1,51 @@
-<!DOCTYPE html>
-<html lang="es">
+{{-- resources/views/modules/rh/loadchart/index.blade.php --}}
+@extends('components.layouts.module')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Vinco Energy - Load Chart</title>
-    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+@php
+    $moduleTitle = 'VesCore - Load Chart';
+    $moduleBase = 'rh/loadchart';
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    // Colores del módulo (mismos nombres que el :root de module.css)
+    $moduleTheme = [
+        // ── TONOS PRINCIPALES (azul pizarra, a partir de #34495e) ──
+        'primary-darker' => '#253443',
+        'primary-dark' => '#34495e',
+        'primary-mid' => '#5d7186',
+        'primary-light' => '#f4f6f9',
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+        // ── TONOS SECUNDARIOS / NEUTROS ──
+        'secondary-dark' => '#2d3e50',
+        'secondary-medium' => '#4a6076',
+        'secondary-light' => '#8a9bad',
+        'secondary-lighter' => '#c3ced9',
 
-    <link href="{{ asset('assets/css/rh/loadchart/index.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/rh/loadchart/calendar.css') }}" rel="stylesheet">
+        // ── SUPERFICIES ──
+        'surface' => '#ffffff',
+        'surface-alt' => '#eef2f6',
+        'surface-muted' => '#e2e8f0',
+        'surface-dark' => '#253443',   // header (nav) = primary-darker
+    ];
 
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    @stack('styles')
-</head>
+    // Links del nav: route es relativo a $moduleBase
+    $moduleNav = [
+        ['route' => 'calendar', 'label' => 'Calendario', 'icon' => 'fa-calendar-alt', 'default' => true],
+        ['route' => 'history', 'label' => 'Historial', 'icon' => 'fa-history'],
+    ];
 
-<body>
-    <header class="header-main">
-        <div class="logo-container">
-            <div class="logo-wrapper">
-                <div class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
-                </div>
-            </div>
-        </div>
+    // Links que dependen de permisos
+    if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_estadisticas')) {
+        $moduleNav[] = ['route' => 'stats', 'label' => 'Estadísticas', 'icon' => 'fa-chart-bar'];
+    }
 
-        <nav class="nav-main">
-            <a href="#" class="nav-link" data-route="calendar">
-                <i class="fas fa-calendar-alt"></i> Calendario
-            </a>
+    if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestionRyA')) {
+        $moduleNav[] = ['route' => 'review_assignments', 'label' => 'Gestión de RyA', 'icon' => 'fa-tasks'];
+    }
 
-            <a href="#" class="nav-link" data-route="history">
-                <i class="fas fa-history"></i> Historial
-            </a>
+    if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestion_bonos')) {
+        $moduleNav[] = ['route' => 'field_bonuses', 'label' => 'Bonos', 'icon' => 'fa-money-bill-wave'];
+    }
 
-            @if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_estadisticas'))
-                <a href="#" class="nav-link" data-route="stats">
-                    <i class="fas fa-chart-bar"></i> Estadísticas
-                </a>
-            @endif
-
-            @if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestionRyA'))
-                <a href="#" class="nav-link" data-route="review_assignments">
-                    <i class="fas fa-tasks"></i> Gestión de RyA
-                </a>
-            @endif
-
-            @if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestion_bonos'))
-                <a href="#" class="nav-link" data-route="field_bonuses">
-                    <i class="fas fa-money-bill-wave"></i> Bonos
-                </a>
-            @endif
-
-            @if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestion_vacaciones'))
-                <a href="#" class="nav-link" data-route="employee_vacation_balance">
-                    <i class="fas fa-suitcase-rolling"></i> Vacaciones
-                </a>
-            @endif
-        </nav>
-
-        @include('components.layouts._user-profile')
-    </header>
-
-    <main class="main-container" id="main-content">
-        @yield('content')
-    </main>
-
-    <footer class="footer-main">
-        <p>
-            Vinco Energy © <span id="current-year"></span> | Todos los derechos reservados
-        </p>
-    </footer>
-
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="{{ asset('assets/js/rh/loadchart/index.js') }}"></script>
-    <script src="{{ asset('assets/js/rh/loadchart/calendar.js') }}"></script>
-
-    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
-    @stack('scripts')
-</body>
-
-</html>
+    if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_gestion_vacaciones')) {
+        $moduleNav[] = ['route' => 'employee_vacation_balance', 'label' => 'Vacaciones', 'icon' => 'fa-suitcase-rolling'];
+    }
+@endphp

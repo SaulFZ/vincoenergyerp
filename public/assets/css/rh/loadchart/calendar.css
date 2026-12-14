@@ -1,17 +1,10 @@
 /* =========================================================
    VARIABLES DE COLOR Y UI
+   Los colores principales y secundarios (primary, secondary,
+   surface) vienen del $moduleTheme del index de Load Chart.
+   Aquí solo quedan los colores propios del calendario.
    ========================================================= */
 :root {
-    --primary-blue: #334c95;
-    --blue-dark: #263a74;
-    --primary-orange: #d67e29;
-    --dark-gray: #2d3748;
-    --medium-gray: #4a5568;
-    --light-gray: #e2e8f0;
-    --background-gray: #f7fafc;
-    --secondary-blue: #34495e;
-    --white: #ffffff;
-
     /* Colores de Actividad del Load Chart */
     --work-base: #334c95;
     --work-well: #6475aa;
@@ -54,15 +47,15 @@
    ========================================================= */
 
 .employee-details {
-    background: var(--white);
+    background: var(--surface);
     border-radius: 18px;
     box-shadow: 0 6px 20px rgba(28, 37, 54, 0.08);
     padding: 22px;
     height: fit-content;
     position: sticky;
     top: 20px;
-    border: 1px solid var(--light-gray);
-    border-top: 3px solid var(--primary-orange);
+    border: 1px solid var(--surface-muted);
+    border-top: 3px solid var(--primary-darker);
 }
 
 .employee-header {
@@ -70,7 +63,7 @@
     align-items: center;
     margin-bottom: 20px;
     padding-bottom: 18px;
-    border-bottom: 1px solid var(--light-gray);
+    border-bottom: 1px solid var(--surface-muted);
     gap: 16px;
 }
 
@@ -79,11 +72,11 @@
     height: 68px;
     border-radius: 50%;
     overflow: hidden;
-    border: 2px solid var(--white);
-    outline: 3px solid var(--primary-orange);
+    border: 2px solid var(--surface);
+    outline: 3px solid var(--secondary-lighter);
     outline-offset: 2px;
     flex-shrink: 0;
-    background: var(--background-gray);
+    background: var(--surface-alt);
 }
 
 .employee-photo {
@@ -107,7 +100,7 @@
 }
 
 .employee-name-header {
-    color: var(--dark-gray);
+    color: var(--primary-darker);
     font-size: 17px;
     font-weight: 800;
     line-height: 1.25;
@@ -122,11 +115,11 @@
 }
 
 .info-group {
-    background: var(--white);
+    background: var(--surface);
     padding: 11px 13px;
     border-radius: 8px;
-    border: 1px solid var(--light-gray);
-    border-left: 3px solid var(--primary-blue);
+    border: 1px solid var(--surface-muted);
+    border-left: 3px solid var(--secondary-light);
     transition: box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 border-left-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -134,13 +127,8 @@
 
 .info-group:hover {
     box-shadow: 0 1px 2px rgba(28, 37, 54, 0.05);
-    border-left-color: var(--primary-orange);
+    border-left-color: var(--secondary-medium);
     transform: translateX(1px);
-}
-
-.info-group--accent {
-    border-left-color: var(--primary-orange);
-    background: #fdf1e4;
 }
 
 .info-group h3 {
@@ -156,7 +144,7 @@
 }
 
 .info-group h3 i {
-    color: var(--primary-blue);
+    color: var(--secondary-medium);
     font-size: 11px;
     width: 12px;
     text-align: center;
@@ -164,15 +152,57 @@
 
 .info-group p {
     font-size: 14px;
-    color: var(--dark-gray);
+    color: var(--primary-darker);
     font-weight: 600;
     margin: 0;
 }
 
 .vacation-days {
-    color: #b8651a !important;
+    color: var(--primary-darker) !important;
     font-size: 18px;
     font-weight: 800;
+}
+
+/* Tarjeta destacada (Vacaciones): bloque oscuro (primary-dark) con
+   detalles en grises claros, para que resalte frente a las demás */
+.info-group--accent {
+    position: relative;
+    background: var(--primary-dark);
+    border-color: var(--primary-dark);
+    border-left: 3px solid var(--secondary-light);
+    padding: 13px 14px;
+    box-shadow: 0 6px 16px rgba(37, 52, 67, 0.22);
+}
+
+.info-group--accent:hover {
+    border-left-color: var(--secondary-lighter);
+    box-shadow: 0 8px 20px rgba(37, 52, 67, 0.3);
+}
+
+.info-group--accent h3 {
+    color: var(--secondary-lighter);
+}
+
+.info-group--accent h3 i {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--primary-darker);
+    color: var(--secondary-lighter);
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.info-group--accent p,
+.info-group--accent .vacation-days {
+    color: var(--surface) !important;
+}
+
+.info-group--accent .vacation-days {
+    font-size: 22px;
+    letter-spacing: -0.3px;
 }
 
 /* =========================================================
@@ -180,10 +210,10 @@
    ========================================================= */
 
 .load-chart-container {
-    background: var(--white);
+    background: var(--surface);
     border-radius: 18px;
     box-shadow: 0 6px 20px rgba(28, 37, 54, 0.08);
-    border: 1px solid var(--light-gray);
+    border: 1px solid var(--surface-muted);
     padding: 20px 22px;
     margin-bottom: 20px;
     position: relative;
@@ -197,11 +227,11 @@
     flex-wrap: wrap;
     gap: 12px;
     padding-bottom: 14px;
-    border-bottom: 1px solid var(--light-gray);
+    border-bottom: 1px solid var(--surface-muted);
 }
 
 .chart-header h2 {
-    color: var(--dark-gray);
+    color: var(--primary-darker);
     font-size: 16.5px;
     display: flex;
     align-items: center;
@@ -211,7 +241,7 @@
 }
 
 .chart-header h2 i {
-    color: var(--primary-orange);
+    color: var(--secondary-medium);
     font-size: 15px;
 }
 
@@ -227,8 +257,8 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    background: var(--background-gray);
-    border: 1px solid var(--light-gray);
+    background: var(--surface-alt);
+    border: 1px solid var(--surface-muted);
     border-radius: 10px;
     padding: 4px;
 }
@@ -243,22 +273,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--dark-gray);
+    color: var(--primary-dark);
     transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 color 150ms cubic-bezier(0.4, 0, 0.2, 1);
     font-size: 13px;
 }
 
 .month-navigation button:hover {
-    background: var(--primary-blue);
+    background: var(--primary-dark);
     color: #fff;
 }
 
 .month-navigation button:focus-visible,
-.btn:focus-visible,
-.tab-btn:focus-visible,
+:is(.load-chart-container, .modal) .btn:focus-visible,
+.modal .tab-btn:focus-visible,
 .close-modal:focus-visible {
-    outline: 2px solid var(--primary-orange);
+    outline: 2px solid var(--primary-mid);
     outline-offset: 2px;
 }
 
@@ -267,11 +297,11 @@
     font-weight: 700;
     min-width: 108px;
     text-align: center;
-    color: var(--dark-gray);
+    color: var(--primary-darker);
 }
 
 /* Botones */
-.btn {
+:is(.load-chart-container, .modal) .btn {
     padding: 8px 16px;
     border-radius: 8px;
     font-weight: 700;
@@ -288,40 +318,40 @@
     letter-spacing: 0.2px;
 }
 
-.btn:active {
+:is(.load-chart-container, .modal) .btn:active {
     transform: translateY(1px);
 }
 
-.btn-primary {
-    background-color: var(--dark-gray);
-    color: var(--white);
+:is(.load-chart-container, .modal) .btn-primary {
+    background-color: var(--secondary-medium);
+    color: var(--surface);
 }
 
 /* Hover en la misma familia de color (gris oscuro → más oscuro) */
-.btn-primary:hover {
-    background-color: #1a202c;
+:is(.load-chart-container, .modal) .btn-primary:hover {
+    background-color: var(--secondary-dark);
     box-shadow: 0 1px 2px rgba(28, 37, 54, 0.05);
 }
 
-.btn-orange {
-    background-color: var(--primary-orange);
-    color: var(--white);
+:is(.load-chart-container, .modal) .btn-orange {
+    background-color: var(--primary-dark);
+    color: var(--surface);
 }
 
-.btn-orange:hover {
-    background-color: #b8651a;
-    box-shadow: 0 4px 14px rgba(214, 126, 41, 0.28);
+:is(.load-chart-container, .modal) .btn-orange:hover {
+    background-color: var(--primary-darker);
+    box-shadow: 0 4px 14px rgba(52, 73, 94, 0.28);
 }
 
-.btn-outline {
-    background: var(--white);
-    border-color: var(--light-gray);
-    color: var(--medium-gray);
+:is(.load-chart-container, .modal) .btn-outline {
+    background: var(--surface);
+    border-color: var(--surface-muted);
+    color: var(--secondary-medium);
 }
 
-.btn-outline:hover {
-    border-color: #8a94a6;
-    background: var(--background-gray);
+:is(.load-chart-container, .modal) .btn-outline:hover {
+    border-color: var(--secondary-light);
+    background: var(--surface-alt);
 }
 
 /* =========================================================
@@ -333,7 +363,7 @@
     -webkit-overflow-scrolling: touch;
     margin-bottom: 16px;
     border-radius: 12px;
-    border: 1px solid var(--light-gray);
+    border: 1px solid var(--surface-muted);
     position: relative;
 }
 
@@ -346,8 +376,8 @@
 }
 
 .calendar th {
-    background-color: var(--dark-gray);
-    color: var(--white);
+    background-color: var(--primary-dark);
+    color: var(--surface);
     padding: 11px 6px;
     text-align: center;
     font-weight: 700;
@@ -373,13 +403,13 @@
     position: relative;
     cursor: pointer;
     transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
-    border: 1px solid var(--light-gray);
+    border: 1px solid var(--surface-muted);
     width: 14.2857%;
-    background: var(--white);
+    background: var(--surface);
 }
 
 .calendar td:hover {
-    background-color: #eef1fa;
+    background-color: var(--surface-alt);
 }
 
 .calendar .other-month {
@@ -388,12 +418,12 @@
 }
 
 .calendar .in-payroll-period {
-    background-color: var(--white);
+    background-color: var(--surface);
 }
 
 .calendar .current-d {
-    background-color: rgba(51, 76, 149, 0.06);
-    border: 2px solid var(--primary-blue) !important;
+    background-color: var(--primary-light);
+    border: 2px solid var(--primary-dark) !important;
 }
 
 .day-number {
@@ -401,7 +431,7 @@
     font-size: 13px;
     display: inline-block;
     margin-bottom: 3px;
-    color: var(--dark-gray);
+    color: var(--primary-darker);
 }
 
 .other-month .day-number {
@@ -416,7 +446,7 @@
     padding: 2px 6px;
     border-radius: 5px;
     font-size: 10px;
-    color: var(--white);
+    color: var(--surface);
     text-align: left;
     font-weight: 700;
     white-space: nowrap;
@@ -433,14 +463,14 @@
 .activity-tag.work-base      { background-color: var(--work-base); }
 .activity-tag.work-well      { background-color: var(--work-well); }
 .activity-tag.home-office    { background-color: var(--home-office); }
-.activity-tag.traveling      { background-color: var(--traveling); color: var(--dark-gray); }
+.activity-tag.traveling      { background-color: var(--traveling); color: var(--primary-darker); }
 .activity-tag.rest           { background-color: var(--rest); }
 .activity-tag.vacation       { background-color: var(--vacation); }
 .activity-tag.training       { background-color: var(--training); }
 .activity-tag.medical        { background-color: var(--medical); }
 .activity-tag.commissioned   { background-color: var(--commissioned); }
 .activity-tag.absence        { background-color: var(--absence); }
-.activity-tag.permission     { background-color: var(--permission); color: var(--dark-gray); }
+.activity-tag.permission     { background-color: var(--permission); color: var(--primary-darker); }
 
 /* =========================================================
    LOADING OVERLAY
@@ -467,13 +497,13 @@
     opacity: 1;
 }
 
-.loading-spinner-lg {
+.loading-overlay .loading-spinner-lg {
     display: inline-block;
     width: 36px;
     height: 36px;
-    border: 3px solid var(--light-gray);
+    border: 3px solid var(--surface-muted);
     border-radius: 50%;
-    border-top-color: var(--primary-blue);
+    border-top-color: var(--primary-dark);
     animation: lc-spin 0.85s linear infinite;
 }
 
@@ -491,10 +521,10 @@
     to { transform: rotate(360deg); }
 }
 
-.loading-message {
+.loading-overlay .loading-message {
     font-size: 13px;
     font-weight: 700;
-    color: var(--medium-gray);
+    color: var(--secondary-medium);
     margin-left: 12px;
 }
 
@@ -507,8 +537,8 @@
     top: -34px;
     left: 50%;
     transform: translateX(-50%);
-    background-color: var(--dark-gray);
-    color: var(--white);
+    background-color: var(--primary-darker);
+    color: var(--surface);
     padding: 5px 10px;
     border-radius: 6px;
     font-size: 11px;
@@ -531,7 +561,7 @@
     margin-left: -5px;
     border-width: 5px;
     border-style: solid;
-    border-color: var(--dark-gray) transparent transparent transparent;
+    border-color: var(--primary-darker) transparent transparent transparent;
 }
 
 .calendar td:hover .calendar-tooltip {
@@ -575,7 +605,7 @@
 .status-icon.approved     { color: var(--approved); }
 .status-icon.under-review { color: var(--under-review); }
 .status-icon.reviewed     { color: var(--reviewed); }
-.status-icon.rejected     { color: var(--not-approved); filter: drop-shadow(0 0 1px var(--white)); }
+.status-icon.rejected     { color: var(--not-approved); filter: drop-shadow(0 0 1px var(--surface)); }
 
 .status-indicator.reviewed { background-color: var(--reviewed); }
 
@@ -606,7 +636,7 @@
 
 .legend-details {
     margin-top: 4px;
-    border: 1px solid var(--light-gray);
+    border: 1px solid var(--surface-muted);
     border-radius: 12px;
     background: #fbfcfe;
     overflow: hidden;
@@ -618,12 +648,12 @@
     padding: 11px 16px;
     font-size: 12.5px;
     font-weight: 700;
-    color: var(--dark-gray);
+    color: var(--primary-darker);
     display: flex;
     align-items: center;
     gap: 8px;
     user-select: none;
-    background: #f2f4f9;
+    background: var(--surface-alt);
 }
 
 .legend-details summary::-webkit-details-marker {
@@ -631,7 +661,7 @@
 }
 
 .legend-details summary i {
-    color: var(--primary-blue);
+    color: var(--secondary-medium);
 }
 
 .legend-details summary::after {
@@ -648,7 +678,7 @@
     transform: rotate(180deg);
 }
 
-.activity-legend {
+.legend-details .activity-legend {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 9px 16px;
@@ -656,15 +686,15 @@
     font-size: 12px;
 }
 
-.legend-item {
+.legend-details .legend-item {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: var(--medium-gray);
+    color: var(--secondary-medium);
     font-weight: 600;
 }
 
-.legend-color {
+.legend-details .legend-color {
     width: 13px;
     height: 13px;
     border-radius: 4px;
@@ -711,8 +741,8 @@
     top: calc(100% + 4px);
     left: 0;
     right: 0;
-    background-color: var(--white);
-    border: 1px solid var(--light-gray);
+    background-color: var(--surface);
+    border: 1px solid var(--surface-muted);
     border-radius: 10px;
     max-height: 220px;
     overflow-y: auto;
@@ -765,12 +795,12 @@
 }
 
 .autocomplete-list li strong {
-    color: var(--dark-gray);
+    color: var(--primary-darker);
     font-weight: 800;
 }
 
 .autocomplete-list li i {
-    color: var(--primary-orange);
+    color: var(--secondary-medium);
     font-size: 14px;
     width: 16px;
     text-align: center;
@@ -778,7 +808,7 @@
 }
 
 .autocomplete-list li:hover {
-    background-color: #fdf1e4;
+    background-color: var(--surface-alt);
     color: #1a202c;
     padding-left: 20px;
 }
@@ -792,23 +822,23 @@
     justify-content: center;
     padding: 16px;
     cursor: default;
-    background-color: var(--white);
+    background-color: var(--surface);
     font-weight: 700;
 }
 
 .autocomplete-list li.searching-indicator:hover,
 .autocomplete-list li.no-results:hover {
-    background-color: var(--white);
+    background-color: var(--surface);
     padding-left: 16px;
     color: inherit;
 }
 
 .autocomplete-list li.searching-indicator {
-    color: var(--dark-gray);
+    color: var(--secondary-medium);
 }
 
 .autocomplete-list li.searching-indicator i {
-    color: var(--primary-orange);
+    color: var(--secondary-medium);
     animation: lc-spin 1s linear infinite;
 }
 
@@ -825,7 +855,7 @@
 /* =========================================================
    MODAL "REGISTRAR ACTIVIDAD"
    ---------------------------------------------------------
-   PALETA DEL MODAL: gris oscuro + blanco + naranja.
+   PALETA DEL MODAL: colores del módulo (primary + secondary).
    El azul queda SOLO para los colores de las actividades
    (color-indicator, activity-code, activity-tag).
 
@@ -836,17 +866,17 @@
 
 .modal {
     /* Tokens propios del modal */
-    --m-ink: #1a202c;               /* texto principal (alto contraste) */
-    --m-text: #2d3748;              /* texto secundario */
-    --m-muted: #4a5568;             /* placeholders / iconos (legible) */
-    --m-border: #cbd5e0;            /* bordes de campos */
+    --m-ink: #1a202c;                               /* texto principal (alto contraste) */
+    --m-text: var(--secondary-dark);                /* texto secundario */
+    --m-muted: #4a5568;                             /* placeholders / iconos (legible) */
+    --m-border: #cbd5e0;                            /* bordes de campos */
     --m-border-hover: #a0aec0;
     --m-surface: #f7fafc;
-    --m-track: #edf2f7;             /* fondo de pestañas */
-    --m-accent: #d67e29;            /* naranja */
-    --m-accent-dark: #b8651a;
-    --m-accent-soft: #fdf1e4;       /* fondo seleccionado */
-    --m-accent-ring: rgba(214, 126, 41, 0.22);
+    --m-track: #edf2f7;                             /* fondo de pestañas */
+    --m-accent: var(--primary-dark);            /* acento del módulo */
+    --m-accent-dark: var(--primary-darker);
+    --m-accent-soft: var(--surface-alt);      /* fondo seleccionado */
+    --m-accent-ring: rgba(52, 73, 94, 0.18);
 
     display: none;
     position: fixed;
@@ -865,7 +895,7 @@
 }
 
 .modal-content {
-    background: var(--white);
+    background: var(--surface);
     border-radius: 16px;
     width: 100%;
     max-width: 520px;
@@ -889,22 +919,22 @@
 
 /* Header */
 .modal-header {
-    background: var(--dark-gray);
-    color: var(--white);
+    background: var(--primary-darker);
+    color: var(--surface);
     padding: 16px 20px;
     display: flex;
     align-items: center;
     gap: 12px;
     border-radius: 16px 16px 0 0;
-    border-bottom: 3px solid var(--m-accent);
+    border-bottom: 3px solid var(--secondary-medium);
 }
 
-.header-icon {
+.modal-header .header-icon {
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: rgba(214, 126, 41, 0.18);
-    color: var(--m-accent);
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--secondary-lighter);
     font-size: 16px;
     display: flex;
     align-items: center;
@@ -917,14 +947,14 @@
     font-weight: 800;
     margin: 0;
     flex-grow: 1;
-    color: var(--white);
+    color: var(--surface);
     letter-spacing: 0.1px;
 }
 
 .close-modal {
     background: rgba(255, 255, 255, 0.1);
     border: none;
-    color: var(--white);
+    color: var(--surface);
     font-size: 20px;
     line-height: 1;
     cursor: pointer;
@@ -946,7 +976,7 @@
 }
 
 /* Body: sin scroll propio */
-.modal-body {
+.modal .modal-body {
     padding: 0;
     overflow: visible;
 }
@@ -954,7 +984,7 @@
 /* ---------------------------------------------------------
    PESTAÑAS (Actividad / Servicio) — control segmentado
    --------------------------------------------------------- */
-.form-tabs {
+.modal .form-tabs {
     display: flex;
     gap: 4px;
     margin: 16px 20px 0;
@@ -963,7 +993,7 @@
     border-radius: 12px;
 }
 
-.tab-btn {
+.modal .tab-btn {
     flex: 1;
     display: inline-flex;
     align-items: center;
@@ -982,29 +1012,29 @@
                 box-shadow 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.tab-btn i {
+.modal .tab-btn i {
     margin-right: 7px;
     font-size: 12.5px;
     color: var(--m-muted);
     transition: color 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.tab-btn:hover:not(.active) {
+.modal .tab-btn:hover:not(.active) {
     background: rgba(255, 255, 255, 0.8);
     color: var(--m-ink);
 }
 
-.tab-btn.active {
-    background: var(--dark-gray);
-    color: var(--white);
+.modal .tab-btn.active {
+    background: var(--primary-dark);
+    color: var(--surface);
     box-shadow: 0 2px 6px rgba(28, 37, 54, 0.22);
 }
 
-.tab-btn.active i {
-    color: var(--m-accent);
+.modal .tab-btn.active i {
+    color: var(--secondary-lighter);
 }
 
-.tab-content {
+.modal .tab-content {
     padding: 18px 20px 20px;
     display: none;
     animation: lc-fade-in 0.2s ease;
@@ -1015,7 +1045,7 @@
     to   { opacity: 1; transform: translateY(0); }
 }
 
-.tab-content.active {
+.modal .tab-content.active {
     display: block;
 }
 
@@ -1023,12 +1053,12 @@
    ELEMENTOS DEL FORMULARIO
    ========================================================= */
 
-.form-group {
+.modal .form-group {
     margin-bottom: 16px;
     position: relative;
 }
 
-.form-group label {
+.modal .form-group label {
     display: block;
     margin-bottom: 6px;
     font-weight: 700;
@@ -1065,7 +1095,7 @@
     font-family: 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
     transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
-    background-color: var(--white);
+    background-color: var(--surface);
     color: var(--m-ink);
     min-height: 42px;
 }
@@ -1121,7 +1151,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background-color: var(--white);
+    background-color: var(--surface);
     transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
     min-height: 42px;
@@ -1161,7 +1191,7 @@
     width: 100%;
     max-height: 0;
     overflow: hidden;               /* solo para la animación de cierre */
-    background: var(--white);
+    background: var(--surface);
     border: 1px solid transparent;
     border-radius: 0 0 10px 10px;
     z-index: 10;
@@ -1251,7 +1281,7 @@
     border: 1px solid var(--m-border);
     border-radius: 10px;
     flex: 1;
-    background: var(--white);
+    background: var(--surface);
     transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 background 150ms cubic-bezier(0.4, 0, 0.2, 1),
                 box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -1260,7 +1290,7 @@
 .work-type-option:hover,
 .service-bonus-option:hover {
     border-color: var(--m-accent);
-    background-color: #fffaf4;
+    background-color: var(--surface-alt);
 }
 
 .work-type-option.selected,
@@ -1329,7 +1359,7 @@
     gap: 10px;
     padding: 14px 20px;
     background-color: var(--m-surface);
-    border-top: 1px solid var(--light-gray);
+    border-top: 1px solid var(--surface-muted);
     border-radius: 0 0 16px 16px;
 }
 
@@ -1341,19 +1371,19 @@
     border-radius: 10px;
 }
 
-/* Guardar: naranja de marca, hover naranja más oscuro */
+/* Guardar: color de acento del módulo, hover más oscuro */
 .modal .form-actions .btn-primary {
     background-color: var(--m-accent);
     border-color: var(--m-accent);
-    color: var(--white);
+    color: var(--surface);
 }
 
 .modal .form-actions .btn-primary:hover,
 .modal .form-actions .btn-primary:focus-visible {
     background-color: var(--m-accent-dark);
     border-color: var(--m-accent-dark);
-    color: var(--white);
-    box-shadow: 0 4px 14px rgba(214, 126, 41, 0.35);
+    color: var(--surface);
+    box-shadow: 0 4px 14px rgba(52, 73, 94, 0.3);
 }
 
 .modal .form-actions .btn-primary:active {
@@ -1363,15 +1393,16 @@
 
 .modal .form-actions .btn-primary:disabled,
 .modal .form-actions .btn-primary[disabled] {
-    background-color: #e3b88a;
-    border-color: #e3b88a;
+    background-color: var(--secondary-lighter);
+    border-color: var(--secondary-lighter);
+    color: var(--secondary-light);
     box-shadow: none;
     cursor: not-allowed;
 }
 
 /* Cancelar: blanco con borde gris */
 .modal .form-actions .btn-outline {
-    background: var(--white);
+    background: var(--surface);
     border-color: var(--m-border);
     color: var(--m-text);
 }
@@ -1433,7 +1464,7 @@
     font-weight: 700;
     padding: 2px 7px;
     border-radius: 5px;
-    color: var(--white);
+    color: var(--surface);
     z-index: 5;
     display: flex;
     align-items: center;
@@ -1441,7 +1472,7 @@
     box-shadow: 0 1px 2px rgba(28, 37, 54, 0.05);
 }
 
-.form-group:has(.lock-indicator) label {
+.modal .form-group:has(.lock-indicator) label {
     font-style: italic;
     color: #8a94a6;
 }
@@ -1502,7 +1533,7 @@
         justify-content: space-between;
     }
 
-    .btn {
+    :is(.load-chart-container, .modal) .btn {
         flex: 1;
         justify-content: center;
     }
@@ -1525,11 +1556,11 @@
         max-width: 100%;
     }
 
-    .form-tabs {
+    .modal .form-tabs {
         margin: 14px 14px 0;
     }
 
-    .tab-content {
+    .modal .tab-content {
         padding: 16px 14px;
     }
 
@@ -1701,7 +1732,7 @@
         font-size: 12px;
     }
 
-    .activity-legend {
+    .legend-details .activity-legend {
         grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
         gap: 8px 10px;
         padding: 12px;
@@ -1712,7 +1743,7 @@
         font-size: 12px;
     }
 
-    .btn-orange span.btn-label,
+    :is(.load-chart-container, .modal) .btn-orange span.btn-label,
     .modal-header h3 {
         font-size: 14.5px;
     }

@@ -1,3 +1,6 @@
+@push('styles')
+    <link href="{{ asset('assets/css/rh/loadchart/calendar.css') }}" rel="stylesheet">
+@endpush
 {{-- Lee la variable $isGuardia que viene del CalendarController --}}
 <input type="hidden" id="is_guardia_user" value="{{ isset($isGuardia) && $isGuardia ? '1' : '0' }}">
 {{-- Lee la variable $isSuministro que viene del CalendarController --}}
@@ -5,6 +8,7 @@
 {{-- Variable para requerir descripcion de base --}}
 <input type="hidden" id="requires_base_description"
     value="{{ isset($requiresBaseDescription) && $requiresBaseDescription ? '1' : '0' }}">
+
 
 <div id="normalView">
     <div class="content-layout">
@@ -974,3 +978,6 @@
         </div>
     </div>
 </div>
+@push('scripts')
+    <script src="{{ asset('assets/js/rh/loadchart/calendar.js') }}"></script>
+@endpush
