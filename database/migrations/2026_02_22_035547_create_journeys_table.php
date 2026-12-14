@@ -47,9 +47,10 @@ return new class extends Migration
             // Trazabilidad de Usuarios
             $table->foreignId('created_by')->constrained('users');
 
-            // 👥 Aprobadores elegidos al crear el GV (el 2 es opcional)
+            // 👥 Aprobadores elegidos al crear el GV (el 2 y el 3 son opcionales)
             $table->foreignId('first_approver_id')->nullable()->constrained('users');
             $table->foreignId('second_approver_id')->nullable()->constrained('users');
+            $table->foreignId('third_approver_id')->nullable()->constrained('users');
 
             // Pendiente: aprobador 1 | Aprobado/Rechazado: quien lo aprobó o rechazó
             $table->foreignId('approver_id')->constrained('users');

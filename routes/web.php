@@ -126,16 +126,14 @@ Route::get('/', function () {
 
 
 // En routes/web.php
-Route::post('/session-ping', function () {
-    // Esto refresca automáticamente la sesión de Laravel
-    request()->session()->put('last_activity', now());
-
+// Mantiene viva la sesión y entrega un token CSRF fresco (lo usa sessionTimer.js)
+Route::match(['get', 'post'], '/session-ping', function () {
     return response()->json([
-        'status' => 'success',
-        'message' => 'Session Refreshed',
-        'timestamp' => now()->toDateTimeString(),
+        'status'   => 'ok',
+        'csrf'     => csrf_token(),
+        'lifetime' => (int) config('session.lifetime'),
     ]);
-})->middleware(['auth', 'web']);  // Asegúrate de usar los middlewares correctos
+})->middleware('auth')->name('session.ping');
 
 // ===================================================
 // RUTAS DE INTERFAZ DE USUARIO
@@ -746,6 +744,7 @@ Route::middleware('throttle:30,1')->group(function () {
 
 
 
+
 // ===================================================
 // MÓDULO: LABORATORIO (LABORATORY)
 // ===================================================
@@ -814,6 +813,7 @@ Route::prefix('laboratory')
                         Route::post('/tools', 'storeTool')->name('tools.store');
                         Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
                         Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
+                        Route::get('/tools/{tool}/spec', 'spec')->name('tools.spec');
                         Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
 
                         Route::post('/tools/{tool}/certificates', 'storeCertificate')->name('certificates.store');
@@ -834,5 +834,8 @@ Route::prefix('laboratory')
                 });
             });
     });
+
+
+
 });
 

@@ -59,10 +59,9 @@
     <title>{{ $moduleTitle }}</title>
     <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-
+    <meta name="session-lifetime" content="{{ config('session.lifetime') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
     <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -92,7 +91,10 @@
 <body>
     <header class="header-main">
         <div class="logo-container">
-            <a href="{{ route('home') }}" class="logo-wrapper" title="Volver al inicio">
+            <a href="{{ route('home') }}" class="logo-wrapper" aria-label="Volver al inicio"
+                data-tooltip="Volver al inicio">
+                {{-- Flecha de regreso: en escritorio aparece al pasar el mouse, en móvil siempre --}}
+                <span class="logo-back" aria-hidden="true"><i class="fas fa-arrow-left"></i></span>
                 <span class="logo-img">
                     <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy" class="logo-full">
                     {{-- Logo pequeño para pantallas pequeñas (el mismo del menú contraído del home) --}}

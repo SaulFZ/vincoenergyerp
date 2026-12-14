@@ -68,6 +68,7 @@ class ToolMaintenance extends Model
         'notes',
         'origin_kind',
         'notification_id',
+        'origin_unit_id',
         'report_path',
         'report_name',
     ];
@@ -96,6 +97,12 @@ class ToolMaintenance extends Model
     public function notification(): BelongsTo
     {
         return $this->belongsTo(ToolNotification::class, 'notification_id');
+    }
+
+    /** Unidad de la que salió la herramienta por esta solicitud */
+    public function originUnit(): BelongsTo
+    {
+        return $this->belongsTo(ToolUnit::class, 'origin_unit_id');
     }
 
     public function logs(): HasMany
@@ -161,6 +168,8 @@ class ToolMaintenance extends Model
             'assignedToId' => $this->assigned_to,
             'notes' => $this->notes ?? '',
             'origin' => ['kind' => $this->origin_kind ?: 'manual', 'notificationId' => $this->notification_id],
+            // Unidad a la que puede regresar al cerrarla como Reparado (si la unidad sigue en Ubicaciones)
+            'originUnit' => $this->originUnit ? ['id' => $this->originUnit->id, 'name' => $this->originUnit->name] : null,
             'report' => $this->report_path ? [
                 'name' => $this->report_name,
                 'url' => route('laboratory.toolroom.maintenance.report', $this),

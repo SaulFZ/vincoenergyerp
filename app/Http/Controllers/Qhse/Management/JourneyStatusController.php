@@ -115,7 +115,7 @@ class JourneyStatusController extends Controller
     }
     /**
      * Aprobar o rechazar un GV.
-     *  - Solo pueden hacerlo los aprobadores elegidos (1 o 2) mientras está Pendiente.
+     *  - Solo pueden hacerlo los aprobadores elegidos (1 a 3) mientras está Pendiente.
      *  - Se bloquea el registro: si los dos aprueban al mismo tiempo, solo cuenta el primero.
      *  - Quien aprueba/rechaza queda en approver_id.
      */
@@ -175,7 +175,7 @@ class JourneyStatusController extends Controller
 
     /**
      * Cambiar los aprobadores de un viaje (solo si está pendiente y lo solicita el creador)
-     * Recibe approver_id (aprobador 1, obligatorio) y second_approver_id (aprobador 2, opcional).
+     * Recibe approver_id (aprobador 1, obligatorio), second_approver_id y third_approver_id (opcionales).
      */
     public function changeApprover(Request $request, $id)
     {
@@ -200,15 +200,22 @@ class JourneyStatusController extends Controller
             $request->validate([
                 'approver_id'        => 'required|exists:users,id',
                 'second_approver_id' => 'nullable|exists:users,id|different:approver_id',
+                'third_approver_id'  => 'nullable|exists:users,id|different:approver_id|different:second_approver_id',
             ], [
                 'second_approver_id.different' => 'El aprobador 2 debe ser distinto al aprobador 1.',
+                'third_approver_id.different'  => 'El aprobador 3 debe ser distinto a los aprobadores 1 y 2.',
             ]);
 
-            $nuevo1 = (int) $request->approver_id;
-            $nuevo2 = $request->filled('second_approver_id') ? (int) $request->second_approver_id : null;
+            // Se recorren los vacíos: si solo se eligió el 3, pasa a ser el 2
+            $elegidos = array_values(array_filter([
+                (int) $request->approver_id,
+                (int) $request->second_approver_id,
+                (int) $request->third_approver_id,
+            ]));
+            [$nuevo1, $nuevo2, $nuevo3] = [$elegidos[0], $elegidos[1] ?? null, $elegidos[2] ?? null];
 
             $antes = JourneyStoreController::idsAprobadores($journey);
-            if ($antes === array_values(array_filter([$nuevo1, $nuevo2]))) {
+            if ($antes === $elegidos) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Los aprobadores elegidos son los mismos que ya tiene el GV.',
@@ -218,6 +225,7 @@ class JourneyStatusController extends Controller
             $journey->approver_id        = $nuevo1;
             $journey->first_approver_id  = $nuevo1;
             $journey->second_approver_id = $nuevo2;
+            $journey->third_approver_id  = $nuevo3;
             $journey->save();
 
             $nombres = collect(JourneyStoreController::infoAprobadores($journey))->pluck('nombre')->implode(' / ');

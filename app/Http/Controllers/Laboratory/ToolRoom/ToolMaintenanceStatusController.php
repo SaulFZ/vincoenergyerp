@@ -72,6 +72,19 @@ class ToolMaintenanceStatusController extends Controller
             $locations[] = Tool::LOCATION_BASE;
         }
 
+        // Regresar a la unidad de la que salió: solo al cerrar como Reparado,
+        // si la unidad sigue en Ubicaciones y la herramienta no está ya en una unidad.
+        $returnUnit = $request->input('status') === ToolMaintenance::STATUS_REPAIRED && ! $tool->toolroom_unit_id
+            ? $maintenance->originUnit()->with('vehicleUnit')->first()
+            : null;
+        if ($returnUnit) {
+            $locations[] = $returnUnit->name;
+            if ($request->input('location') === $returnUnit->name) {
+                $toolStates[] = Tool::STATUS_IN_USE;   // regresa a la unidad = En uso
+            }
+        }
+        $returning = $returnUnit && $request->input('location') === $returnUnit->name;
+
         $data = $request->validate([
             'status' => ['required', Rule::in(array_merge(ToolMaintenance::MANAGE_STATUSES, [$maintenance->status]))],
             'close_date' => [Rule::requiredIf($closing), 'nullable', 'date',
@@ -118,7 +131,11 @@ class ToolMaintenanceStatusController extends Controller
             throw ValidationException::withMessages(['status' => 'No hay cambios para guardar.']);
         }
 
-        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing, $newAssignee) {
+        if ($returning && $data['tool_state'] !== Tool::STATUS_IN_USE) {
+            throw ValidationException::withMessages(['tool_state' => 'Al regresar a la unidad la herramienta queda En uso.']);
+        }
+
+        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing, $newAssignee, $returnUnit, $returning) {
             $date = $closing ? $data['close_date'] : now()->toDateString();
 
             // Responsable (queda en la bitácora con quién hizo el cambio)
@@ -183,11 +200,20 @@ class ToolMaintenanceStatusController extends Controller
             }
 
             // Ubicación
-            if ($data['location'] !== $tool->location) {
+            if ($returning) {
+                // Regresa a la unidad de la que salió y queda En uso (sin pasar por Ubicaciones)
+                $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT, "Regresó a {$returnUnit->name}: {$tool->location} → {$returnUnit->name}", ['logged_at' => $date]);
+                $toolChanges['location'] = $returnUnit->name;
+                $toolChanges['toolroom_unit_id'] = $returnUnit->id;
+            } elseif ($data['location'] !== $tool->location) {
                 $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT, "Ubicación: {$tool->location} → {$data['location']}");
                 $toolChanges['location'] = $data['location'];
                 if ($tool->toolroom_unit_id) {
-                    $toolChanges['toolroom_unit_id'] = null;   // salió de su unidad
+                    // Salió de su unidad durante el seguimiento: se recuerda para poder regresarla
+                    if (! $maintenance->origin_unit_id) {
+                        $maintenance->update(['origin_unit_id' => $tool->toolroom_unit_id]);
+                    }
+                    $toolChanges['toolroom_unit_id'] = null;
                 }
             }
 

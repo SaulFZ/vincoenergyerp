@@ -26,6 +26,8 @@ return new class extends Migration
             $table->text('notes')->nullable();
             $table->string('origin_kind', 20)->default('manual');     // manual | pm2 | failure | service | param | warn
             $table->foreignId('notification_id')->nullable()->constrained('toolroom_notifications')->nullOnDelete();
+            // Unidad de la que salió la herramienta (para regresarla al cerrar como Reparado)
+            $table->foreignId('origin_unit_id')->nullable()->constrained('toolroom_units')->nullOnDelete();
             $table->string('report_path')->nullable();                // PDF del mantenimiento
             $table->string('report_name')->nullable();
             $table->timestamps();

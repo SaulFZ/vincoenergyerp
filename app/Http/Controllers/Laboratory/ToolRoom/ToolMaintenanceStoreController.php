@@ -117,7 +117,9 @@ class ToolMaintenanceStoreController extends Controller
             // ── Herramienta: estado y ubicación que eligió quien asigna ──
             $toolChanges = ['status' => $data['tool_state'], 'location' => $data['location']];
             if ($tool->toolroom_unit_id && $data['location'] !== $tool->location) {
-                $toolChanges['toolroom_unit_id'] = null;   // salió de su unidad
+                // Salió de su unidad: se recuerda para poder regresarla al cerrar como Reparado
+                $maintenance->update(['origin_unit_id' => $tool->toolroom_unit_id]);
+                $toolChanges['toolroom_unit_id'] = null;
             }
             $tool->update($toolChanges);
 

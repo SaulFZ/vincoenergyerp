@@ -3,8 +3,10 @@
 
 <head>
     <meta charset="UTF-8" />
+
     <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="session-lifetime" content="{{ config('session.lifetime') }}">
     <title>Vinco Energy Services</title>
 
     {{-- FontAwesome --}}

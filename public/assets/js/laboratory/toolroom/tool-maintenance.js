@@ -1358,6 +1358,9 @@
             els.closeDate.min = item.requestDate;
             els.closeDate.value = '';
             delete els.mToolState.dataset.for;
+            delete els.mToolState.dataset.locked;
+            delete els.mToolState.dataset.beforeUnit;
+            delete els.mLocation.dataset.for;
             els.mToolState.dataset.initial = toolStateOptions(tool).includes(tool.status) ? tool.status : TOOL_AVAILABLE;
             els.mLocation.innerHTML = '';
             // Responsable: quien asigna puede pasar la solicitud a otra persona
@@ -1405,12 +1408,39 @@
         els.holdGroup.hidden = !hold;
         if (!hold) els.holdComment.value = '';
 
-        // Ubicación: Laboratorio ↔ Rack Rojo; Base VES cuando vuelve a estar disponible
-        const after = els.mToolState.value;
-        const back = after === TOOL_AVAILABLE;
+        // Ubicación: Laboratorio ↔ Rack Rojo; Base VES cuando vuelve a estar disponible.
+        // Si salió de una unidad, al cerrar como Reparado puede regresar a esa unidad (queda En uso).
+        const unit = returnUnit(item, tool, status);
+        if (els.mToolState.dataset.locked && els.mLocation.dataset.for === status) {
+            // Venía fijo en "En uso" por regresar a la unidad: se recupera el estado que tenía elegido
+            const before = els.mToolState.dataset.beforeUnit;
+            els.mToolState.value = options.includes(before) ? before : options[0];
+        }
+        const chosen = els.mToolState.value;
+        const back = chosen === TOOL_AVAILABLE;
         const previous = els.mLocation.value || tool.location;
         fillLocations(els.mLocation, [tool.location, ...REPAIR_LOCATIONS, ...(back ? [RETURN_LOCATION] : [])], previous);
         if (!back && els.mLocation.value === RETURN_LOCATION && tool.location !== RETURN_LOCATION) els.mLocation.value = tool.location;
+        if (unit) {
+            els.mLocation.insertAdjacentHTML('afterbegin',
+                `<option value="${escapeHtml(unit.name)}" title="Regresa a su unidad y queda En uso">↩ Regresar a ${escapeHtml(unit.name)}</option>`);
+            // Al marcar Reparado se sugiere regresarla a su unidad
+            if (els.mLocation.dataset.for !== status || previous === unit.name) els.mLocation.value = unit.name;
+        }
+        els.mLocation.dataset.for = status;
+
+        // Regresa a la unidad → el estado queda fijo en "En uso"
+        const returning = Boolean(unit) && els.mLocation.value === unit.name;
+        if (returning) {
+            els.mToolState.dataset.beforeUnit = chosen;
+            els.mToolState.dataset.locked = '1';
+            els.mToolState.innerHTML = option(TOOL_IN_USE);
+            els.mToolState.value = TOOL_IN_USE;
+        } else {
+            delete els.mToolState.dataset.locked;
+        }
+        els.mToolState.disabled = returning;
+        const after = els.mToolState.value;
 
         // Qué le pasa a la herramienta
         const pm2 = status === 'Reparado' && item.type === 'Preventivo' && item.level === 'PM2'
@@ -1420,8 +1450,15 @@
             ? `${toolBadge(tool.status)} sin cambio`
             : `${toolBadge(tool.status)} <i class="fas fa-arrow-right"></i> ${toolBadge(after)}`;
         els.mEffect.innerHTML = `<i class="fas fa-circle-info"></i>
-            <span>Estado de la herramienta: ${change}${pm2}
+            <span>Estado de la herramienta: ${change}${pm2}${returning ? ` · regresa a <b>${escapeHtml(unit.name)}</b>` : ''}
             ${closing ? '<small>Al guardar, la solicitud se cierra y queda solo para consulta. La baja se hace en Inventario.</small>' : ''}</span>`;
+    }
+
+    /** Unidad a la que puede regresar: salió de ella por esta solicitud y se cierra como Reparado */
+    function returnUnit(item, tool, status) {
+        const unit = item.originUnit;
+        if (!unit || status !== 'Reparado' || tool.location === unit.name) return null;
+        return unit;
     }
 
     /** Qué va a pasar al cerrar la solicitud (se muestra en la confirmación) */
@@ -1431,7 +1468,11 @@
             ? `Estado de la herramienta: <b>${after}</b> (sin cambio).`
             : `Estado de la herramienta: ${escapeHtml(tool.status)} → <b>${after}</b>.`];
         if (status === 'Reparado' && item.type === 'Preventivo' && item.level === 'PM2') effects.push('Se actualiza la fecha del <b>último PM2</b>.');
-        if (location !== tool.location) effects.push(`Ubicación: ${escapeHtml(tool.location)} → <b>${escapeHtml(location)}</b>.`);
+        if (item.originUnit && location === item.originUnit.name) {
+            effects.push(`Regresa a la unidad <b>${escapeHtml(location)}</b> (sale de ${escapeHtml(tool.location)}).`);
+        } else if (location !== tool.location) {
+            effects.push(`Ubicación: ${escapeHtml(tool.location)} → <b>${escapeHtml(location)}</b>.`);
+        }
         effects.push('La solicitud queda <b>cerrada</b> y solo se podrá consultar.');
         return effects;
     }
@@ -1634,6 +1675,7 @@
     els.mForm.addEventListener('submit', handleManage);
     els.repairStatus.addEventListener('change', syncManage);
     els.mToolState.addEventListener('change', syncManage);
+    els.mLocation.addEventListener('change', syncManage);
     els.mLogAdd.addEventListener('click', addManageComment);
 
     // ── Inicio ──────────────────────────────────────────────

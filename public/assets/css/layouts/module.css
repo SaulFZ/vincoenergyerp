@@ -2,7 +2,7 @@
    LAYOUT PADRE DE MÓDULOS - VesCore (Vinco Energy)
    Ubicación: public/assets/css/layouts/module.css
    Colores Vinco por defecto. Cada módulo los sobrescribe
-   con su propio :root en @section('module-theme').
+   con su $moduleTheme en su index.blade.php.
    ======================================================= */
 
 /* ======================================================= */
@@ -124,6 +124,127 @@ body {
     display: none;
 }
 
+/* ── Logo → "Volver al inicio" ───────────────────────────────
+   Escritorio: al pasar el mouse el logo se hace a un lado, una flecha
+   aparece girando y los dos quedan dentro de una píldora: "← [logo]".
+   El logo nunca desaparece. Móvil: la píldora con flecha se ve siempre. */
+.logo-wrapper {
+    position: relative;
+    border-radius: 999px;
+    outline: none;
+}
+
+.logo-img {
+    position: relative;
+    isolation: isolate;
+    transform-origin: left center;
+    transition: transform 0.38s cubic-bezier(0.34, 1.3, 0.64, 1);
+}
+
+/* Píldora detrás de la flecha y el logo */
+.logo-img::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -54px;
+    right: -14px;
+    z-index: -1;
+    height: 56px;
+    margin-top: -28px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    opacity: 0;
+    transform: scaleX(0.85);
+    transform-origin: left center;
+    transition: opacity 0.25s ease, transform 0.38s cubic-bezier(0.34, 1.3, 0.64, 1),
+        background-color 0.2s ease, border-color 0.2s ease;
+}
+
+/* Flecha: entra girando, de apuntar a la derecha a apuntar al inicio */
+.logo-back {
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    z-index: 1;
+    width: 30px;
+    height: 30px;
+    margin-top: -15px;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--primary-dark);
+    font-size: 0.8rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.4) rotate(-180deg);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.42s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Etiqueta que aparece debajo si el mouse se queda un momento */
+.logo-wrapper::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(50% + 38px);
+    left: 0;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.25);
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+@media (hover: hover) and (min-width: 769px) {
+    .logo-wrapper:hover .logo-img,
+    .logo-wrapper:focus-visible .logo-img {
+        transform: translateX(42px) scale(0.86);
+    }
+
+    .logo-wrapper:hover .logo-img::before,
+    .logo-wrapper:focus-visible .logo-img::before {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+
+    .logo-wrapper:hover .logo-back,
+    .logo-wrapper:focus-visible .logo-back {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+        transition-delay: 0.05s;
+    }
+
+    .logo-wrapper:hover::after,
+    .logo-wrapper:focus-visible::after {
+        opacity: 1;
+        transform: translateY(0);
+        transition-delay: 0.45s;
+    }
+
+    /* Al presionar: la píldora se ilumina y la flecha empuja hacia el inicio */
+    .logo-wrapper:active .logo-img::before {
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .logo-wrapper:active .logo-back {
+        transform: translateX(-3px) scale(0.92);
+        transition-duration: 0.1s;
+    }
+}
+
+/* Teclado: el foco se marca en el borde de la píldora */
+.logo-wrapper:focus-visible .logo-img::before {
+    border-color: var(--surface);
+}
+
 .nav-main {
     display: flex;
     align-items: center;
@@ -241,8 +362,46 @@ body {
 
     .logo-img .logo-mini {
         display: block;
-        width: 36px;
-        height: 36px;
+        width: 30px;
+        height: 30px;
+    }
+
+    /* Móvil: no hay "pasar el mouse", la píldora "← [logo]" se ve siempre */
+    .logo-wrapper {
+        gap: 6px;
+        height: 40px;
+        padding: 0 6px 0 4px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        transition: background-color 0.15s ease;
+    }
+
+    .logo-wrapper:active {
+        background: rgba(255, 255, 255, 0.18);
+    }
+
+    .logo-wrapper .logo-img {
+        height: 30px !important;
+        transform: none !important;
+    }
+
+    .logo-img::before,
+    .logo-wrapper::after {
+        display: none;
+    }
+
+    .logo-back {
+        position: static;
+        width: 28px;
+        height: 28px;
+        margin: 0;
+        font-size: 0.72rem;
+        opacity: 1;
+        transform: none;
+    }
+
+    .logo-wrapper:active .logo-back {
+        transform: translateX(-2px);
     }
 
     .nav-main {
@@ -425,6 +584,13 @@ body {
 
 /* Accesibilidad: sin animaciones si el usuario lo pide */
 @media (prefers-reduced-motion: reduce) {
+    .logo-img,
+    .logo-img::before,
+    .logo-back,
+    .logo-wrapper::after {
+        transition: opacity 0.15s ease !important;
+    }
+
     ::view-transition-group(*),
     ::view-transition-old(*),
     ::view-transition-new(*) {

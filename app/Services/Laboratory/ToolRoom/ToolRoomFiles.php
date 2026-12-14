@@ -9,11 +9,14 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Archivos de Tool Room en el disco privado (storage/app/private):
+ * Archivos de Tool Room en la carpeta privada del proyecto (storage/app/private),
+ * igual que los demás sistemas (expense-claims, etc.). En este proyecto el disco
+ * "local" apunta a storage/app, por eso la ruta empieza con private/.
  *
- * laboratory/toolroom/
+ * private/laboratory/toolroom/
  * ├── certificates/{categoria}/{serie}/pdf/   certificados de cada herramienta
  * ├── manuals/{categoria}/{serie}/pdf/        manual de cada herramienta
+ * ├── specs/{categoria}/{serie}/pdf/          especificaciones de cada herramienta
  * ├── maintenances/{folio}/pdf/               PDF del mantenimiento (MNT-0001_formato…)
  * └── failure-reports/{servicio}/pdf/         reportes de falla que llegan del módulo de servicios
  *
@@ -23,7 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ToolRoomFiles
 {
     public const DISK = 'local';
-    private const ROOT = 'laboratory/toolroom';
+    private const ROOT = 'private/laboratory/toolroom';
 
     /** Carpeta de una herramienta: {categoria}/{serie} (en minúsculas y sin espacios) */
     private static function toolFolder(Tool $tool): string
@@ -42,6 +45,11 @@ class ToolRoomFiles
     public static function manualFolder(Tool $tool): string
     {
         return self::ROOT . '/manuals/' . self::toolFolder($tool) . '/pdf';
+    }
+
+    public static function specFolder(Tool $tool): string
+    {
+        return self::ROOT . '/specs/' . self::toolFolder($tool) . '/pdf';
     }
 
     public static function maintenanceFolder(string $folio): string

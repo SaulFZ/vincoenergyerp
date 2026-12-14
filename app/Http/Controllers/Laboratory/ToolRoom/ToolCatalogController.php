@@ -146,6 +146,7 @@ class ToolCatalogController extends Controller
             ], $this->decommissionFields($status, $data, null)));
 
             $this->storeManual($request, $tool);
+            $this->storeSpec($request, $tool);
 
             return $tool;
         });
@@ -153,7 +154,7 @@ class ToolCatalogController extends Controller
         return response()->json(['message' => "Equipo {$tool->name} S/N {$tool->serial} agregado", 'id' => $tool->id], 201);
     }
 
-    /** Se usa POST (no PUT) porque puede llevar el manual en el mismo FormData */
+    /** Se usa POST (no PUT) porque puede llevar el manual y las especificaciones (PDF) en el mismo FormData */
     public function updateTool(Request $request, Tool $tool): JsonResponse
     {
         abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
@@ -181,6 +182,7 @@ class ToolCatalogController extends Controller
 
             $tool->update(array_merge($fields, ['status' => $status], $this->decommissionFields($status, $data, $tool)));
             $this->storeManual($request, $tool);
+            $this->storeSpec($request, $tool);
         });
 
         return response()->json(['message' => "Equipo {$tool->name} S/N {$tool->serial} actualizado"]);
@@ -204,11 +206,11 @@ class ToolCatalogController extends Controller
                     ->ignore($tool?->id)],
             'supplier' => ['nullable', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
-            'spec' => ['nullable', 'string', 'max:255'],
+            'spec' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],   // PDF de especificaciones
             'location' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', Rule::in(Tool::STATUSES)],
             'requires_certification' => ['required', 'boolean'],
-            'manual' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'manual' => ['nullable', 'file', 'mimes:pdf', 'max:102400'],   // hasta 100 MB
             'decommissioned_at' => ['nullable', 'date', $outRule],
             'decommission_reason' => ['nullable', 'string', 'max:200', $outRule],
             // Parámetros
@@ -229,7 +231,9 @@ class ToolCatalogController extends Controller
             'decommissioned_at.required' => 'Captura la fecha de la baja.',
             'decommission_reason.required' => 'Captura el motivo de la baja.',
             'manual.mimes' => 'El manual debe ser PDF.',
-            'manual.max' => 'El manual pesa más de 10 MB.',
+            'manual.max' => 'El manual pesa más de 100 MB.',
+            'spec.mimes' => 'Las especificaciones deben ser PDF.',
+            'spec.max' => 'El PDF de especificaciones pesa más de 10 MB.',
             'last_pm2.before_or_equal' => 'La fecha del último PM2 no puede ser futura.',
         ]);
 
@@ -244,7 +248,7 @@ class ToolCatalogController extends Controller
         }
 
         $fields = collect($data)->only([
-            'category_id', 'name', 'model', 'serial', 'supplier', 'description', 'spec', 'location',
+            'category_id', 'name', 'model', 'serial', 'supplier', 'description', 'location',
             'requires_certification', 'runs_max', 'runs_warn', 'hours_max', 'hours_warn', 'pm2_months',
             'max_temp', 'h2s', 'fishing', 'max_pressure',
         ])->all();
@@ -295,6 +299,30 @@ class ToolCatalogController extends Controller
     public function manual(Tool $tool): StreamedResponse
     {
         return ToolRoomFiles::response($tool->manual_path, $tool->manual_name);
+    }
+
+    /** PDF de especificaciones: reemplaza al anterior si ya tenía uno */
+    private function storeSpec(Request $request, Tool $tool): void
+    {
+        if (! $request->hasFile('spec')) {
+            return;
+        }
+
+        $tool->loadMissing('category');
+        $previous = $tool->spec_path;
+        $file = $request->file('spec');
+
+        $tool->update([
+            'spec_path' => ToolRoomFiles::store($file, ToolRoomFiles::specFolder($tool), 'especificaciones'),
+            'spec_name' => $file->getClientOriginalName(),
+        ]);
+
+        ToolRoomFiles::delete($previous);
+    }
+
+    public function spec(Tool $tool): StreamedResponse
+    {
+        return ToolRoomFiles::response($tool->spec_path, $tool->spec_name);
     }
 
     // ======================================================

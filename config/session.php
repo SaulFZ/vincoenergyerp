@@ -31,8 +31,7 @@ return [
     | indicate that via the expire_on_close configuration option.
     |
     */
-
-    'lifetime' => env('SESSION_LIFETIME', 15),
+    'lifetime' => (int) env('SESSION_LIFETIME', 70),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

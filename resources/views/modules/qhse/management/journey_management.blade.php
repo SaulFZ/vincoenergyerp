@@ -326,6 +326,10 @@
                         style="display: none;" onclick="confirmarReanudacion()">
                         <i class="fas fa-play"></i> Reanudar Ruta
                     </button>
+
+                    {{-- Compartir la última incidencia (detención o reanudación) --}}
+                    <button type="button" class="btn-ruta-action btn-compartir-incidencia" id="btnCompartirIncidencia"
+                        style="display: none;"></button>
                 </div>
 
                 {{-- 5. PROGRESO DEL TRAYECTO (Salida → eventos → Llegada) --}}
@@ -709,7 +713,7 @@
                             Enviar solicitud a: <span class="required">*</span>
                         </h3>
                         <p class="destinatario-subtitle">
-                            Seleccione 1 o 2 responsables de autorizar este gerenciamiento (según el nivel de riesgo).
+                            Seleccione de 1 a 3 responsables de autorizar este gerenciamiento (según el nivel de riesgo).
                             El primero que apruebe quedará como responsable.
                         </p>
 

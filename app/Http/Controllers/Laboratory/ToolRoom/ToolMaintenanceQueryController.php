@@ -37,7 +37,7 @@ class ToolMaintenanceQueryController extends Controller
             ->get();
 
         $maintenances = ToolMaintenance::query()
-            ->with(['creator:id,name', 'assignee:id,name', 'logs.user:id,name'])
+            ->with(['creator:id,name', 'assignee:id,name', 'logs.user:id,name', 'originUnit.vehicleUnit'])
             ->orderByDesc('request_date')
             ->orderByDesc('id')
             ->get();

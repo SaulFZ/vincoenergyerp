@@ -21,7 +21,9 @@ return new class extends Migration
             $table->string('serial', 120)->index();
             $table->string('supplier', 120)->nullable();          // Fabricante
             $table->string('description', 500)->nullable();
-            $table->string('spec', 255)->nullable();               // Especificación
+            // Especificaciones: PDF con todas las especificaciones del equipo
+            $table->string('spec_path')->nullable();
+            $table->string('spec_name')->nullable();
 
             // ── Ubicación ──
             // location: Base VES | Laboratorio | Rack Rojo | número económico de la unidad | pozo (servicio)

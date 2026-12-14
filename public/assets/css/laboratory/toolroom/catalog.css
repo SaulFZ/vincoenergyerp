@@ -3215,3 +3215,29 @@
 .cat-tile .cat-card-head {
     padding-right: 34px;
 }
+
+/* ── Especificaciones (PDF) ─────────────────────────────────── */
+.cat-spec-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--primary-dark);
+    text-decoration: none;
+}
+
+.cat-spec-link:hover {
+    color: var(--primary-darker);
+    text-decoration: underline;
+}
+
+.cat-spec-link i {
+    color: #c0392b;
+}
+
+#cat-drawer-manual {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}

@@ -56,7 +56,8 @@ class Tool extends Model
         'serial',
         'supplier',
         'description',
-        'spec',
+        'spec_path',
+        'spec_name',
         'location',
         'toolroom_unit_id',
         'status',
@@ -189,7 +190,11 @@ class Tool extends Model
             'categoryId' => $this->category_id,
             'name' => $this->name,
             'description' => $this->description,
-            'spec' => $this->spec,
+            // PDF con todas las especificaciones del equipo
+            'spec' => $this->spec_path ? [
+                'name' => $this->spec_name,
+                'url' => route('laboratory.toolroom.catalog.tools.spec', $this),
+            ] : null,
             'model' => $this->model,
             'serial' => $this->serial,
             'location' => $this->location,

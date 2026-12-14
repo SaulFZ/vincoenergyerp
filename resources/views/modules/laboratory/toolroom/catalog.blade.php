@@ -283,7 +283,7 @@
 
             <section class="cat-section">
                 <div class="cat-section-head">
-                    <h4 class="cat-section-title"><i class="fas fa-book"></i> Manual</h4>
+                    <h4 class="cat-section-title"><i class="fas fa-book"></i> Documentos</h4>
                 </div>
                 <div id="cat-drawer-manual">
                     {{-- Renderizado por JS --}}
@@ -476,11 +476,6 @@
                     </div>
 
                     <div class="cat-form-group">
-                        <label for="cat-tool-spec">Especificación</label>
-                        <input type="text" id="cat-tool-spec" class="cat-input" maxlength="60" placeholder='Ej. 1-11/16"'>
-                    </div>
-
-                    <div class="cat-form-group">
                         <label for="cat-tool-location">Ubicación *</label>
                         <select id="cat-tool-location" class="cat-select" required>
                             {{-- Opciones cargadas por JS: Base VES, Laboratorio, Rack Rojo y las unidades --}}
@@ -559,7 +554,7 @@
                                 <span class="cat-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
                                 <strong>Arrastra el manual aquí</strong>
                                 <span>o <span class="cat-dropzone-link">haz clic para seleccionarlo</span></span>
-                                <small>Solo PDF · máximo 10 MB</small>
+                                <small>Solo PDF · máximo 100 MB</small>
                             </div>
                             <div class="cat-dropzone-file" hidden>
                                 <span class="cat-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
@@ -570,6 +565,27 @@
                             </div>
                         </div>
                         <span class="cat-hint" id="cat-tool-manual-hint"></span>
+                    </div>
+
+                    <div class="cat-form-group cat-col-2">
+                        <label for="cat-tool-spec">Especificaciones PDF</label>
+                        <div class="cat-dropzone" data-dropzone>
+                            <input type="file" id="cat-tool-spec" class="cat-dropzone-input" accept="application/pdf,.pdf">
+                            <div class="cat-dropzone-empty">
+                                <span class="cat-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
+                                <strong>Arrastra las especificaciones aquí</strong>
+                                <span>o <span class="cat-dropzone-link">haz clic para seleccionarlas</span></span>
+                                <small>Solo PDF · máximo 10 MB · Ej. chasis, cable de poder, procesador...</small>
+                            </div>
+                            <div class="cat-dropzone-file" hidden>
+                                <span class="cat-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
+                                <span class="cat-dropzone-file-info"><strong data-file-name></strong><small data-file-size></small></span>
+                                <button type="button" class="cat-dropzone-remove" data-file-remove aria-label="Quitar archivo">
+                                    <i class="fas fa-xmark"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <span class="cat-hint" id="cat-tool-spec-hint"></span>
                     </div>
 
                     </div>

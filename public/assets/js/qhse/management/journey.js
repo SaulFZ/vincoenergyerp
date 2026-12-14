@@ -111,7 +111,7 @@ function abrirDemoGV() {
                     <div class="demo-intro-titulo"><i class="fas fa-check-circle"></i> Lo que puedes practicar</div>
                     <ul>
                         <li>Llenar el formulario completo: unidades, inspección, evaluación y pre-convoy.</li>
-                        <li>Elegir 1 o 2 aprobadores según el nivel de riesgo (les llegará un correo marcado como <em>práctica</em>).</li>
+                        <li>Elegir de 1 a 3 aprobadores según el nivel de riesgo (les llegará un correo marcado como <em>práctica</em>).</li>
                         <li>Usar la <strong>Bitácora de Ruta</strong> y el <strong>Historial</strong>.</li>
                     </ul>
                 </div>
@@ -189,6 +189,7 @@ async function _demoCrear(d) {
     const usuario = d.solicitante || _demoUsuario();
     const aprobador = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador_id));
     const aprobador2 = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador2_id));
+    const aprobador3 = DEMO.aprobadores.find((a) => String(a.id) === String(d.autorizador3_id));
     const ahora = _demoAhora();
 
     const unidades = (d.unidades || []).map((u, i) => _demoUnidad(u, i, folio));
@@ -221,7 +222,7 @@ async function _demoCrear(d) {
             ? { id: aprobador.id, name: aprobador.nombre, employee: { full_name: aprobador.nombre, position: aprobador.puesto } }
             : null,
         // 👥 En demo se aprueba en automático a nombre del aprobador 1
-        aprobadores: [aprobador, aprobador2].filter(Boolean).map((a, k) => ({
+        aprobadores: [aprobador, aprobador2, aprobador3].filter(Boolean).map((a, k) => ({
             id: a.id,
             orden: k + 1,
             nombre: a.nombre,
@@ -260,7 +261,7 @@ async function _demoCrear(d) {
     // 📧 Único envío real: correo de aviso a cada aprobador elegido (marcado como DEMO)
     let correo = "";
     try {
-        const idsCorreo = [d.autorizador_id, d.autorizador2_id].filter(Boolean);
+        const idsCorreo = [d.autorizador_id, d.autorizador2_id, d.autorizador3_id].filter(Boolean);
         const respuestas = await Promise.all(idsCorreo.map((idAprobador) => _fetchReal("/qhse/management/journeys/demo/notify", {
             method: "POST",
             headers: {
@@ -289,7 +290,7 @@ async function _demoCrear(d) {
         const enviados = resultados.filter((r) => r.success).length;
         const error = resultados.find((r) => !r.success);
         correo = enviados
-            ? `<br><small style="color:#2e7d32;"><i class="fas fa-envelope"></i> Se envió el correo de práctica ${enviados > 1 ? "a los 2 aprobadores" : "al aprobador"}.</small>`
+            ? `<br><small style="color:#2e7d32;"><i class="fas fa-envelope"></i> Se envió el correo de práctica ${enviados > 1 ? `a los ${enviados} aprobadores` : "al aprobador"}.</small>`
             : `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica: ${error?.message || "error"}</small>`;
     } catch (e) {
         correo = `<br><small style="color:#b45309;">No se pudo enviar el correo de práctica.</small>`;
@@ -936,7 +937,7 @@ function solicitarPermisoNotificaciones() {
 // VARIABLES GLOBALES PARA PAGINACIÓN Y FILTROS
 // ====================================================================
 let currentPage = 1;
-let currentPerPage = 5;
+let currentPerPage = 7;
 let currentSearch = "";
 let currentStatusGv = "all"; // NUEVO: Variable para estado GV
 let currentStatusViaje = "all"; // NUEVO: Variable para estado Viaje
@@ -1160,16 +1161,14 @@ function renderTablaViajes(viajes, container) {
             }
         }
 
-        // --- BOTÓN COMPARTIR GV (enlace + imagen) — en todos los estados (no aplica a demo) ---
-        if (!viaje.es_demo) {
-            botonesAccion += `
-                <button class="btn-action-small btn-share"
-                        onclick="compartirGV(${viaje.id})"
-                        title="Compartir GV" aria-label="Compartir GV">
-                    <i class="fas fa-share-nodes"></i>
-                </button>
-            `;
-        }
+        // --- BOTÓN COMPARTIR GV (enlace + imagen) — en todos los estados, cancelado incluido (también en demo) ---
+        botonesAccion += `
+            <button class="btn-action-small btn-share"
+                    onclick="compartirGV(${viaje.id})"
+                    title="Compartir GV" aria-label="Compartir GV">
+                <i class="fas fa-share-nodes"></i>
+            </button>
+        `;
 
         botonesAccion += `</div>`;
 
@@ -1201,7 +1200,7 @@ function renderTablaViajes(viajes, container) {
 const _ESTADOS_RESUELTOS = ["aprobo", "rechazo", "cancelo", "aprobo_cancelo"];
 
 // Celda "Aprobador" de la tabla:
-//  - Pendiente: los elegidos (1 o 2), uno por renglón
+//  - Pendiente: los elegidos (1 a 3), uno por renglón
 //  - Resuelto: solo quien aprobó / rechazó
 function _celdaAprobadores(viaje) {
     const lista = Array.isArray(viaje.aprobadores) ? viaje.aprobadores : [];
@@ -1273,6 +1272,12 @@ function _infoCompartirGV(viaje) {
 
 let _compartirActual = null; // { archivo, mensaje, enlace, folio }
 
+// "A", "A o B", "A, B o C" (separador: "o" / "y")
+function _unirNombres(nombres, separador) {
+    if (nombres.length <= 1) return nombres.join("");
+    return `${nombres.slice(0, -1).join(", ")} ${separador} ${nombres[nombres.length - 1]}`;
+}
+
 function _enlaceGV(id) {
     return `${window.location.origin}${window.location.pathname}?gv=${id}`;
 }
@@ -1291,16 +1296,19 @@ async function compartirGV(id) {
         if (!result.success) throw new Error(result.message || "No se pudo cargar el GV");
         const viaje = result.data;
 
-        const enlace = _enlaceGV(viaje.id);
+        // En demo no hay enlace: el GV de práctica no existe en el sistema
+        const demo = !!viaje.es_demo;
+        const enlace = demo ? "" : _enlaceGV(viaje.id);
         const info = _infoCompartirGV(viaje);
+        if (demo) info.subtitulo = "Gerenciamiento de Viaje · DEMO";
 
         // Mensaje corto: estado, folio, aprobador(es) y el enlace
         const mensaje =
-            `*${info.titulo}*\n` +
+            `*${info.titulo}*${demo ? " (DEMO)" : ""}\n` +
             `Gerenciamiento de Viaje\n` +
             `Folio: *${viaje.folio}*\n` +
-            `${info.etiqueta}: ${info.nombres.map((n) => `*${n}*`).join(` ${info.separador} `)}\n` +
-            `Ver GV: ${enlace}`;
+            `${info.etiqueta}: ${_unirNombres(info.nombres.map((n) => `*${n}*`), info.separador)}` +
+            (enlace ? `\nVer GV: ${enlace}` : "");
 
         const blob = await _generarImagenGV(viaje, info);
         const archivo = new File([blob], `${viaje.folio}.png`, { type: "image/png" });
@@ -1429,9 +1437,19 @@ function _marcarCopiado(boton, texto) {
 }
 
 // ── Imagen tipo tarjeta (estilo de las alertas del módulo) ────────────
+// info.filas (opcional): [{ icono, etiqueta, valor: [líneas], detalle }] — por defecto aprobador(es) + destino
+// info.subtitulo / info.iconoEncabezado ("documento" | "pin") también son opcionales
 async function _generarImagenGV(viaje, info) {
+    const destino = viaje.specific_destination || viaje.destination_region || "No especificado";
+    const filas = info.filas || [
+        { icono: "persona", etiqueta: info.etiqueta, valor: info.nombres },
+        { icono: "ubicacion", etiqueta: "Destino", valor: [destino] },
+    ];
+    const altoFila = (f) => 118 + (f.valor.length - 1) * 40 + (f.detalle ? 34 : 0);
+
     const W = 900;
-    const H = 900;
+    // La imagen crece si hay más renglones (p. ej. 3 aprobadores o la ruta)
+    const H = Math.max(900, 453 + filas.reduce((t, f) => t + altoFila(f) + 22, 0) + 120);
     const AZUL = info.color || "#1e3a8a";
     const FUENTE = '"Poppins", "Segoe UI", Arial, sans-serif';
 
@@ -1471,7 +1489,7 @@ async function _generarImagenGV(viaje, info) {
     ctx.fill();
     ctx.restore();
 
-    // Ícono: documento con palomita (solicitud)
+    // Ícono: documento (solicitud) o pin (ruta)
     const icX = W / 2, icY = cy + 100;
     ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
     ctx.beginPath();
@@ -1481,29 +1499,42 @@ async function _generarImagenGV(viaje, info) {
     ctx.lineWidth = 5;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    // hoja con esquina doblada
     const dx = icX - 20, dy = icY - 28, dw = 40, dh = 54, dobl = 12;
-    ctx.beginPath();
-    ctx.moveTo(dx, dy);
-    ctx.lineTo(dx + dw - dobl, dy);
-    ctx.lineTo(dx + dw, dy + dobl);
-    ctx.lineTo(dx + dw, dy + dh);
-    ctx.lineTo(dx, dy + dh);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(dx + dw - dobl, dy);
-    ctx.lineTo(dx + dw - dobl, dy + dobl);
-    ctx.lineTo(dx + dw, dy + dobl);
-    ctx.stroke();
-    // renglones
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(dx + 9, dy + 22);
-    ctx.lineTo(dx + dw - 9, dy + 22);
-    ctx.moveTo(dx + 9, dy + 32);
-    ctx.lineTo(dx + dw - 15, dy + 32);
-    ctx.stroke();
+    if (info.iconoEncabezado === "pin") {
+        // pin de ubicación
+        ctx.beginPath();
+        ctx.arc(icX, icY - 8, 19, Math.PI, 0);
+        ctx.quadraticCurveTo(icX + 19, icY + 10, icX, icY + 28);
+        ctx.quadraticCurveTo(icX - 19, icY + 10, icX - 19, icY - 8);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(icX, icY - 8, 6, 0, Math.PI * 2);
+        ctx.stroke();
+    } else {
+        // hoja con esquina doblada
+        ctx.beginPath();
+        ctx.moveTo(dx, dy);
+        ctx.lineTo(dx + dw - dobl, dy);
+        ctx.lineTo(dx + dw, dy + dobl);
+        ctx.lineTo(dx + dw, dy + dh);
+        ctx.lineTo(dx, dy + dh);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(dx + dw - dobl, dy);
+        ctx.lineTo(dx + dw - dobl, dy + dobl);
+        ctx.lineTo(dx + dw, dy + dobl);
+        ctx.stroke();
+        // renglones
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(dx + 9, dy + 22);
+        ctx.lineTo(dx + dw - 9, dy + 22);
+        ctx.moveTo(dx + 9, dy + 32);
+        ctx.lineTo(dx + dw - 15, dy + 32);
+        ctx.stroke();
+    }
     // Insignia según el estado (reloj, palomita, play, alerta o tache)
     const bx = dx + dw + 4, by = dy + dh - 2;
     const insignia = info.insignia || { tipo: "reloj", color: "#f08a1f" };
@@ -1553,7 +1584,7 @@ async function _generarImagenGV(viaje, info) {
     ctx.fillText(_recortarTexto(ctx, info.titulo, cw - 80), W / 2, cy + 215);
     ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
     ctx.font = `400 26px ${FUENTE}`;
-    ctx.fillText("Gerenciamiento de Viaje", W / 2, cy + 258);
+    ctx.fillText(info.subtitulo || "Gerenciamiento de Viaje", W / 2, cy + 258);
 
     // ── Folio (insignia centrada que monta sobre el encabezado) ──
     const etiqueta = "Folio: ";
@@ -1585,16 +1616,10 @@ async function _generarImagenGV(viaje, info) {
     ctx.fillText(viaje.folio, textoX + anchoEtiqueta, pillY + 45);
 
     // ── Filas de información ──
-    const destino = viaje.specific_destination || viaje.destination_region || "No especificado";
-    const filas = [
-        { icono: "persona", etiqueta: info.etiqueta, valor: info.nombres },
-        { icono: "ubicacion", etiqueta: "Destino", valor: [destino] },
-    ];
-
     let fy = pillY + pillH + 50;
     const fx = 100, fw = W - 200;
     filas.forEach((f) => {
-        const fh = 118 + (f.valor.length - 1) * 40;
+        const fh = altoFila(f);
         _rectRedondo(ctx, fx, fy, fw, fh, 16);
         ctx.fillStyle = "#f8fafc";
         ctx.fill();
@@ -1618,7 +1643,7 @@ async function _generarImagenGV(viaje, info) {
         f.valor.forEach((linea, k) => {
             const y = fy + 86 + k * 40;
             let x = tx;
-            // Segundo nombre: "o Nombre" (pendiente) / "y Nombre" (cancelado sin aprobar)
+            // Nombres 2 y 3: "o Nombre" (pendiente) / "y Nombre" (cancelado sin aprobar)
             if (k > 0) {
                 ctx.fillStyle = "#94a3b8";
                 ctx.font = `600 22px ${FUENTE}`;
@@ -1629,6 +1654,11 @@ async function _generarImagenGV(viaje, info) {
             ctx.font = `700 ${f.valor.length > 1 ? 26 : 28}px ${FUENTE}`;
             ctx.fillText(_recortarTexto(ctx, linea, anchoTexto - (x - tx)), x, y);
         });
+        if (f.detalle) {
+            ctx.fillStyle = "#64748b";
+            ctx.font = `500 22px ${FUENTE}`;
+            ctx.fillText(_recortarTexto(ctx, f.detalle, anchoTexto), tx, fy + 86 + (f.valor.length - 1) * 40 + 34);
+        }
 
         fy += fh + 22;
     });
@@ -1655,6 +1685,30 @@ function _dibujarIconoFila(ctx, tipo, x, y, color) {
         ctx.moveTo(x - 17, y + 18);
         ctx.quadraticCurveTo(x - 16, y + 3, x, y + 3);
         ctx.quadraticCurveTo(x + 16, y + 3, x + 17, y + 18);
+        ctx.closePath();
+        ctx.fill();
+    } else if (tipo === "reloj") {
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(x, y, 17, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x, y - 9);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x + 7, y + 5);
+        ctx.stroke();
+    } else if (tipo === "bandera") {
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x - 12, y + 20);
+        ctx.lineTo(x - 12, y - 18);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x - 12, y - 18);
+        ctx.lineTo(x + 16, y - 10);
+        ctx.lineTo(x - 12, y - 1);
         ctx.closePath();
         ctx.fill();
     } else {
@@ -1728,7 +1782,7 @@ function renderPaginacion(pagination, container) {
                     <select id="reg-limit" name="reg-limit" onchange="cambiarLimiteRegistros(this.value)">
     `;
 
-    [5, 10, 15, 25, 50].forEach((limit) => {
+    [7, 10, 15, 25, 50].forEach((limit) => {
         html += `<option value="${limit}" ${pagination.per_page == limit ? "selected" : ""
             }>${limit}</option>`;
     });
@@ -2097,13 +2151,13 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
         return;
     }
 
-    // ── APROBADORES (1 o 2) ───────────────────────────────────────────
+    // ── APROBADORES (1 a 3) ───────────────────────────────────────────
     _pintarAprobadoresLectura(viaje);
 
     _bloquearTodo(modal);
     _reemplazarFooter(modal, viaje, authData);
 }
-// Aprobadores de un GV (1 o 2). Si el backend no los manda (p. ej. demo antiguo) se arma con approver.
+// Aprobadores de un GV (1 a 3). Si el backend no los manda (p. ej. demo antiguo) se arma con approver.
 function _aprobadoresDeViaje(viaje) {
     if (Array.isArray(viaje.aprobadores) && viaje.aprobadores.length) return viaje.aprobadores;
     if (!viaje.approver_id) return [];
@@ -2561,7 +2615,7 @@ function _reemplazarFooter(modal, viaje, authData) {
     nuevoFooter.innerHTML = botonesHTML;
     footer.parentNode.insertBefore(nuevoFooter, footer.nextSibling);
 }
-// Cambiar aprobadores (solo el creador y con el GV Pendiente): aprobador 1 obligatorio, 2 opcional
+// Cambiar aprobadores (solo el creador y con el GV Pendiente): aprobador 1 obligatorio, 2 y 3 opcionales
 async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
     Swal.fire({
         title: "Cargando aprobadores...",
@@ -2596,7 +2650,7 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
         title: '<i class="fas fa-user-edit" style="color:#0056b3"></i> Cambiar Aprobadores',
         html: `
             <p style="color:#6c757d; margin-bottom:12px; font-size:14px;">
-                Elige 1 o 2 aprobadores. El primero que apruebe quedará como responsable.<br>
+                Elige de 1 a 3 aprobadores. El primero que apruebe quedará como responsable.<br>
                 Los aprobadores nuevos recibirán un correo.
             </p>
             <label for="swal-aprobador-1" style="display:block; text-align:left; font-weight:600; font-size:13px; margin:8px 0 4px;">Aprobador 1 <span style="color:#dc3545">*</span></label>
@@ -2609,6 +2663,11 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
                 <option value="">-- Sin segundo aprobador --</option>
                 ${opciones(actuales[1])}
             </select>
+            <label for="swal-aprobador-3" style="display:block; text-align:left; font-weight:600; font-size:13px; margin:12px 0 4px;">Aprobador 3 <small style="color:#64748b; font-weight:400;">(opcional)</small></label>
+            <select id="swal-aprobador-3" class="swal2-select" style="width:100%; margin:0; font-size:14px;">
+                <option value="">-- Sin tercer aprobador --</option>
+                ${opciones(actuales[2])}
+            </select>
         `,
         focusConfirm: false,
         showCancelButton: true,
@@ -2619,6 +2678,7 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
         preConfirm: () => {
             const uno = document.getElementById("swal-aprobador-1").value;
             const dos = document.getElementById("swal-aprobador-2").value;
+            const tres = document.getElementById("swal-aprobador-3").value;
             if (!uno) {
                 Swal.showValidationMessage("Selecciona al aprobador 1.");
                 return false;
@@ -2627,7 +2687,11 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
                 Swal.showValidationMessage("El aprobador 2 debe ser distinto al aprobador 1.");
                 return false;
             }
-            return { uno, dos };
+            if (tres && (tres === uno || tres === dos)) {
+                Swal.showValidationMessage("El aprobador 3 debe ser distinto a los aprobadores 1 y 2.");
+                return false;
+            }
+            return { uno, dos, tres };
         },
     });
 
@@ -2650,6 +2714,7 @@ async function abrirModalCambiarAprobador(viajeId, nivelRiesgo, actuales = []) {
             body: JSON.stringify({
                 approver_id: elegidos.uno,
                 second_approver_id: elegidos.dos || null,
+                third_approver_id: elegidos.tres || null,
             }),
         });
 
@@ -7547,12 +7612,12 @@ function gestionarModalEvaluacion(abrir) {
 }
 
 // ====================================================================
-// 👥 APROBADORES: se eligen 1 o 2. El primero que apruebe se queda con el GV.
+// 👥 APROBADORES: se eligen de 1 a 3. El primero que apruebe se queda con el GV.
 // ====================================================================
-const MAX_APROBADORES = 2;
+const MAX_APROBADORES = 3;
 let _aprobadoresElegidos = []; // ids en el orden en que se seleccionaron
 
-// IDs elegidos en orden [aprobador 1, aprobador 2]
+// IDs elegidos en orden [aprobador 1, aprobador 2, aprobador 3]
 function _idsAprobadoresElegidos() {
     const marcados = Array.from(
         document.querySelectorAll('#gridAutorizadores input[name="autorizador_id"]:checked')
@@ -7564,7 +7629,7 @@ function _idsAprobadoresElegidos() {
     return enOrden.slice(0, MAX_APROBADORES);
 }
 
-// Etiqueta "Aprobador 1 / 2" en las tarjetas elegidas
+// Etiqueta "Aprobador 1 / 2 / 3" en las tarjetas elegidas
 function _pintarOrdenAprobadores() {
     const ids = _idsAprobadoresElegidos();
     document.querySelectorAll("#gridAutorizadores .destinatario-card").forEach((card) => {
@@ -7642,7 +7707,7 @@ async function cargarAutorizadores(nivelRiesgo) {
         grid.innerHTML = `
             <div class="aprobadores-ayuda">
                 <i class="fas fa-circle-info"></i>
-                <span>Puedes elegir <b>1 o 2 aprobadores</b>. El primero que apruebe quedará como responsable del GV.</span>
+                <span>Puedes elegir <b>de 1 a 3 aprobadores</b>. El primero que apruebe quedará como responsable del GV.</span>
                 <span class="aprobadores-contador" id="contadorAprobadores">0/${MAX_APROBADORES} seleccionados</span>
             </div>`;
 
@@ -9152,6 +9217,7 @@ function enviarSolicitudAJAX() {
             "no",
         autorizador_id: _idsAprobadoresElegidos()[0] || "",
         autorizador2_id: _idsAprobadoresElegidos()[1] || "",
+        autorizador3_id: _idsAprobadoresElegidos()[2] || "",
         riesgo_puntaje: puntajeRiesgoTotal || 0,
         riesgo_nivel: document
             .getElementById("btnEvaluacionRiesgo")
@@ -9614,6 +9680,7 @@ function _renderRuta(viaje, auth, folioViaje) {
     _pintarEstadoRuta();
     actualizarBotonPrincipalRuta();
     renderizarParadasRuta(viaje, logs);
+    _pintarCompartirIncidencia(logs);
     renderizarConductoresRuta(viaje, logs);
     _pintarZonaCancelar(viaje, authRutaActual);
 }
@@ -9693,7 +9760,7 @@ function actualizarBotonPrincipalRuta() {
     if (!btnMain) return;
     if (estadoViajeActual === "Por Iniciar") {
         btnMain.innerHTML = '<i class="fas fa-play"></i> Iniciar Viaje';
-        btnMain.style.background = "var(--primary-blue)";
+        btnMain.style.background = "var(--primary-mid)";
     } else {
         btnMain.innerHTML = '<i class="fas fa-flag-checkered"></i> Finalizar Viaje';
         btnMain.style.background = "#166534";
@@ -9764,12 +9831,19 @@ function renderizarParadasRuta(viaje, logs) {
             if (it.hecho) clases.push("hecho");
             if (i === siguiente && iniciado && !finalizado) clases.push("siguiente");
 
-            const boton =
-                it.tipo === "parada" && !it.hecho && !finalizado
-                    ? `<button type="button" class="btn-tl-registrar" onclick="marcarParada(${it.idx}, this)">
+            // Pendiente: Registrar | Ya registrado: compartir ese evento (solo ícono)
+            let boton = "";
+            if (it.tipo === "parada" && !it.hecho && !finalizado)
+                boton = `<button type="button" class="btn-tl-registrar" onclick="marcarParada(${it.idx}, this)">
                            <i class="fas fa-check"></i> Registrar
-                       </button>`
-                    : "";
+                       </button>`;
+            else if (it.hecho) {
+                const opcion = it.tipo === "parada" ? `{ tipo: 'parada', idx: ${it.idx} }` : `{ tipo: '${it.tipo}' }`;
+                boton = `<button type="button" class="btn-tl-compartir" onclick="compartirRuta(${opcion})"
+                             title="Compartir ${_escaparHtml(it.titulo)}" aria-label="Compartir ${_escaparHtml(it.titulo)}">
+                           <i class="fas fa-share-nodes"></i>
+                       </button>`;
+            }
 
             return `
                 <div class="${clases.join(" ")}">
@@ -9797,6 +9871,233 @@ function renderizarParadasRuta(viaje, logs) {
         badge.innerText = _paradasRuta.length ? `${paradasHechas}/${_paradasRuta.length} eventos` : "";
     }
     if (barra) barra.style.width = `${Math.round((hechos / items.length) * 100)}%`;
+}
+
+// ── 5.1 Compartir ruta ───────────────────────────────────────────────
+//  · Cada evento registrado (salida, eventos programados, llegada) tiene su botón.
+//  · La detención y la reanudación se comparten desde la alerta al registrarlas.
+// Última ubicación registrada: el último evento programado o la llegada
+// (si el viaje no tiene eventos programados, la salida cuenta como ubicación).
+function _ultimaUbicacionRuta(viaje, logs) {
+    let ultima = null;
+    logs.forEach((l) => {
+        if (l.event_type === "parada") {
+            const p = _paradasRuta.find((x) => x.log === l);
+            if (p) ultima = { lugar: p.lugar, motivo: p.motivo || "Evento programado", fecha: _fechaLogRuta(l) };
+        } else if (l.event_type === "completed") {
+            ultima = { lugar: _destinoRuta(viaje), motivo: "Llegada al destino", fecha: _fechaLogRuta(l) };
+        }
+    });
+    if (!ultima && !_paradasRuta.length && estadoViajeActual !== "Por Iniciar") {
+        const salida = logs.find((l) => l.event_type === "in_progress");
+        ultima = { lugar: viaje.origin_address || "Origen", motivo: "Salida", fecha: salida ? _fechaLogRuta(salida) : null };
+    }
+    return ultima;
+}
+
+function _destinoRuta(viaje) {
+    return viaje.destination_address || viaje.specific_destination || viaje.destination_region || "Destino";
+}
+
+function _fechaHoraRuta(fecha) {
+    if (!fecha) return "";
+    const d = fecha.toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return `${d} ${_horaRuta(fecha)}`;
+}
+
+function _motivoDetencionRuta(log) {
+    return (log?.description || "").split(" - Notas:")[0] || "Sin motivo";
+}
+
+// Quién va manejando la unidad 1 (con relevo: número impar de cambios = el relevo)
+function _conductorAlVolanteRuta(viaje, logs) {
+    const unidad1 = viaje.units?.[0];
+    if (!unidad1) return null;
+    let pasajeros = unidad1.passengers || [];
+    if (typeof pasajeros === "string") {
+        try {
+            pasajeros = JSON.parse(pasajeros);
+        } catch (e) {
+            pasajeros = [];
+        }
+    }
+    const relevo = Array.isArray(pasajeros) ? pasajeros.find((p) => p.is_relay || p.role === "second_driver") : null;
+    const cambios = logs.filter((l) => l.event_type === "relevo").length;
+    const nombre = relevo && cambios % 2 !== 0 ? relevo.name || "Relevo" : unidad1.driver_name || "Sin conductor";
+    return { nombre, unidad: unidad1.economic_number || "" };
+}
+
+// Arma la tarjeta según lo que se comparte:
+//   { tipo: "parada", idx } | { tipo: "salida" } | { tipo: "llegada" } | { tipo: "detencion" } | { tipo: "reanudacion" }
+function _infoCompartirRuta(viaje, logs, opcion) {
+    const destino = viaje.specific_destination || viaje.destination_region || viaje.destination_address || "No especificado";
+    const hechos = _paradasRuta.filter((p) => p.hecho).length;
+    const progreso = _paradasRuta.length
+        ? { icono: "reloj", etiqueta: "Progreso", valor: [`${hechos} de ${_paradasRuta.length} eventos registrados`] }
+        : null;
+    const conductor = _conductorAlVolanteRuta(viaje, logs);
+    const filaConductor = conductor
+        ? { icono: "persona", etiqueta: "Al volante", valor: [conductor.nombre], detalle: conductor.unidad ? `Unidad ${conductor.unidad}` : "" }
+        : null;
+    const filaDestino = { icono: "bandera", etiqueta: "Destino", valor: [destino] };
+    const AZUL = "#1e3a8a", ROJO = "#b91c1c", VERDE = "#166534";
+
+    let info = null;
+    let lineas = []; // renglones del mensaje (sin título, folio ni enlace)
+
+    if (opcion.tipo === "parada") {
+        const p = _paradasRuta.find((x) => x.idx === opcion.idx);
+        if (!p || !p.log) return null;
+        const cuando = _fechaHoraRuta(_fechaLogRuta(p.log));
+        info = {
+            titulo: "Evento Registrado",
+            color: AZUL,
+            insignia: { tipo: "check", color: "#22c55e" },
+            filas: [
+                { icono: "ubicacion", etiqueta: p.motivo || "Evento programado", valor: [p.lugar], detalle: cuando },
+                progreso,
+                filaConductor,
+                filaDestino,
+            ],
+        };
+        lineas = [`Evento: *${p.motivo || "Evento programado"}*`, `Ubicación: *${p.lugar}*`, cuando && `Hora: ${cuando}`, progreso && `Progreso: ${hechos} de ${_paradasRuta.length} eventos`, conductor && `Al volante: *${conductor.nombre}*`];
+    } else if (opcion.tipo === "salida" || opcion.tipo === "llegada") {
+        const esSalida = opcion.tipo === "salida";
+        const log = logs.find((l) => l.event_type === (esSalida ? "in_progress" : "completed"));
+        const cuando = log ? _fechaHoraRuta(_fechaLogRuta(log)) : "";
+        const lugar = esSalida ? viaje.origin_address || "Origen" : _destinoRuta(viaje);
+        info = {
+            titulo: esSalida ? "Viaje Iniciado" : "Viaje Finalizado",
+            color: esSalida ? AZUL : VERDE,
+            insignia: esSalida ? { tipo: "play", color: "#2563eb" } : { tipo: "check", color: "#22c55e" },
+            filas: [
+                { icono: "ubicacion", etiqueta: esSalida ? "Salida" : "Llegada", valor: [lugar], detalle: cuando },
+                esSalida ? filaConductor : progreso,
+                esSalida ? filaDestino : null,
+            ],
+        };
+        lineas = [`${esSalida ? "Salida" : "Llegada"}: *${lugar}*`, cuando && `Hora: ${cuando}`, esSalida && conductor && `Al volante: *${conductor.nombre}*`];
+    } else {
+        // Detención / reanudación: se toma el último registro de ese tipo
+        const esDetencion = opcion.tipo === "detencion";
+        const log = logs.filter((l) => l.event_type === opcion.tipo).pop();
+        if (!log) return null;
+        const cuando = _fechaHoraRuta(_fechaLogRuta(log));
+        const ultima = _ultimaUbicacionRuta(viaje, logs);
+        const filaUbicacion = ultima
+            ? {
+                  icono: "ubicacion",
+                  etiqueta: "Última ubicación registrada",
+                  valor: [ultima.lugar],
+                  detalle: [ultima.motivo, _fechaHoraRuta(ultima.fecha)].filter(Boolean).join(" · "),
+              }
+            : null;
+
+        if (esDetencion) {
+            const motivo = _motivoDetencionRuta(log);
+            info = {
+                titulo: "Unidad Detenida",
+                color: ROJO,
+                insignia: { tipo: "!", color: "#f59e0b" },
+                filas: [{ icono: "reloj", etiqueta: "Detenida por", valor: [motivo], detalle: `Desde ${cuando}` }, filaUbicacion, filaConductor, filaDestino],
+            };
+            lineas = [`Detenida por: *${motivo}*`, `Desde: ${cuando}`];
+        } else {
+            // Motivo de la detención anterior a esta reanudación
+            const pos = logs.indexOf(log);
+            const det = logs.slice(0, pos).filter((l) => l.event_type === "detencion").pop();
+            const motivo = det ? _motivoDetencionRuta(det) : "";
+            info = {
+                titulo: "Ruta Reanudada",
+                color: AZUL,
+                insignia: { tipo: "play", color: "#22c55e" },
+                filas: [
+                    { icono: "reloj", etiqueta: "Reanudada", valor: [cuando], detalle: motivo ? `Estuvo detenida por: ${motivo}` : "" },
+                    filaUbicacion,
+                    filaConductor,
+                    filaDestino,
+                ],
+            };
+            lineas = [`Reanudada: ${cuando}`, motivo && `Estuvo detenida por: ${motivo}`];
+        }
+        if (ultima) lineas.push(`Última ubicación: *${ultima.lugar}*`);
+        if (conductor) lineas.push(`Al volante: *${conductor.nombre}*`);
+    }
+
+    info.filas = info.filas.filter(Boolean);
+    lineas.push(`Destino: ${destino}`);
+    return { info, lineas: lineas.filter(Boolean) };
+}
+
+async function compartirRuta(opcion) {
+    const viaje = viajeRutaActual;
+    if (!viaje || !opcion) return;
+    const logs = _logsOrdenadosRuta(viaje.logs);
+    const datos = _infoCompartirRuta(viaje, logs, opcion);
+    if (!datos) return Swal.fire("Sin registro", "No se encontró el registro para compartir.", "info");
+
+    Swal.fire({ title: "Preparando...", html: "Generando imagen", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    try {
+        const demo = !!viaje.es_demo;
+        // En demo no hay enlace: el GV de práctica no existe en el sistema
+        const enlace = demo ? "" : _enlaceGV(viaje.id);
+        const mensaje =
+            `*${datos.info.titulo}*${demo ? " (DEMO)" : ""}\n` +
+            `Seguimiento de Ruta\n` +
+            `Folio: *${viaje.folio}*\n` +
+            datos.lineas.join("\n") +
+            (enlace ? `\nVer GV: ${enlace}` : "");
+
+        const blob = await _generarImagenGV(viaje, {
+            ...datos.info,
+            subtitulo: demo ? "Seguimiento de Ruta · DEMO" : "Seguimiento de Ruta",
+            iconoEncabezado: "pin",
+        });
+        const archivo = new File([blob], `${viaje.folio}-${opcion.tipo}.png`, { type: "image/png" });
+        _compartirActual = { archivo, mensaje, enlace, folio: viaje.folio };
+
+        _mostrarModalCompartir(URL.createObjectURL(blob));
+    } catch (error) {
+        Swal.fire("Error", error.message || "No se pudo preparar la información para compartir.", "error");
+    }
+}
+
+// Botón debajo de Notificar Detención / Reanudar Ruta: comparte la última incidencia
+//   Detenido → "Compartir detención" | Ya reanudó → "Compartir reanudación"
+function _pintarCompartirIncidencia(logs) {
+    const btn = document.getElementById("btnCompartirIncidencia");
+    if (!btn) return;
+    const ultima = logs.filter((l) => l.event_type === "detencion" || l.event_type === "reanudacion").pop();
+    const formAbierto = document.getElementById("formDetencion")?.style.display === "block";
+    if (!ultima || formAbierto) {
+        btn.style.display = "none";
+        return;
+    }
+    const esDetencion = ultima.event_type === "detencion";
+    btn.className = `btn-ruta-action btn-compartir-incidencia ${esDetencion ? "detencion" : "reanudacion"}`;
+    btn.innerHTML = `<i class="fas fa-share-nodes"></i> ${esDetencion ? "Compartir detención" : "Compartir reanudación"}`;
+    btn.onclick = () => compartirRuta({ tipo: ultima.event_type });
+    btn.style.display = "flex";
+}
+
+// Alerta después de notificar una detención o reanudar la ruta: se puede compartir o cerrar
+async function _alertaCompartirRuta(tipo) {
+    const esDetencion = tipo === "detencion";
+    const { isConfirmed } = await Swal.fire({
+        icon: esDetencion ? "warning" : "success",
+        title: esDetencion ? "Detención notificada" : "Ruta reanudada",
+        text: esDetencion
+            ? "¿Quieres compartir el aviso de la unidad detenida?"
+            : "¿Quieres compartir que la unidad retomó su trayecto?",
+        showCloseButton: true,
+        showCancelButton: true,
+        confirmButtonText: '<i class="fas fa-share-nodes"></i> Compartir',
+        cancelButtonText: "Cerrar",
+        confirmButtonColor: esDetencion ? "#b91c1c" : "#1e3a8a",
+        cancelButtonColor: "#6c757d",
+    });
+    if (isConfirmed) compartirRuta({ tipo });
 }
 
 function _iconoParadaRuta(motivo) {
@@ -10493,6 +10794,8 @@ function abrirFormularioDetencion() {
     }
     document.getElementById("btnDetenerMarcha").style.display = "none";
     document.getElementById("formDetencion").style.display = "block";
+    const btnCompartir = document.getElementById("btnCompartirIncidencia");
+    if (btnCompartir) btnCompartir.style.display = "none";
 
     // "Otro" hace obligatorias las notas
     const ayuda = document.getElementById("notasDetencionAyuda");
@@ -10512,6 +10815,7 @@ function cancelarDetencion() {
     document.getElementById("notasDetencion").value = "";
     const ayuda = document.getElementById("notasDetencionAyuda");
     if (ayuda) ayuda.textContent = "(opcional)";
+    if (viajeRutaActual) _pintarCompartirIncidencia(_logsOrdenadosRuta(viajeRutaActual.logs));
 }
 
 function confirmarDetencion() {
@@ -10547,7 +10851,7 @@ function confirmarDetencion() {
         estadoViajeActual = "Detenido";
         cancelarDetencion();
         await _refrescarRuta();
-        _toastRuta("error", "Detención notificada");
+        _alertaCompartirRuta("detencion");
     });
 }
 
@@ -10574,7 +10878,7 @@ function confirmarReanudacion() {
         if (!result.isConfirmed) return;
         cargarViajes(currentPage, true);
         await _refrescarRuta();
-        _toastRuta("success", "Ruta reanudada");
+        _alertaCompartirRuta("reanudacion");
     });
 }
 

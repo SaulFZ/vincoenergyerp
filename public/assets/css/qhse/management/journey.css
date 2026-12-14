@@ -7844,6 +7844,51 @@
 
 .btn-tl-registrar:disabled { opacity: 0.5; cursor: wait; }
 
+/* Compartir un evento ya registrado (solo ícono) */
+.btn-tl-compartir {
+    flex-shrink: 0;
+    align-self: center;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary-mid);
+    color: #ffffff;
+    border: 1px solid var(--primary-mid);
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-tl-compartir:hover {
+    background: #ffffff;
+    color: var(--primary-mid);
+}
+
+/* Compartir la última incidencia (debajo de Notificar Detención / Reanudar Ruta) */
+.btn-compartir-incidencia {
+    background: #ffffff;
+    color: var(--primary-mid);
+    border: 1px solid var(--primary-mid);
+}
+
+.btn-compartir-incidencia:hover {
+    background: var(--primary-mid);
+    color: #ffffff;
+}
+
+.btn-compartir-incidencia.detencion {
+    color: #c62828;
+    border-color: #c62828;
+}
+
+.btn-compartir-incidencia.detencion:hover {
+    background: #c62828;
+    color: #ffffff;
+}
+
 .ruta-vacio {
     margin: 10px 0 0;
     font-size: 12.5px;
@@ -9131,7 +9176,7 @@ textarea.swal-cancelar-campo { resize: vertical; }
 }
 
 /* ========================================================================== */
-/* 👥 APROBADORES (1 o 2)                                                     */
+/* 👥 APROBADORES (1 a 3)                                                     */
 /* ========================================================================== */
 /* Selección con casillas: mismo aspecto que las tarjetas de antes */
 .destinatario-card input[type="checkbox"] {
@@ -9162,7 +9207,7 @@ textarea.swal-cancelar-campo { resize: vertical; }
     outline-offset: 2px;
 }
 
-/* "Aprobador 1" / "Aprobador 2" */
+/* "Aprobador 1" / "Aprobador 2" / "Aprobador 3" */
 .destinatario-info .aprobador-orden {
     display: none;
     margin-top: 4px;

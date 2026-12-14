@@ -59,13 +59,13 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
             if (response.status === 419) throw new Error('La sesión expiró: recarga la página');
+            if (response.status === 413) throw new Error('El archivo es demasiado grande para el servidor (revisa el límite de subida)');
             const firstError = data.errors ? Object.values(data.errors)[0]?.[0] : null;
             throw new Error(firstError || data.message || `Error ${response.status}`);
         }
         return data;
     }
 
-    /** Desactiva el botón mientras se guarda (evita doble clic) */
     /**
      * Bloquea el botón mientras se guarda y muestra "Guardando…" con un spinner,
      * para que se vea que algo está pasando. Al terminar regresa el texto original.
@@ -351,7 +351,8 @@
     const REPAIR_STATUSES = Object.keys(REPAIR_TONE);
 
     const CERT_WARNING_DAYS = 30;   // días antes del vencimiento para marcar "Por vencer"
-    const MAX_FILE_MB = 10;         // tamaño máximo de los PDF
+    const MAX_FILE_MB = 10;         // tamaño máximo de los PDF (certificados y especificaciones)
+    const MAX_MANUAL_MB = 100;      // los manuales pueden ser muy pesados
     const VIEW_KEY = 'toolroom.catalog.view'; // vista preferida de categorías (lista | cuadros)
 
     // Íconos que se pueden elegir para una categoría (catálogo fijo de Font Awesome)
@@ -471,6 +472,7 @@
         toolModel: document.getElementById('cat-tool-model'),
         toolDescription: document.getElementById('cat-tool-description'),
         toolSpec: document.getElementById('cat-tool-spec'),
+        toolSpecHint: document.getElementById('cat-tool-spec-hint'),
         toolSerial: document.getElementById('cat-tool-serial'),
         toolLocation: document.getElementById('cat-tool-location'),
         toolSupplier: document.getElementById('cat-tool-supplier'),
@@ -803,7 +805,7 @@
      * vista del archivo elegido y botón para quitarlo.
      * Devuelve { getFile, reset }.
      */
-    function setupDropzone(input) {
+    function setupDropzone(input, maxMb = MAX_FILE_MB) {
         const zone = input.closest('[data-dropzone]');
         const empty = zone.querySelector('.cat-dropzone-empty');
         const preview = zone.querySelector('.cat-dropzone-file');
@@ -835,8 +837,8 @@
                 reset();
                 return;
             }
-            if (file.size > MAX_FILE_MB * 1024 * 1024) {
-                toast(`El archivo pesa más de ${MAX_FILE_MB} MB`, 'error');
+            if (file.size > maxMb * 1024 * 1024) {
+                toast(`El archivo pesa más de ${maxMb} MB`, 'error');
                 reset();
                 return;
             }
@@ -871,7 +873,8 @@
         return { getFile: () => input.files[0] || null, reset };
     }
 
-    const manualDrop = setupDropzone(els.toolManual);
+    const manualDrop = setupDropzone(els.toolManual, MAX_MANUAL_MB);
+    const specDrop = setupDropzone(els.toolSpec);
     const certDrop = setupDropzone(els.certFile);
 
     // ======================================================
@@ -1136,7 +1139,7 @@
             .filter((t) => state.cert === 'all' || certInfo(t).key === state.cert)
             .filter((t) => state.usage === 'all' || usageWorst(t) === state.usage)
             .filter((t) => !term || normalize(
-                [t.name, t.model, t.description, t.spec, t.serial, t.location, t.supplier].join(' ')
+                [t.name, t.model, t.description, t.serial, t.location, t.supplier].join(' ')
             ).includes(term))
             .sort((a, b) => a.name.localeCompare(b.name, 'es') || a.serial.localeCompare(b.serial, 'es', { numeric: true }));
     }
@@ -1157,7 +1160,9 @@
                 <td class="cat-nowrap">${escapeHtml(tool.serial)}</td>
                 <td class="cat-nowrap">${dash(tool.supplier)}</td>
                 <td class="cat-cell-desc" data-full="${escapeHtml(tool.description)}">${escapeHtml(tool.description)}</td>
-                <td class="cat-nowrap">${dash(tool.spec)}</td>
+                <td class="cat-nowrap">${tool.spec
+                    ? `<a class="cat-spec-link" href="${fileUrl('specs', tool.spec)}" target="_blank" rel="noopener" title="${escapeHtml(tool.spec.name)}"><i class="fas fa-file-pdf"></i> Ver PDF</a>`
+                    : '<span class="cat-muted-dash">—</span>'}</td>
                 <td class="cat-nowrap">${dash(tool.location)}</td>
                 <td>${statusBadge(tool.status)}</td>
                 <td>${usageCell(tool)}</td>
@@ -1638,7 +1643,6 @@
             field('fa-barcode', 'Modelo', dash(tool.model)),
             field('fa-align-left', 'Descripción', escapeHtml(tool.description), true),
             field('fa-hashtag', 'No. serie', escapeHtml(tool.serial)),
-            field('fa-ruler-combined', 'Especificación', dash(tool.spec)),
             field('fa-location-dot', 'Ubicación', dash(tool.location)),
             field('fa-industry', 'Fabricante', dash(tool.supplier)),
             ...(tool.status === OUT ? [field('fa-ban', 'Baja', tool.decommission
@@ -1647,18 +1651,21 @@
             field('fa-clock', 'Horas de uso acumuladas', formatHours(tool.hours)),
         ].join('');
 
-        els.drawerManual.innerHTML = tool.manual
+        // Documentos: manual y especificaciones (PDF)
+        const docCard = (file, label, folder, emptyText) => file
             ? `<div class="cat-doc">
                    <span class="cat-doc-icon"><i class="fas fa-file-pdf"></i></span>
-                   <span class="cat-doc-name">${escapeHtml(tool.manual.name)}<small>Manual del equipo</small></span>
-                   <a class="cat-btn cat-btn-secondary" href="${fileUrl('manuals', tool.manual)}" target="_blank" rel="noopener">
+                   <span class="cat-doc-name">${escapeHtml(file.name)}<small>${label}</small></span>
+                   <a class="cat-btn cat-btn-secondary" href="${fileUrl(folder, file)}" target="_blank" rel="noopener">
                        <i class="fas fa-up-right-from-square"></i> Abrir
                    </a>
                </div>`
             : `<div class="cat-doc">
                    <span class="cat-doc-icon is-empty"><i class="fas fa-file"></i></span>
-                   <span class="cat-doc-name">Sin manual<small>Súbelo desde "Editar equipo"</small></span>
+                   <span class="cat-doc-name">${emptyText}<small>${can.catalog ? 'Súbelo desde "Editar equipo"' : label}</small></span>
                </div>`;
+        els.drawerManual.innerHTML = docCard(tool.manual, 'Manual del equipo', 'manuals', 'Sin manual')
+            + docCard(tool.spec, 'Especificaciones del equipo', 'specs', 'Sin especificaciones');
 
         // Parámetros
         els.drawerParams.innerHTML = paramCards(tool);
@@ -1992,6 +1999,7 @@
 
         els.toolForm.reset();
         manualDrop.reset();
+        specDrop.reset();
         els.toolModalTitle.textContent = tool ? 'Editar equipo' : 'Nuevo equipo';
         els.toolName.value = tool?.name ?? '';
         // La categoría no se cambia: es la que está abierta (o la del equipo)
@@ -1999,7 +2007,6 @@
         els.toolCategory.innerHTML = `<i class="fas ${categoryIcon(category)}"></i>${escapeHtml(category?.name ?? '—')}<small>No se puede cambiar</small>`;
         els.toolModel.value = tool?.model ?? '';
         els.toolDescription.value = tool?.description ?? '';
-        els.toolSpec.value = tool?.spec ?? '';
         els.toolSerial.value = tool?.serial ?? '';
         fillLocationSelect(tool?.location);
         els.toolLocation.value = tool?.location || LOCATIONS[0];
@@ -2028,6 +2035,9 @@
             : 'Sin proceso · se actualiza desde Mantenimientos';
         els.toolManualHint.textContent = tool?.manual
             ? `Actual: ${tool.manual.name} (arrastra otro para reemplazarlo)`
+            : '';
+        els.toolSpecHint.textContent = tool?.spec
+            ? `Actual: ${tool.spec.name} (arrastra otro para reemplazarlo)`
             : '';
 
         // Parámetros
@@ -2094,12 +2104,12 @@
         }
 
         const manualFile = manualDrop.getFile();
+        const specFile = specDrop.getFile();
         const data = {
             name: els.toolName.value.trim(),
             categoryId: editing ? editing.categoryId : state.categoryId,
             model,
             description: els.toolDescription.value.trim(),
-            spec: els.toolSpec.value.trim(),
             serial,
             location: els.toolLocation.value,
             supplier: supplierValue(),
@@ -2159,7 +2169,6 @@
             serial: data.serial,
             supplier: data.supplier,
             description: data.description,
-            spec: data.spec,
             location: data.location,
             status: data.status,
             requires_certification: data.requiresCert ? 1 : 0,
@@ -2180,6 +2189,7 @@
         const body = new FormData();
         Object.entries(fields).forEach(([key, value]) => body.append(key, isEmpty(value) ? '' : value));
         if (manualFile) body.append('manual', manualFile);
+        if (specFile) body.append('spec', specFile);
 
         const button = els.toolForm.querySelector('[type="submit"]');
         await withBusy(button, async () => {
@@ -2352,6 +2362,7 @@
 
     // Tabla: clic en fila = detalle; botones = detalle o editar
     els.toolBody.addEventListener('click', (event) => {
+        if (event.target.closest('a')) return;   // "Ver PDF" abre el archivo, no el panel
         const row = event.target.closest('.cat-row');
         if (!row) return;
         const id = Number(row.dataset.toolId);

@@ -54,10 +54,11 @@ class JourneyQueryController extends Controller
                 $query->where(function ($q) use ($user, $employeeId) {
                     // Es el creador del viaje
                     $q->where('created_by', $user->id)
-                    // O es uno de los aprobadores (1, 2 o quien lo aprobó)
+                    // O es uno de los aprobadores (1, 2, 3 o quien lo aprobó)
                         ->orWhere('approver_id', $user->id)
                         ->orWhere('first_approver_id', $user->id)
-                        ->orWhere('second_approver_id', $user->id);
+                        ->orWhere('second_approver_id', $user->id)
+                        ->orWhere('third_approver_id', $user->id);
 
                     // O es conductor principal (driver_id guarda employee_id)
                     if ($employeeId) {
@@ -187,7 +188,7 @@ class JourneyQueryController extends Controller
                         'aprobador'          => $journey->approver
                             ? ($journey->approver->employee->full_name ?? $journey->approver->name)
                             : null,
-                        // 👥 Aprobadores elegidos (1 o 2) con su estado
+                        // 👥 Aprobadores elegidos (1 a 3) con su estado
                         'aprobadores'        => JourneyStoreController::infoAprobadores($journey, $usuariosAprobadores),
                         'riesgo'             => [
                             'nivel' => $journey->risk_level ?? 'bajo',
@@ -441,7 +442,7 @@ public function showEvidence($path)
                 );
             }
 
-            // 👥 Aprobadores (1 o 2) con su estado, para el modo lectura
+            // 👥 Aprobadores (1 a 3) con su estado, para el modo lectura
             $journey->setAttribute('aprobadores', JourneyStoreController::infoAprobadores($journey));
 
             // Evaluar permiso de aprobación (cualquiera de los elegidos mientras esté pendiente)
@@ -465,7 +466,7 @@ public function showEvidence($path)
                 'auth'    => [
                     'is_creator'     => $isCreator,
                     'can_approve'    => $canApprove,
-                    // 👥 Es uno de los aprobadores (pendiente: 1 o 2 | resuelto: quien aprobó)
+                    // 👥 Es uno de los aprobadores (pendiente: 1 a 3 | resuelto: quien aprobó)
                     'is_approver'    => JourneyStoreController::esAprobadorDelGv($journey, $user),
                     'is_participant' => $isParticipant, // ✅ Basado en employee_id
                     'can_edit'       => JourneyStoreController::userCanEdit($journey, $user), // ✏️ NUEVO

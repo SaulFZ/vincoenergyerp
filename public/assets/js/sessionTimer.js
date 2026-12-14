@@ -1,350 +1,761 @@
+/**
+ * Control de sesión por inactividad - VesCore (Vinco Energy)
+ * Ubicación: public/assets/js/sessionTimer.js
+ *
+ * Cómo funciona:
+ * - El conteo SOLO corre cuando no hay actividad: la pantalla está sin usar,
+ *   la pestaña está en segundo plano o está cerrada. Mientras el usuario
+ *   mueve el mouse, escribe, hace clic o navega, el conteo se reinicia.
+ * - Al llegar al límite (1 hora) se cierra la sesión y sale "Tu sesión
+ *   expiró" encima de todo (otros modales o SweetAlert incluidos).
+ * - Si cerró la pestaña y regresa después del límite, se le manda directo
+ *   al login.
+ * - Ping al servidor: solo si el usuario está activo y el sistema no ha hecho
+ *   ninguna otra petición en 10 min. Sin actividad, cero pings.
+ * - Todos los tiempos se calculan con el reloj real y se comparten entre las
+ *   pestañas abiertas (localStorage).
+ * - Si alguna petición responde 401 o 419, sale "Tu sesión expiró" en lugar
+ *   del error de token inválido.
+ *
+ * La duración se lee de <meta name="session-lifetime"> (config/session.php).
+ * Inactividad permitida = SESSION_LIFETIME - 10 min de margen para el ping.
+ * Con SESSION_LIFETIME=70 → 1 hora de inactividad.
+ */
 (function () {
-    // ====== VERIFICACIÓN INICIAL ======
-    const currentPath = window.location.pathname.toLowerCase();
-    const excludedPaths = [
-        "/login",
-        "/logout",
-        "/password",
-        "/reset",
-        "/register",
-        "/verify-email",
-    ];
-    const hasLoginElements =
-        document.querySelector("#loginForm") !== null ||
-        document.querySelector("#forgotPasswordLink") !== null ||
-        document.querySelector(".toggle-password") !== null;
+    'use strict';
 
-    const shouldSkip =
-        excludedPaths.some((path) => currentPath.includes(path)) ||
-        hasLoginElements;
-    if (shouldSkip) return;
+    if (window.__vhSessionTimer) return;
+    window.__vhSessionTimer = true;
+
+    // ====== PÁGINAS DONDE NO APLICA ======
+    const currentPath = window.location.pathname.toLowerCase();
+    const EXCLUDED_PATHS = ['/login', '/logout', '/password', '/reset', '/register', '/verify-email'];
+    const isLoginPage = document.querySelector('#loginForm, #forgotPasswordLink, .toggle-password') !== null;
+    if (EXCLUDED_PATHS.some((p) => currentPath.startsWith(p)) || isLoginPage) return;
 
     // ====== CONFIGURACIÓN ======
-    const SESSION_TIMEOUT_MINUTES = 15;
-    const WARNING_TIME_MINUTES = 1;
+    const MIN = 60 * 1000;
+    const lifetimeMeta = document.querySelector('meta[name="session-lifetime"]');
+    const LIFETIME_MIN = Math.max(4, parseInt(lifetimeMeta ? lifetimeMeta.content : '', 10) || 70);
+    const LIFETIME_MS = LIFETIME_MIN * MIN;                     // lo que dura la sesión en el servidor
+    const PING_EVERY_MS = Math.min(10 * MIN, LIFETIME_MS / 4);   // con actividad: máximo 1 ping cada 10 min
+    const IDLE_MS = LIFETIME_MS - PING_EVERY_MS;                 // inactividad permitida (70 - 10 = 60 min)
+    const IDLE_MIN = Math.round(IDLE_MS / MIN);
+    const WARNING_MS = Math.min(2 * MIN, IDLE_MS / 4);           // aviso 2 min antes de cerrar
+    const RETRY_MS = MIN;                                        // si un ping falla, no reintenta antes de 1 min
+    const SAVE_EVERY_MS = 10 * 1000;                             // la actividad se comparte cada 10 s
 
-    const EXPIRY_TIME_MS = SESSION_TIMEOUT_MINUTES * 60 * 1000;
-    const ALERT_THRESHOLD_MS =
-        (SESSION_TIMEOUT_MINUTES - WARNING_TIME_MINUTES) * 60 * 1000;
-    const FINAL_ALERT_DURATION = 6000;
+    const PING_URL = '/session-ping';
+    const LOGIN_URL = '/login';
+    const LOGOUT_URL = '/logout';
+    const STORE_KEY = 'vh.session';
 
-    let lastActivityTime = Date.now();
-    let isWarningShown = false;
-    let isFinalAlertShown = false;
-    let checkInactivityInterval;
+    // ====== ESTADO ======
+    // token: identifica la sesión (cambia al iniciar sesión de nuevo)
+    // activity: última vez que el usuario usó el sistema
+    // touch: último contacto con el servidor (carga, fetch, AJAX o ping)
+    // dead: momento en que se detectó la sesión cerrada
+    const now0 = Date.now();
+    const session = { token: csrfToken(), activity: now0, touch: now0, dead: 0 };
 
-    // ====== ESTILOS GLOBALES ======
-    const styleEl = document.createElement("style");
-    styleEl.textContent = `
-        .swal-session-popup {
-            border-radius: 16px !important;
-            padding: 28px 24px 24px !important;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.18) !important;
-            font-family: 'Segoe UI', system-ui, sans-serif !important;
-        }
-        .swal-session-title {
-            font-size: 1.25rem !important;
-            font-weight: 700 !important;
-            color: #1e293b !important;
-            margin-bottom: 4px !important;
-        }
-        .swal-session-confirm {
-            border-radius: 10px !important;
-            font-weight: 600 !important;
-            font-size: 0.9rem !important;
-            padding: 10px 24px !important;
-            letter-spacing: 0.3px !important;
-            box-shadow: 0 4px 12px rgba(59,130,246,0.35) !important;
-            transition: transform 0.15s, box-shadow 0.15s !important;
-        }
-        .swal-session-confirm:hover {
-            transform: translateY(-1px) !important;
-            box-shadow: 0 6px 16px rgba(59,130,246,0.45) !important;
-        }
-        .session-timer-pill {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            background: linear-gradient(135deg, #fff5f5 0%, #ffe4e4 100%);
-            border: 1.5px solid #fca5a5;
-            border-radius: 14px;
-            padding: 14px 40px;
-            margin: 10px 0 16px;
-        }
-        .session-timer-number {
-            font-size: 2.8rem;
-            font-weight: 800;
-            color: #dc2626;
-            line-height: 1;
-            min-width: 64px;
-            text-align: center;
-            transition: transform 0.2s, color 0.2s;
-            font-variant-numeric: tabular-nums;
-        }
-        .session-timer-label {
-            font-size: 0.75rem;
-            color: #94a3b8;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            margin-top: 4px;
-            text-align: center;
-        }
-        .session-divider {
-            width: 36px;
-            height: 3px;
-            background: linear-gradient(90deg, #3b82f6, #6366f1);
-            border-radius: 99px;
-            margin: 0 auto 14px;
-        }
-        .session-subtitle {
-            color: #64748b;
-            font-size: 0.92rem;
-            margin: 0 0 4px;
-            line-height: 1.6;
-        }
-        .session-hint {
-            color: #94a3b8;
-            font-size: 0.78rem;
-            margin: 0;
-        }
-    `;
-    document.head.appendChild(styleEl);
+    let state = 'active'; // active | warning | expired
+    let pinging = false;
+    let lastPingFail = 0;
+    let lastSave = 0;
 
-    // ====== DETECCIÓN DE MODALES AJENOS ======
-    function isExternalSwalOpen() {
-        const swalVisible = Swal.isVisible();
-        if (!swalVisible) return false;
-        const ourModal = document.querySelector(
-            '.swal2-container [data-session-modal="true"]',
-        );
-        return swalVisible && !ourModal;
-    }
+    const nativeFetch = window.fetch ? window.fetch.bind(window) : null;
 
-    // ====== AUXILIARES ======
-    function isTabActive() {
-        return !document.hidden;
-    }
-
-    function getCsrfToken() {
+    function csrfToken() {
         const meta = document.querySelector('meta[name="csrf-token"]');
-        return meta ? meta.getAttribute("content") : null;
+        return meta ? meta.getAttribute('content') || '' : '';
     }
 
-    async function pingSession() {
-        const csrf = getCsrfToken();
-        if (!csrf) return false;
-        try {
-            const resp = await fetch("/session-ping", {
-                method: "POST",
-                headers: {
-                    "X-CSRF-TOKEN": csrf,
-                    "X-Requested-With": "XMLHttpRequest",
-                    "Content-Type": "application/json",
-                },
-            });
-            return resp.ok;
-        } catch (e) {
-            return false;
+    // ====== TIEMPO COMPARTIDO ENTRE PESTAÑAS ======
+    function readStore() {
+        try { return JSON.parse(localStorage.getItem(STORE_KEY)) || null; } catch (e) { return null; }
+    }
+
+    function writeStore() {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch (e) { /* sin localStorage */ }
+    }
+
+    // Trae lo que otras pestañas de la MISMA sesión hayan registrado
+    function sync() {
+        const saved = readStore();
+        if (!saved || saved.token !== session.token) return;
+        session.activity = Math.max(session.activity, saved.activity || 0);
+        session.touch = Math.max(session.touch, saved.touch || 0);
+        session.dead = Math.max(session.dead, saved.dead || 0);
+    }
+
+    function save() {
+        sync();
+        writeStore();
+        lastSave = Date.now();
+    }
+
+    function touch() {
+        session.touch = Date.now();
+        save();
+    }
+
+    // ====== CSRF: se actualiza con el token que devuelve el ping ======
+    function updateCsrf(token) {
+        if (!token) return;
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) meta.setAttribute('content', token);
+        document.querySelectorAll('input[name="_token"]').forEach((input) => { input.value = token; });
+        if (window.jQuery && window.jQuery.ajaxSetup) {
+            window.jQuery.ajaxSetup({ headers: { 'X-CSRF-TOKEN': token } });
+        }
+        if (window.axios && window.axios.defaults) {
+            window.axios.defaults.headers.common['X-CSRF-TOKEN'] = token;
         }
     }
 
-    function resetActivity() {
-        if (isWarningShown || isFinalAlertShown) return;
-        lastActivityTime = Date.now();
+    // ====== PING AL SERVIDOR ======
+    // Devuelve 'ok', 'expired' o 'error' (sin red, error 500, etc.)
+    async function ping() {
+        if (!nativeFetch || pinging) return 'error';
+        pinging = true;
+        try {
+            const resp = await nativeFetch(PING_URL + '?_=' + Date.now(), {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (resp.status === 401 || resp.status === 419 || resp.redirected) return 'expired';
+            if (!resp.ok) return 'error';
+
+            const data = await resp.json().catch(() => null);
+            if (!data || data.status !== 'ok') return 'error';
+
+            if (data.csrf && data.csrf !== session.token) {
+                session.token = data.csrf;
+                updateCsrf(data.csrf);
+            }
+            touch();
+            return 'ok';
+        } catch (e) {
+            return 'error';
+        } finally {
+            pinging = false;
+        }
     }
 
-    async function extendSession() {
-        await pingSession();
-        lastActivityTime = Date.now();
-        isWarningShown = false;
-        Swal.close();
+    // ====== RESPUESTAS DEL SISTEMA (fetch y AJAX) ======
+    function isSameOrigin(url) {
+        try { return new URL(url, window.location.href).origin === window.location.origin; } catch (e) { return false; }
     }
 
-    // ====== MODAL: ADVERTENCIA (1 min antes) ======
-    function showTimeoutWarning() {
-        if (isWarningShown || isFinalAlertShown) return;
-        if (isExternalSwalOpen()) return;
-
-        isWarningShown = true;
-
-        Swal.fire({
-            icon: "warning",
-            title: "Sesión a punto de expirar",
-            html: `
-                <div data-session-modal="true">
-                    <div class="session-divider"></div>
-                    <p class="session-subtitle">
-                        Tu sesión cerrará pronto por <strong>inactividad</strong>.<br>
-                        Tiempo restante:
-                    </p>
-                    <div class="session-timer-pill">
-                        <div>
-                            <div id="sessionTimer" class="session-timer-number">--</div>
-                            <div class="session-timer-label">segundos</div>
-                        </div>
-                    </div>
-                    <p class="session-hint">Haz clic en el botón para continuar trabajando.</p>
-                </div>
-            `,
-            didOpen: () => {
-                const popup = Swal.getPopup();
-                if (popup) popup.setAttribute("data-session-modal", "true");
-
-                const timerEl = document.getElementById("sessionTimer");
-                const timerInt = setInterval(() => {
-                    const elapsed = Date.now() - lastActivityTime;
-                    const timeLeft = Math.max(
-                        0,
-                        Math.ceil((EXPIRY_TIME_MS - elapsed) / 1000),
-                    );
-
-                    if (timerEl) {
-                        timerEl.textContent = timeLeft;
-                        if (timeLeft <= 10) {
-                            timerEl.style.color = "#b91c1c";
-                            timerEl.style.transform = "scale(1.12)";
-                        } else {
-                            timerEl.style.color = "#dc2626";
-                            timerEl.style.transform = "scale(1)";
-                        }
-                    }
-
-                    if (timeLeft <= 0) {
-                        clearInterval(timerInt);
-                        showFinalAlert();
-                    }
-                }, 1000);
-
-                if (popup) popup._timerInt = timerInt;
-            },
-            willClose: () => {
-                const popup = Swal.getPopup();
-                if (popup && popup._timerInt) clearInterval(popup._timerInt);
-            },
-            showCancelButton: false,
-            confirmButtonText: "Continuar trabajando",
-            confirmButtonColor: "#3b82f6",
-            allowOutsideClick: false,
-            allowEscapeKey: false,
-            customClass: {
-                popup: "swal-session-popup",
-                title: "swal-session-title",
-                confirmButton: "swal-session-confirm",
-            },
-        }).then((result) => {
-            if (result.isConfirmed) extendSession();
-        });
+    function pathOf(url) {
+        try { return new URL(url, window.location.href).pathname.toLowerCase(); } catch (e) { return ''; }
     }
 
-    // ====== MODAL: SESIÓN EXPIRADA ======
-    function showFinalAlert() {
-        if (isFinalAlertShown) return;
-        isFinalAlertShown = true;
-        isWarningShown = false;
+    function onServerResponse(finalUrl, status, requestedUrl) {
+        if (!status || !isSameOrigin(finalUrl || requestedUrl)) return;
+        if (pathOf(requestedUrl) === pathOf(LOGOUT_URL)) return;
 
-        Swal.close();
-
-        const overTime = Date.now() - lastActivityTime;
-        if (overTime > EXPIRY_TIME_MS + 5000) {
-            window.location.href = "/login";
+        // 401 = sin sesión · 419 = token/sesión vencidos
+        if (status === 401 || status === 419) {
+            expire(false);
             return;
         }
 
-        Swal.fire({
-            icon: "error",
-            title: "Sesión cerrada",
-            html: `
-                <div data-session-modal="true">
-                    <div class="session-divider" style="background: linear-gradient(90deg, #ef4444, #dc2626);"></div>
-                    <p class="session-subtitle" style="margin-bottom: 10px;">
-                        Tu sesión fue cerrada por <strong>inactividad</strong>.<br>
-                        Serás redirigido al inicio de sesión.
-                    </p>
-                    <div class="session-timer-pill" style="
-                        background: linear-gradient(135deg, #fff5f5, #fee2e2);
-                        border-color: #fca5a5;
-                    ">
-                        <div>
-                            <div id="finalTimer" class="session-timer-number">
-                                ${Math.ceil(FINAL_ALERT_DURATION / 1000)}
-                            </div>
-                            <div class="session-timer-label">segundos</div>
-                        </div>
-                    </div>
-                </div>
-            `,
-            didOpen: () => {
-                const popup = Swal.getPopup();
-                if (popup) popup.setAttribute("data-session-modal", "true");
+        // Una petición que terminó redirigida al login también es sesión cerrada
+        if (finalUrl && pathOf(finalUrl) === LOGIN_URL && pathOf(requestedUrl) !== LOGIN_URL) {
+            expire(false);
+            return;
+        }
 
-                const timerEl = document.getElementById("finalTimer");
-                const interval = setInterval(() => {
-                    const left = Swal.getTimerLeft();
-                    if (timerEl && left !== undefined)
-                        timerEl.textContent = Math.ceil(left / 1000);
-                    if (!left) clearInterval(interval);
-                }, 100);
-            },
-            timer: FINAL_ALERT_DURATION,
-            timerProgressBar: true,
-            showConfirmButton: false,
-            allowOutsideClick: false,
-            allowEscapeKey: false,
-            customClass: {
-                popup: "swal-session-popup",
-                title: "swal-session-title",
-            },
-        }).then(() => {
-            window.location.href = "/login";
-        });
+        // Cualquier otra respuesta del servidor renovó la sesión (cuenta como ping)
+        if (status < 500) touch();
     }
 
-    // ====== MONITOR PRINCIPAL ======
-    function checkInactivity() {
-        if (isFinalAlertShown) return;
+    if (nativeFetch) {
+        window.fetch = function (input, init) {
+            const requestedUrl = typeof input === 'string' ? input : (input && input.url) || '';
+            return nativeFetch(input, init).then((resp) => {
+                onServerResponse(resp.url, resp.status, requestedUrl);
+                return resp;
+            });
+        };
+    }
 
-        const elapsed = Date.now() - lastActivityTime;
+    const originalOpen = XMLHttpRequest.prototype.open;
+    const originalSend = XMLHttpRequest.prototype.send;
 
-        if (elapsed >= EXPIRY_TIME_MS) {
-            showFinalAlert();
-        } else if (elapsed >= ALERT_THRESHOLD_MS && !isWarningShown) {
-            if (!isExternalSwalOpen()) showTimeoutWarning();
+    XMLHttpRequest.prototype.open = function (method, url) {
+        this.__vhUrl = url;
+        return originalOpen.apply(this, arguments);
+    };
+
+    XMLHttpRequest.prototype.send = function () {
+        this.addEventListener('loadend', () => {
+            onServerResponse(this.responseURL, this.status, this.__vhUrl || '');
+        });
+        return originalSend.apply(this, arguments);
+    };
+
+    // ====== ESTILOS DEL MODAL ======
+    const STYLES = `
+        .vh-session-overlay {
+            --vs-primary: var(--primary-dark, var(--azul-oscuro, #1a2a5f));
+            --vs-primary-hover: var(--primary-darker, #111c42);
+            --vs-border: var(--surface-muted, #e2e8f0);
+            --vs-text: #1e293b;
+            --vs-muted: #64748b;
+            --vs-accent: #d97706;
+            --vs-accent-bg: #fef3c7;
+            position: fixed;
+            inset: 0;
+            z-index: 30000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+            animation: vhSessionFade 0.2s ease;
+        }
+
+        .vh-session-overlay[hidden],
+        .vh-session-overlay [hidden] {
+            display: none !important;
+        }
+
+        .vh-session-overlay.is-expired {
+            --vs-accent: #dc2626;
+            --vs-accent-bg: #fee2e2;
+        }
+
+        .vh-session-card {
+            width: 100%;
+            max-width: 420px;
+            background: #ffffff;
+            border-radius: 16px;
+            border-top: 4px solid var(--vs-accent);
+            box-shadow: 0 25px 50px rgba(15, 23, 42, 0.25);
+            padding: 28px 26px 22px;
+            text-align: center;
+            animation: vhSessionUp 0.25s ease;
+        }
+
+        .vh-session-icon {
+            width: 56px;
+            height: 56px;
+            margin: 0 auto 14px;
+            border-radius: 50%;
+            background: var(--vs-accent-bg);
+            color: var(--vs-accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .vh-session-icon svg {
+            width: 26px;
+            height: 26px;
+        }
+
+        .vh-session-title {
+            margin: 0 0 6px;
+            font-size: 1.15rem;
+            font-weight: 700;
+            color: var(--vs-text);
+            line-height: 1.3;
+        }
+
+        .vh-session-text {
+            margin: 0;
+            font-size: 0.9rem;
+            line-height: 1.55;
+            color: var(--vs-muted);
+        }
+
+        .vh-session-countdown {
+            margin: 18px 0 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .vh-session-time {
+            font-size: 2.4rem;
+            font-weight: 800;
+            line-height: 1;
+            color: var(--vs-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .vh-session-overlay.is-urgent .vh-session-time {
+            color: #dc2626;
+        }
+
+        .vh-session-countdown small {
+            margin-top: 6px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--vs-muted);
+        }
+
+        .vh-session-bar {
+            height: 6px;
+            border-radius: 99px;
+            background: var(--vs-border);
+            overflow: hidden;
+        }
+
+        .vh-session-bar span {
+            display: block;
+            height: 100%;
+            width: 100%;
+            background: var(--vs-accent);
+            border-radius: 99px;
+            transition: width 1s linear;
+        }
+
+        .vh-session-error {
+            margin: 12px 0 0;
+            font-size: 0.8rem;
+            color: #b91c1c;
+        }
+
+        .vh-session-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 22px;
+        }
+
+        .vh-session-btn {
+            flex: 1;
+            height: 44px;
+            padding: 0 16px;
+            border-radius: 10px;
+            font-family: inherit;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .vh-session-btn:disabled {
+            opacity: 0.7;
+            cursor: wait;
+        }
+
+        .vh-session-btn-primary {
+            border: none;
+            background: var(--vs-primary);
+            color: #ffffff;
+        }
+
+        .vh-session-btn-primary:hover:not(:disabled) {
+            background: var(--vs-primary-hover);
+        }
+
+        .vh-session-btn-secondary {
+            border: 1px solid var(--vs-border);
+            background: #ffffff;
+            color: var(--vs-muted);
+        }
+
+        .vh-session-btn-secondary:hover:not(:disabled) {
+            background: #f8fafc;
+            color: var(--vs-text);
+        }
+
+        .vh-session-btn:focus-visible {
+            outline: 2px solid var(--vs-primary);
+            outline-offset: 2px;
+        }
+
+        html.vh-session-lock,
+        html.vh-session-lock body {
+            overflow: hidden !important;
+        }
+
+        @keyframes vhSessionFade {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes vhSessionUp {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 480px) {
+            .vh-session-card {
+                padding: 24px 18px 18px;
+            }
+
+            .vh-session-time {
+                font-size: 2.1rem;
+            }
+
+            .vh-session-actions {
+                flex-direction: column-reverse;
+            }
+
+            .vh-session-btn {
+                flex: none;
+                width: 100%;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .vh-session-overlay,
+            .vh-session-card {
+                animation: none;
+            }
+
+            .vh-session-bar span {
+                transition: none;
+            }
+        }
+    `;
+
+    const ICON_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>';
+    const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>';
+
+    // ====== MODAL ======
+    let modal = null;
+
+    function buildModal() {
+        if (modal) return modal;
+
+        const style = document.createElement('style');
+        style.id = 'vhSessionStyles';
+        style.textContent = STYLES;
+        document.head.appendChild(style);
+
+        const overlay = document.createElement('div');
+        overlay.className = 'vh-session-overlay';
+        overlay.hidden = true;
+        overlay.innerHTML = `
+            <div class="vh-session-card" role="alertdialog" aria-modal="true"
+                aria-labelledby="vhSessionTitle" aria-describedby="vhSessionText">
+                <div class="vh-session-icon"></div>
+                <h2 class="vh-session-title" id="vhSessionTitle"></h2>
+                <p class="vh-session-text" id="vhSessionText"></p>
+                <div class="vh-session-countdown" aria-live="polite">
+                    <span class="vh-session-time">--:--</span>
+                    <small>minutos restantes</small>
+                </div>
+                <div class="vh-session-bar"><span></span></div>
+                <p class="vh-session-error" hidden></p>
+                <div class="vh-session-actions"></div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+
+        // Tab se queda dentro del modal
+        overlay.addEventListener('keydown', (e) => {
+            if (e.key !== 'Tab') return;
+            const buttons = Array.from(overlay.querySelectorAll('button:not([disabled])'));
+            if (!buttons.length) return;
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+                e.preventDefault();
+                last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+                e.preventDefault();
+                first.focus();
+            }
+        });
+
+        modal = {
+            overlay,
+            icon: overlay.querySelector('.vh-session-icon'),
+            title: overlay.querySelector('.vh-session-title'),
+            text: overlay.querySelector('.vh-session-text'),
+            countdown: overlay.querySelector('.vh-session-countdown'),
+            time: overlay.querySelector('.vh-session-time'),
+            bar: overlay.querySelector('.vh-session-bar'),
+            barFill: overlay.querySelector('.vh-session-bar span'),
+            error: overlay.querySelector('.vh-session-error'),
+            actions: overlay.querySelector('.vh-session-actions'),
+        };
+        return modal;
+    }
+
+    function lifetimeText() {
+        if (IDLE_MIN % 60 === 0) {
+            const hours = IDLE_MIN / 60;
+            return hours === 1 ? '1 hora' : `${hours} horas`;
+        }
+        return `${IDLE_MIN} minutos`;
+    }
+
+    function makeButton(label, variant, onClick) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `vh-session-btn vh-session-btn-${variant}`;
+        btn.textContent = label;
+        btn.addEventListener('click', onClick);
+        return btn;
+    }
+
+    function openModal() {
+        const m = buildModal();
+        m.overlay.hidden = false;
+        document.documentElement.classList.add('vh-session-lock');
+        const primary = m.actions.querySelector('.vh-session-btn-primary');
+        if (primary) setTimeout(() => primary.focus(), 50);
+    }
+
+    function hideModal() {
+        state = 'active';
+        if (!modal) return;
+        modal.overlay.hidden = true;
+        modal.overlay.classList.remove('is-urgent', 'is-expired');
+        document.documentElement.classList.remove('vh-session-lock');
+    }
+
+    function showWarning() {
+        state = 'warning';
+        const m = buildModal();
+
+        m.overlay.classList.remove('is-expired');
+        m.icon.innerHTML = ICON_CLOCK;
+        m.title.textContent = 'Tu sesión está por cerrarse';
+        m.text.textContent = `No has usado el sistema en un rato. Por seguridad, la sesión se cierra después de ${lifetimeText()} sin actividad. ¿Quieres seguir trabajando?`;
+        m.countdown.hidden = false;
+        m.bar.hidden = false;
+        m.error.hidden = true;
+
+        m.actions.innerHTML = '';
+        m.actions.appendChild(makeButton('Cerrar sesión', 'secondary', logout));
+        m.actions.appendChild(makeButton('Seguir trabajando', 'primary', keepWorking));
+
+        openModal();
+    }
+
+    function updateCountdown(msLeft) {
+        if (!modal) return;
+        const total = Math.max(0, Math.ceil(msLeft / 1000));
+        const minutes = Math.floor(total / 60);
+        const seconds = total % 60;
+        modal.time.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        modal.barFill.style.width = `${Math.max(0, Math.min(100, (msLeft / WARNING_MS) * 100))}%`;
+        modal.overlay.classList.toggle('is-urgent', total <= 30);
+    }
+
+    function showExpired() {
+        state = 'expired';
+        const m = buildModal();
+
+        m.overlay.classList.remove('is-urgent');
+        m.overlay.classList.add('is-expired');
+        m.icon.innerHTML = ICON_LOCK;
+        m.title.textContent = 'Tu sesión expiró';
+        m.text.textContent = `Pasaron más de ${lifetimeText()} sin actividad y, por seguridad, cerramos tu sesión. Inicia sesión de nuevo para continuar.`;
+        m.countdown.hidden = true;
+        m.bar.hidden = true;
+        m.error.hidden = true;
+
+        m.actions.innerHTML = '';
+        m.actions.appendChild(makeButton('Iniciar sesión', 'primary', () => {
+            window.location.href = LOGIN_URL;
+        }));
+
+        openModal();
+    }
+
+    function showError(message) {
+        if (!modal) return;
+        modal.error.textContent = message;
+        modal.error.hidden = false;
+    }
+
+    // ====== CERRAR LA SESIÓN ======
+    // Avisa al servidor en segundo plano (sin recargar) para que la sesión quede cerrada
+    function closeServerSession() {
+        if (!nativeFetch) return;
+        nativeFetch(LOGOUT_URL, {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: {
+                'X-CSRF-TOKEN': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'application/json',
+            },
+        }).catch(() => { /* si no llega, la sesión vence sola en el servidor */ });
+    }
+
+    // Cerrar sesión y llevar al login (botón "Cerrar sesión" o pestaña que regresó tarde)
+    function logout() {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = LOGOUT_URL;
+        form.style.display = 'none';
+
+        const token = document.createElement('input');
+        token.type = 'hidden';
+        token.name = '_token';
+        token.value = csrfToken();
+        form.appendChild(token);
+
+        document.body.appendChild(form);
+        form.submit();
+    }
+
+    // closeServer: true cuando el cierre lo decide este script (por inactividad)
+    function expire(closeServer) {
+        if (state === 'expired') return;
+        session.dead = Date.now();
+        save();
+        showExpired();
+        if (closeServer) closeServerSession();
+    }
+
+    // ====== ACCIONES DE LOS BOTONES ======
+    async function keepWorking(e) {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.textContent = 'Conectando...';
+
+        const result = await ping();
+
+        if (result === 'ok') {
+            session.activity = Date.now();
+            save();
+            hideModal();
+            return;
+        }
+        if (result === 'expired') {
+            expire(false);
+            return;
+        }
+
+        btn.disabled = false;
+        btn.textContent = 'Seguir trabajando';
+        showError('No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.');
+    }
+
+    // ====== REVISIÓN PRINCIPAL (solo cálculos locales, sin peticiones) ======
+    function msLeft() {
+        // Lo que pase primero: el límite de inactividad o el vencimiento en el servidor
+        const idleEnd = session.activity + IDLE_MS;
+        const serverEnd = session.touch + LIFETIME_MS;
+        return Math.min(idleEnd, serverEnd) - Date.now();
+    }
+
+    function check() {
+        sync();
+        if (state === 'expired') return;
+
+        // Otra pestaña ya detectó la sesión cerrada
+        if (session.dead > session.activity) {
+            showExpired();
+            return;
+        }
+
+        const left = msLeft();
+
+        if (left <= 0) {
+            expire(true);
+        } else if (left <= WARNING_MS) {
+            if (state !== 'warning') showWarning();
+            updateCountdown(left);
+        } else if (state === 'warning') {
+            // Hubo actividad en otra pestaña
+            hideModal();
         }
     }
 
-    // ====== INICIALIZACIÓN ======
-    function init() {
-        const activityEvents = [
-            "click",
-            "keydown",
-            "scroll",
-            "touchstart",
-            "mousemove",
-        ];
-        activityEvents.forEach((e) =>
-            document.addEventListener(e, resetActivity, { passive: true }),
-        );
+    // ====== ACTIVIDAD DEL USUARIO ======
+    function onActivity() {
+        if (state !== 'active' || document.hidden) return;
 
-        checkInactivityInterval = setInterval(checkInactivity, 1000);
+        const now = Date.now();
+        session.activity = now;
 
-        document.addEventListener("visibilitychange", () => {
-            if (!document.hidden) checkInactivity();
+        // Se comparte con las otras pestañas cada 10 s, no en cada movimiento
+        if (now - lastSave < SAVE_EVERY_MS) return;
+        save();
+
+        // Ping solo si el sistema lleva 10 min sin hablar con el servidor
+        if (pinging || now - session.touch < PING_EVERY_MS || now - lastPingFail < RETRY_MS) return;
+        ping().then((result) => {
+            if (result === 'expired') expire(false);
+            if (result === 'error') lastPingFail = Date.now();
         });
-
-        setInterval(() => {
-            if (isTabActive() && !isWarningShown && !isFinalAlertShown)
-                pingSession();
-        }, 300000);
     }
 
-    if (typeof Swal === "undefined") {
-        const checkSwal = setInterval(() => {
-            if (typeof Swal !== "undefined") {
-                clearInterval(checkSwal);
-                init();
+    // ====== OTRAS PESTAÑAS ======
+    function onStorage(e) {
+        if (e.key !== STORE_KEY) return;
+
+        // Se volvió a iniciar sesión en otra pestaña: esta se reactiva sola
+        const saved = readStore();
+        if (state === 'expired' && saved && saved.token !== session.token && saved.dead < saved.activity) {
+            ping().then((result) => {
+                if (result !== 'ok') return;
+                session.activity = Date.now();
+                session.dead = 0;
+                save();
+                hideModal();
+            });
+            return;
+        }
+
+        check();
+    }
+
+    // ====== INICIO ======
+    function init() {
+        // ¿Cerró la pestaña y regresó después del límite? → directo al login
+        const saved = readStore();
+        if (saved && saved.token === session.token) {
+            const stillValid = Date.now() < Math.min(saved.activity + IDLE_MS, saved.touch + LIFETIME_MS);
+            if (!stillValid || saved.dead > saved.activity) {
+                logout();
+                return;
             }
-        }, 500);
+        }
+
+        // Abrir una página cuenta como actividad y como contacto con el servidor
+        session.activity = Date.now();
+        session.touch = Date.now();
+        session.dead = 0;
+        writeStore();
+        lastSave = Date.now();
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'wheel', 'touchstart'].forEach((evt) => {
+            document.addEventListener(evt, onActivity, { passive: true, capture: true });
+        });
+
+        window.addEventListener('storage', onStorage);
+
+        // Al volver a la pestaña o a la ventana: se revisa de inmediato
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) check();
+        });
+        window.addEventListener('focus', check);
+
+        // Página restaurada con el botón "atrás": si ya venció, directo al login
+        window.addEventListener('pageshow', (e) => {
+            if (!e.persisted) return;
+            sync();
+            if (msLeft() <= 0 || session.dead > session.activity) logout();
+        });
+
+        // Revisión local cada segundo (no hace peticiones)
+        setInterval(check, 1000);
+        check();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
     } else {
         init();
     }

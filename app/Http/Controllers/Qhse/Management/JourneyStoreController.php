@@ -60,7 +60,7 @@ class JourneyStoreController extends Controller
             DB::commit();
 
             // =========================================================
-            // 6. ENVIAR CORREO A LOS APROBADORES (1 o 2)
+            // 6. ENVIAR CORREO A LOS APROBADORES (1 a 3)
             // =========================================================
             $this->notificarAprobadores($journey, self::idsAprobadores($journey));
 
@@ -198,7 +198,7 @@ class JourneyStoreController extends Controller
     /**
      * Regla de quién puede editar un GV:
      *  - PENDIENTE: el solicitante (creador), los participantes (conductores / pasajeros / relevos)
-     *               y los aprobadores elegidos (1 o 2; pueden corregir antes de aprobar).
+     *               y los aprobadores elegidos (1 a 3; pueden corregir antes de aprobar).
      *  - APROBADO : solo quien lo aprobó (approver_id).
      *  - Nunca si el viaje ya terminó (Finalizado, Cancelado, No Procede) o fue rechazado/cancelado.
      * Requiere que $journey tenga cargada la relación 'units'.
@@ -227,9 +227,9 @@ class JourneyStoreController extends Controller
     }
 
     // =====================================================================
-    // 👥 APROBADORES (1 o 2)
+    // 👥 APROBADORES (1 a 3)
     // ---------------------------------------------------------------------
-    //  first_approver_id / second_approver_id : los elegidos al crear el GV
+    //  first_approver_id / second_approver_id / third_approver_id : los elegidos al crear el GV
     //  approver_id : Pendiente → aprobador 1 | Aprobado/Rechazado → quien lo hizo
     // =====================================================================
 
@@ -242,6 +242,7 @@ class JourneyStoreController extends Controller
         $ids = [
             (int) ($journey->first_approver_id ?: $journey->approver_id),
             (int) $journey->second_approver_id,
+            (int) $journey->third_approver_id,
         ];
 
         return array_values(array_unique(array_filter($ids)));
@@ -328,18 +329,18 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Normaliza los aprobadores que llegan del formulario: [aprobador1, aprobador2|null]
+     * Normaliza los aprobadores que llegan del formulario: [aprobador1, aprobador2|null, aprobador3|null]
+     * Se quitan vacíos y repetidos, y se recorren (si solo llega el 3, pasa a ser el 2).
      */
     private function aprobadoresDelFormulario(array $data): array
     {
-        $primero = (int) ($data['autorizador_id'] ?? 0) ?: null;
-        $segundo = (int) ($data['autorizador2_id'] ?? 0) ?: null;
+        $ids = array_values(array_unique(array_filter([
+            (int) ($data['autorizador_id'] ?? 0),
+            (int) ($data['autorizador2_id'] ?? 0),
+            (int) ($data['autorizador3_id'] ?? 0),
+        ])));
 
-        if ($segundo && $segundo === $primero) {
-            $segundo = null;
-        }
-
-        return [$primero, $segundo];
+        return [$ids[0] ?? null, $ids[1] ?? null, $ids[2] ?? null];
     }
 
     /**
@@ -427,7 +428,7 @@ class JourneyStoreController extends Controller
         $editaAprobador = self::esAprobadorDelGv($journey, $user);
         $nuevoRiesgo    = $data['riesgo_nivel'] ?? $journey->risk_level;
         $aprobadoresPrev = self::idsAprobadores($journey);
-        [$aprobador1, $aprobador2] = $this->aprobadoresDelFormulario($data);
+        [$aprobador1, $aprobador2, $aprobador3] = $this->aprobadoresDelFormulario($data);
 
         // 2. Si ya está aprobado y el riesgo sube a un nivel que el aprobador no cubre, no se permite
         if ($esAprobado && $nuevoRiesgo && $nuevoRiesgo !== $journey->risk_level) {
@@ -481,10 +482,11 @@ class JourneyStoreController extends Controller
                 'approver_id'          => $esAprobado ? $journey->approver_id : $aprobador1,
             ]);
 
-            // Aprobadores 1 y 2 (asignación directa: no depende del $fillable del modelo)
+            // Aprobadores 1, 2 y 3 (asignación directa: no depende del $fillable del modelo)
             if (! $esAprobado) {
                 $journey->first_approver_id  = $aprobador1;
                 $journey->second_approver_id = $aprobador2;
+                $journey->third_approver_id  = $aprobador3;
                 $journey->save();
             }
 
@@ -753,13 +755,14 @@ class JourneyStoreController extends Controller
             'risk_score'           => $data['riesgo_puntaje'] ?? null,
             'risk_level'           => $data['riesgo_nivel'] ?? null,
             'created_by'           => Auth::id(),
-            'approver_id'          => $data['autorizador_id'] ?? null,
+            'approver_id'          => $this->aprobadoresDelFormulario($data)[0],
         ]);
 
-        // 👥 Aprobadores 1 y 2 (asignación directa: no depende del $fillable del modelo)
-        [$aprobador1, $aprobador2]    = $this->aprobadoresDelFormulario($data);
+        // 👥 Aprobadores 1, 2 y 3 (asignación directa: no depende del $fillable del modelo)
+        [$aprobador1, $aprobador2, $aprobador3] = $this->aprobadoresDelFormulario($data);
         $journey->first_approver_id  = $aprobador1;
         $journey->second_approver_id = $aprobador2;
+        $journey->third_approver_id  = $aprobador3;
         $journey->save();
 
         return $journey;
