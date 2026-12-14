@@ -103,6 +103,8 @@ class ToolMaintenanceStatusController extends Controller
             'tool_state.in' => 'Ese estado de la herramienta no aplica aquí.',
             'location.in' => 'Ubicación no válida.',
             'report.mimes' => 'El archivo debe ser PDF.',
+            'report.max' => 'El PDF pesa más de 10 MB.',
+            'report.uploaded' => 'El PDF no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
         ]);
 
         // Cambio de responsable: solo quien tiene permiso de asignar mantenimientos,

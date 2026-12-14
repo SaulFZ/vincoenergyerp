@@ -232,6 +232,9 @@ class ToolCatalogController extends Controller
             'decommission_reason.required' => 'Captura el motivo de la baja.',
             'manual.mimes' => 'El manual debe ser PDF.',
             'manual.max' => 'El manual pesa más de 100 MB.',
+            // "uploaded": PHP rechazó el archivo antes de llegar a Laravel (límite de subida del servidor)
+            'manual.uploaded' => 'El manual no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
+            'spec.uploaded' => 'El PDF de especificaciones no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
             'spec.mimes' => 'Las especificaciones deben ser PDF.',
             'spec.max' => 'El PDF de especificaciones pesa más de 10 MB.',
             'last_pm2.before_or_equal' => 'La fecha del último PM2 no puede ser futura.',
@@ -346,6 +349,8 @@ class ToolCatalogController extends Controller
         ], [
             'file.required' => 'Adjunta el PDF del certificado.',
             'file.mimes' => 'El certificado debe ser PDF.',
+            'file.max' => 'El certificado pesa más de 10 MB.',
+            'file.uploaded' => 'El certificado no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
             'expiry_date.after_or_equal' => 'El vencimiento no puede ser antes de la fecha del certificado.',
         ]);
 
