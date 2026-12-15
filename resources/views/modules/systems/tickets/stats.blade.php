@@ -1,6 +1,7 @@
 @extends('modules.systems.tickets.index')
 
-@section('content')
+@push('styles')
+    {{-- Fuentes de esta vista: Inter (texto) e IBM Plex Mono (números) --}}
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap"
         rel="stylesheet">
@@ -8,20 +9,11 @@
     <style>
         /* ══════════════════════════════════════════════
        TOKENS DE COLOR
+       Solo estados y gráficas. Los colores de la interfaz
+       salen del $moduleTheme del index de Tickets.
     ══════════════════════════════════════════════ */
         :root {
-            --bg: #f1f5f9;
-            --surface: #ffffff;
-            --surface2: #f8fafc;
-            --border: #e2e8f0;
-            --border2: #cbd5e1;
-            --primary: #0f172a;
-            --primary-mid: #334155;
-            --accent: #0f766e;
-            --text: #0f172a;
-            --muted: #475569;
-            --muted2: #64748b;
-
+            /* Estados (tarjetas, tabla y gráficas) */
             --s-new-border: #2e6db4;
             --s-new-bg: #d4e4f7;
             --s-new-text: #0c2d5e;
@@ -41,9 +33,14 @@
             --s-cancel-bg: #fcc8c8;
             --s-cancel-text: #6b0c0c;
 
-            --radius: 12px;
-            --shadow-sm: 0 2px 8px rgba(15, 23, 42, .04);
-            --shadow-md: 0 8px 24px rgba(15, 23, 42, .08);
+            /* Histograma de tiempos: de rápido (verde) a lento (rojo) */
+            --hist-1: #15722d;
+            --hist-2: #1a8c38;
+            --hist-3: #6a9a1a;
+            --hist-4: #c47d00;
+            --hist-5: #c15a00;
+            --hist-6: #d9411e;
+            --hist-7: #b91c1c;
         }
 
         * {
@@ -54,12 +51,11 @@
 
         /* ── LAYOUT RAÍZ ─────────────────────────────────────────── */
         .sd-root {
-            background: var(--bg);
             min-height: calc(100vh - 120px);
             font-family: 'Inter', sans-serif;
-            padding: 24px;
+            padding: 12px;
             position: relative;
-            border-radius: var(--radius);
+            border-radius: 12px;
             overflow: hidden;
         }
 
@@ -67,7 +63,7 @@
         .sd-overlay {
             position: absolute;
             inset: 0;
-            background: rgba(248, 250, 252, 0.85);
+            background: rgba(243, 246, 247, 0.85);
             backdrop-filter: blur(4px);
             z-index: 50;
             display: flex;
@@ -76,7 +72,7 @@
             justify-content: center;
             gap: 16px;
             transition: opacity .4s, visibility .4s;
-            border-radius: var(--radius);
+            border-radius: 12px;
         }
 
         .sd-overlay.hide {
@@ -87,8 +83,8 @@
         .sd-spinner {
             width: 42px;
             height: 42px;
-            border: 3px solid var(--border2);
-            border-top-color: var(--accent);
+            border: 3px solid var(--secondary-lighter);
+            border-top-color: var(--primary-dark);
             border-radius: 50%;
             animation: spin .8s cubic-bezier(.4, 0, .2, 1) infinite;
         }
@@ -116,15 +112,15 @@
 
         .kpi-card {
             background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
+            border: 1px solid var(--surface-muted);
+            border-radius: 12px;
             padding: 16px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 10px;
             min-height: 90px;
-            box-shadow: var(--shadow-sm);
+            box-shadow: 0 2px 8px rgba(38, 54, 64, .05);
             transition: transform .25s, box-shadow .25s;
             position: relative;
             overflow: hidden;
@@ -137,12 +133,12 @@
             left: 0;
             right: 0;
             height: 3px;
-            border-radius: 0 0 var(--radius) var(--radius);
+            border-radius: 0 0 12px 12px;
         }
 
         .kpi-card:hover {
             transform: translateY(-3px);
-            box-shadow: var(--shadow-md);
+            box-shadow: 0 8px 24px rgba(38, 54, 64, .1);
         }
 
         .kpi-card.c-nuevo::before {
@@ -180,13 +176,13 @@
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: .07em;
-            color: var(--muted);
+            color: var(--secondary-medium);
         }
 
         .kpi-val {
             font-size: 1.9rem;
             font-weight: 800;
-            color: var(--text);
+            color: var(--primary-darker);
             line-height: 1;
             font-family: 'IBM Plex Mono', monospace;
         }
@@ -235,16 +231,16 @@
         /* ── CARD GENÉRICA ───────────────────────────────────────── */
         .sd-card {
             background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
+            border: 1px solid var(--surface-muted);
+            border-radius: 12px;
             padding: 20px;
-            box-shadow: var(--shadow-sm);
+            box-shadow: 0 2px 8px rgba(38, 54, 64, .05);
             transition: box-shadow .2s;
             margin-bottom: 16px;
         }
 
         .sd-card:hover {
-            box-shadow: var(--shadow-md);
+            box-shadow: 0 8px 24px rgba(38, 54, 64, .1);
         }
 
         /* ── TOOLBAR (filtros + botón dentro de la card) ─────────── */
@@ -255,7 +251,7 @@
             gap: 16px;
             flex-wrap: wrap;
             padding-bottom: 16px;
-            border-bottom: 1px dashed var(--border);
+            border-bottom: 1px dashed var(--surface-muted);
             margin-bottom: 20px;
         }
 
@@ -275,7 +271,7 @@
         .sd-card-title {
             font-size: .95rem;
             font-weight: 700;
-            color: var(--primary);
+            color: var(--primary-darker);
             display: flex;
             align-items: center;
             gap: 8px;
@@ -283,13 +279,13 @@
         }
 
         .sd-card-title i {
-            color: var(--accent);
+            color: var(--secondary-medium);
             font-size: .9rem;
         }
 
         .sd-card-desc {
             font-size: .75rem;
-            color: var(--muted);
+            color: var(--secondary-medium);
             margin-top: 2px;
             font-weight: 500;
         }
@@ -304,20 +300,20 @@
         .filter-item label {
             font-size: .73rem;
             font-weight: 600;
-            color: var(--muted);
+            color: var(--secondary-medium);
             text-transform: uppercase;
             letter-spacing: .04em;
             white-space: nowrap;
         }
 
         .filter-item select {
-            border: 1px solid var(--border2);
+            border: 1px solid var(--secondary-lighter);
             border-radius: 6px;
             padding: 8px 12px;
             font-family: 'Inter', sans-serif;
             font-size: .8rem;
             font-weight: 500;
-            color: var(--text);
+            color: var(--primary-darker);
             background: var(--surface);
             outline: none;
             transition: border-color .2s;
@@ -325,31 +321,31 @@
         }
 
         .filter-item select:focus {
-            border-color: var(--accent);
+            border-color: var(--primary-mid);
         }
 
         /* ── BOTÓN ACTUALIZAR ────────────────────────────────────── */
         .sd-refresh-btn {
-            background: var(--primary);
+            background: var(--primary-dark);
             border: none;
             border-radius: 8px;
             padding: 10px 20px;
             font-size: .85rem;
             font-weight: 600;
-            color: #fff;
+            color: var(--surface);
             cursor: pointer;
             display: flex;
             align-items: center;
             gap: 8px;
             transition: all .2s;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, .15);
+            box-shadow: 0 4px 12px rgba(38, 54, 64, .15);
             white-space: nowrap;
         }
 
         .sd-refresh-btn:hover {
-            background: var(--primary-mid);
+            background: var(--primary-darker);
             transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(15, 23, 42, .2);
+            box-shadow: 0 6px 16px rgba(38, 54, 64, .2);
         }
 
         .sd-refresh-btn.loading i {
@@ -365,14 +361,14 @@
         }
 
         .rank-table thead th {
-            background: var(--surface2);
-            color: var(--muted);
+            background: var(--primary-dark);
+            color: var(--surface);
             font-size: .65rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: .08em;
             padding: 12px;
-            border-bottom: 1px solid var(--border);
+            border-bottom: 2px solid var(--primary-darker);
             text-align: center;
         }
 
@@ -386,8 +382,8 @@
 
         .rank-table tbody td {
             padding: 12px;
-            border-bottom: 1px solid var(--border);
-            color: var(--text);
+            border-bottom: 1px solid var(--surface-muted);
+            color: var(--primary-darker);
             vertical-align: middle;
             text-align: center;
         }
@@ -397,13 +393,13 @@
         }
 
         .rank-table tbody tr:hover td {
-            background: var(--surface2);
+            background: var(--primary-light);
         }
 
         .rank-num {
             font-family: 'IBM Plex Mono', monospace;
             font-size: .8rem;
-            color: var(--muted2);
+            color: var(--secondary-medium);
             font-weight: 700;
         }
 
@@ -455,22 +451,22 @@
 
         .chart-card {
             background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
+            border: 1px solid var(--surface-muted);
+            border-radius: 12px;
             padding: 20px;
-            box-shadow: var(--shadow-sm);
+            box-shadow: 0 2px 8px rgba(38, 54, 64, .05);
             display: flex;
             flex-direction: column;
             transition: box-shadow .2s;
         }
 
         .chart-card:hover {
-            box-shadow: var(--shadow-md);
+            box-shadow: 0 8px 24px rgba(38, 54, 64, .1);
         }
 
         .chart-card-header {
             padding-bottom: 12px;
-            border-bottom: 1px dashed var(--border);
+            border-bottom: 1px dashed var(--surface-muted);
             margin-bottom: 16px;
         }
 
@@ -523,7 +519,7 @@
             font-family: 'IBM Plex Mono', monospace;
             font-size: .75rem;
             font-weight: 700;
-            color: var(--muted);
+            color: var(--secondary-medium);
         }
 
         /* ── RESPONSIVE ──────────────────────────────────────────── */
@@ -548,7 +544,7 @@
             }
 
             .sd-root {
-                padding: 16px;
+                padding: 8px;
             }
         }
 
@@ -574,9 +570,11 @@
             }
         }
     </style>
+@endpush
+
+@section('content')
 
     <div class="sd-root content active">
-
         {{-- ── OVERLAY ── --}}
         <div class="sd-overlay" id="sdOverlay">
             <div class="sd-spinner"></div>
@@ -695,7 +693,7 @@
                     </thead>
                     <tbody id="tablaDeptBody">
                         <tr>
-                            <td colspan="12" style="text-align:center;padding:30px;color:var(--muted2);">
+                            <td colspan="12" style="text-align:center;padding:30px;color:var(--secondary-medium);">
                                 Calculando matrices de datos...
                             </td>
                         </tr>
@@ -739,7 +737,7 @@
                 <div class="chart-card-header">
                     <div class="sd-card-title"><i class="fas fa-chart-line"></i> Evolución Semanal: Volumen de Tickets y
                         Tiempo Promedio de Resolución</div>
-                    <div class="sd-card-desc" style="margin-top:4px;">Eje izquierdo — barras teal: volumen semanal · Eje
+                    <div class="sd-card-desc" style="margin-top:4px;">Eje izquierdo — barras: volumen semanal · Eje
                         derecho — línea naranja: tiempo medio de cierre (horas)</div>
                 </div>
                 <div class="chart-wrap">
@@ -780,15 +778,52 @@
 
     <script>
         /* ══════════════════════════════════════════════
-       CONFIGURACIÓN GLOBAL PLOTLY
-    ══════════════════════════════════════════════ */
+           COLORES: se leen del CSS (Plotly no entiende var())
+           - Tema del módulo: $moduleTheme del index de Tickets
+           - Estados e histograma: :root de esta vista
+        ══════════════════════════════════════════════ */
+        const cssVar = (name, fallback) =>
+            getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+        // Hex → rgba con transparencia (para rellenos y rejillas)
+        const alpha = (hex, a) => {
+            const h = hex.replace('#', '');
+            const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h.slice(0, 6), 16);
+            return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+        };
+
+        const TH = {
+            darker: cssVar('--primary-darker', '#263640'),
+            dark: cssVar('--primary-dark', '#344955'),
+            mid: cssVar('--primary-mid', '#4a6572'),
+            secMedium: cssVar('--secondary-medium', '#5b7682'),
+            secLight: cssVar('--secondary-light', '#8eacb8'),
+            secLighter: cssVar('--secondary-lighter', '#c9d6dc'),
+            surface: cssVar('--surface', '#ffffff'),
+        };
+
+        /* ── Paleta de estados (homologada con el CSS) ── */
+        const ST = {
+            nuevo: cssVar('--s-new-border', '#2e6db4'),
+            abierto: cssVar('--s-open-border', '#1a8fa3'),
+            espera: cssVar('--s-wait-border', '#c15a00'),
+            concluir: cssVar('--s-pend-border', '#c47d00'),
+            realizado: cssVar('--s-done-border', '#1a8c38'),
+            cancelado: cssVar('--s-cancel-border', '#b91c1c'),
+        };
+        const PAL_PIE = [ST.nuevo, ST.abierto, ST.espera, ST.concluir, ST.realizado, TH.secLight];
+        const PAL_HIST = [1, 2, 3, 4, 5, 6, 7].map(i => cssVar(`--hist-${i}`, ST.realizado));
+
+        /* ══════════════════════════════════════════════
+           CONFIGURACIÓN GLOBAL PLOTLY
+        ══════════════════════════════════════════════ */
         const PLT_CFG = {
             responsive: true,
             displayModeBar: false
         };
         const PLT_FONT = {
             family: 'Inter, sans-serif',
-            color: '#64748b',
+            color: TH.secMedium,
             size: 11
         };
         const PLT_BASE = {
@@ -802,22 +837,22 @@
                 l: 48
             },
             hoverlabel: {
-                bgcolor: '#0f172a',
-                bordercolor: '#cbd5e1',
+                bgcolor: TH.darker,
+                bordercolor: TH.secLighter,
                 font: {
-                    color: '#fff',
+                    color: TH.surface,
                     size: 12
                 }
             },
         };
         const AXIS_BASE = {
-            gridcolor: 'rgba(15,23,42,.04)',
-            linecolor: 'rgba(15,23,42,.08)',
+            gridcolor: alpha(TH.darker, .06),
+            linecolor: alpha(TH.darker, .1),
             tickfont: {
-                color: '#64748b',
+                color: TH.secMedium,
                 size: 10
             },
-            zerolinecolor: 'rgba(15,23,42,.05)',
+            zerolinecolor: alpha(TH.darker, .08),
         };
 
         function ax(extra = {}) {
@@ -826,17 +861,6 @@
                 ...extra
             };
         }
-
-        /* ── Paleta de estados (homologada con el CSS) ── */
-        const ST = {
-            nuevo: '#2e6db4',
-            abierto: '#1a8fa3',
-            espera: '#c15a00',
-            concluir: '#c47d00',
-            realizado: '#1a8c38',
-            cancelado: '#b91c1c',
-        };
-        const PAL_PIE = [ST.nuevo, ST.abierto, ST.espera, ST.concluir, ST.realizado, '#94a3b8'];
 
         /* ══════════════════════════════════════════════
            CARGA DE DATOS
@@ -914,7 +938,7 @@
             document.getElementById('tablaDeptBody').innerHTML = depts.map((d, i) => `
         <tr>
             <td class="rank-num">${i + 1}</td>
-            <td style="font-weight:700;color:var(--primary);text-align:left;">${d.name}</td>
+            <td style="font-weight:700;color:var(--primary-darker);text-align:left;">${d.name}</td>
             <td style="color:${ST.nuevo};font-weight:600;">${d.nuevo}</td>
             <td style="color:${ST.abierto};">${d.abierto}</td>
             <td style="color:${ST.espera};">${d.espera}</td>
@@ -944,7 +968,7 @@
                     name: 'Asignados',
                     type: 'bar',
                     orientation: 'h',
-                    marker: { color: '#94a3b8', opacity: .80 },
+                    marker: { color: TH.secLight, opacity: .85 },
                     hovertemplate: '<b>%{y}</b><br>Asignados: %{x}<extra></extra>',
                 },
                 {
@@ -953,7 +977,7 @@
                     name: 'Resueltos',
                     type: 'bar',
                     orientation: 'h',
-                    marker: { color: '#1a8c38', opacity: .95 },
+                    marker: { color: ST.realizado, opacity: .95 },
                     hovertemplate: '<b>%{y}</b><br>Resueltos: %{x}<extra></extra>',
                 },
             ], {
@@ -963,12 +987,12 @@
                 xaxis: ax(),
                 yaxis: ax({
                     automargin: true,
-                    tickfont: { size: 11, color: '#0f172a' }
+                    tickfont: { size: 11, color: TH.darker }
                 }),
                 legend: {
                     orientation: 'h',
                     y: -0.14,
-                    font: { size: 11, color: '#475569' }
+                    font: { size: 11, color: TH.secMedium }
                 },
             }, PLT_CFG);
         }
@@ -987,7 +1011,7 @@
                 hole: 0.52,
                 marker: {
                     colors: PAL_PIE,
-                    line: { color: '#fff', width: 2.5 }
+                    line: { color: TH.surface, width: 2.5 }
                 },
                 textinfo: 'none',
                 hovertemplate: '<b>%{label}</b><br>%{value} tickets (%{percent})<extra></extra>',
@@ -999,7 +1023,7 @@
                 showlegend: false,
                 annotations: [{
                     text: `<b>${total}</b>`,
-                    font: { family: 'IBM Plex Mono, monospace', size: 22, color: '#0f172a' },
+                    font: { family: 'IBM Plex Mono, monospace', size: 22, color: TH.darker },
                     showarrow: false,
                     x: 0.5, y: 0.5,
                     xanchor: 'center', yanchor: 'middle',
@@ -1029,7 +1053,7 @@
                     y: t.volumen,
                     name: 'Volumen de Tickets',
                     type: 'bar',
-                    marker: { color: '#0f766e', opacity: .85 },
+                    marker: { color: TH.dark, opacity: .9 },
                     hovertemplate: '<b>%{x}</b><br>Volumen: %{y} tickets<extra></extra>',
                 },
                 {
@@ -1038,8 +1062,8 @@
                     name: 'Tiempo Prom. Resolución (h)',
                     type: 'scatter',
                     mode: 'lines+markers',
-                    line: { color: '#c15a00', width: 2.5, shape: 'spline' },
-                    marker: { size: 7, color: '#c15a00', symbol: 'diamond' },
+                    line: { color: ST.espera, width: 2.5, shape: 'spline' },
+                    marker: { size: 7, color: ST.espera, symbol: 'diamond' },
                     yaxis: 'y2',
                     hovertemplate: '<b>%{x}</b><br>Tiempo prom.: %{y} h<extra></extra>',
                 },
@@ -1048,17 +1072,17 @@
                 margin: { t: 16, r: 62, b: 48, l: 48 },
                 xaxis: ax({ tickfont: { size: 11 } }),
                 yaxis: ax({
-                    title: { text: 'Tickets', font: { size: 11, color: '#0f766e' } },
-                    tickfont: { size: 10, color: '#0f766e' }
+                    title: { text: 'Tickets', font: { size: 11, color: TH.dark } },
+                    tickfont: { size: 10, color: TH.dark }
                 }),
                 yaxis2: ax({
-                    title: { text: 'Horas', font: { size: 11, color: '#c15a00' } },
-                    tickfont: { size: 10, color: '#c15a00' },
+                    title: { text: 'Horas', font: { size: 11, color: ST.espera } },
+                    tickfont: { size: 10, color: ST.espera },
                     overlaying: 'y', side: 'right', showgrid: false
                 }),
                 legend: {
                     orientation: 'h', y: -0.18,
-                    font: { size: 11, color: '#475569' }
+                    font: { size: 11, color: TH.secMedium }
                 },
             }, PLT_CFG);
         }
@@ -1068,19 +1092,17 @@
         ══════════════════════════════════════════════ */
         function chartHistograma(h) {
             if (!h) return;
-            const COLORS = ['#1a8c38', '#22c55e', '#0f766e', '#c47d00', '#c15a00', '#ef4444', '#b91c1c'];
-
             Plotly.newPlot('chartHistograma', [{
                 x: h.rangos,
                 y: h.conteo,
                 type: 'bar',
                 marker: {
-                    color: COLORS, opacity: .92,
+                    color: PAL_HIST, opacity: .92,
                     line: { color: 'transparent' }
                 },
                 text: h.conteo.map(String),
                 textposition: 'outside',
-                textfont: { size: 11, color: '#475569', family: 'IBM Plex Mono, monospace' },
+                textfont: { size: 11, color: TH.secMedium, family: 'IBM Plex Mono, monospace' },
                 hovertemplate: '<b>%{x}</b><br>%{y} tickets<extra></extra>',
             }], {
                 ...PLT_BASE,
@@ -1102,7 +1124,7 @@
                     name: 'Quema Ideal',
                     type: 'scatter',
                     mode: 'lines',
-                    line: { color: '#cbd5e1', width: 2, dash: 'dash' },
+                    line: { color: TH.secLighter, width: 2, dash: 'dash' },
                     hovertemplate: 'Ideal — %{x}: %{y} pendientes<extra></extra>',
                 },
                 {
@@ -1112,9 +1134,9 @@
                     type: 'scatter',
                     mode: 'lines+markers',
                     fill: 'tonexty',
-                    fillcolor: 'rgba(15,118,110,.09)',
-                    line: { color: '#0f766e', width: 2.5, shape: 'spline' },
-                    marker: { size: 5, color: '#0f766e' },
+                    fillcolor: alpha(TH.dark, .1),
+                    line: { color: TH.dark, width: 2.5, shape: 'spline' },
+                    marker: { size: 5, color: TH.dark },
                     hovertemplate: 'Real — %{x}: %{y} pendientes<extra></extra>',
                 },
             ], {
@@ -1125,11 +1147,11 @@
                     tickfont: { size: 9 }
                 }),
                 yaxis: ax({
-                    title: { text: 'Tickets Pendientes', font: { size: 10, color: '#64748b' } }
+                    title: { text: 'Tickets Pendientes', font: { size: 10, color: TH.secMedium } }
                 }),
                 legend: {
                     orientation: 'h', y: -0.30,
-                    font: { size: 11, color: '#475569' }
+                    font: { size: 11, color: TH.secMedium }
                 },
             }, PLT_CFG);
         }

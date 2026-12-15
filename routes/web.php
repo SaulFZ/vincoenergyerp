@@ -421,8 +421,7 @@ Route::middleware('throttle:30,1')->group(function () {
                             'update'  => 'systems.users.update',
                             'destroy' => 'systems.users.destroy',
                         ]);
-                });
-        });
+                });});
 
     // ===================================================
     // MÓDULO: SISTEMAS Y SUBSISTEMAS QHSE

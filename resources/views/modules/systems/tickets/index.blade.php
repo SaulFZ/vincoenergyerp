@@ -1,69 +1,40 @@
-<!DOCTYPE html>
-<html lang="es">
+{{-- resources/views/modules/systems/tickets/index.blade.php --}}
+@extends('components.layouts.module')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vinco Energy - Ticket</title>
-    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+@php
+    $moduleTitle = 'VesCore - Tickets';
+    $moduleBase = 'systems/tickets';
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
-    <link href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    // Colores del módulo (mismos nombres que el :root de module.css)
+    // Base: colores institucionales #344955 · #4A6572 · #8EACB8 · #E9EEF0
+    $moduleTheme = [
+        // ── TONOS PRINCIPALES (azul acero, a partir de #344955) ──
+        'primary-darker' => '#263640',
+        'primary-dark' => '#344955',
+        'primary-mid' => '#4a6572',
+        'primary-light' => '#f3f6f7',
 
-    {{-- CSS Genérico --}}
-    <link href="{{ asset('assets/css/systems/tickets/index.css') }}" rel="stylesheet">
+        // ── TONOS SECUNDARIOS / NEUTROS ──
+        'secondary-dark' => '#2f424c',
+        'secondary-medium' => '#5b7682',
+        'secondary-light' => '#8eacb8',
+        'secondary-lighter' => '#c9d6dc',
 
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    @stack('css')
-</head>
+        // ── SUPERFICIES ──
+        'surface' => '#ffffff',
+        'surface-alt' => '#e9eef0',
+        'surface-muted' => '#dce4e8',
+        'surface-dark' => '#263640',   // header (nav) = primary-darker
+    ];
 
-<body>
-    <header class="header-main">
-        <div class="container-logo">
-            <div class="logo-wrapper">
-                <div class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
-                </div>
-            </div>
-        </div>
+    // Links del nav: route es relativo a $moduleBase
+    $moduleNav = [
+        ['route' => 'management-tickets', 'label' => 'Gestión de Tickets', 'icon' => 'fa-ticket-alt', 'default' => true],
+    ];
 
-      <nav class="nav-main">
-            <a href="#" class="nav-link active" data-route="management-tickets">
-                <i class="fas fa-ticket-alt"></i> Gestión de Tickets
-            </a>
-
-            @if ($canSeeFiltersAndStats ?? false)
-                <a href="#" class="nav-link" data-route="stats">
-                    <i class="fas fa-chart-bar"></i> Estadísticas
-                </a>
-            @endif
-        </nav>
-
-        @include('components.layouts._user-profile')
-    </header>
-
-    <main class="container-main" id="main-content">
-        @yield('content')
-    </main>
-
-    @yield('modals')
-
-    <footer class="footer-main">
-        <p>
-
-             Vinco Energy © <span id="current-year"></span> | Todos los derechos reservados
-        </p>
-    </footer>
-
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
-    <script src="{{ asset('assets/js/systems/tickets/index.js') }}"></script>
-
-    @stack('scripts')
-</body>
-
-</html>
+    // Links que dependen de permisos (se revisa aquí, así ningún controlador
+    // tiene que mandar variables para el menú)
+    if (\App\Helpers\PermissionHelper::hasDirectPermission('ver_estadisticas_tickets')) {
+        $moduleNav[] = ['route' => 'stats', 'label' => 'Estadísticas', 'icon' => 'fa-chart-bar'];
+    }
+@endphp
