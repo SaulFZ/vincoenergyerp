@@ -28,6 +28,9 @@ return new class extends Migration
             $table->foreignId('notification_id')->nullable()->constrained('toolroom_notifications')->nullOnDelete();
             // Unidad de la que salió la herramienta (para regresarla al cerrar como Reparado)
             $table->foreignId('origin_unit_id')->nullable()->constrained('toolroom_units')->nullOnDelete();
+            // Reporte de falla (PDF): viene de la notificación o se sube a mano; se puede reemplazar mientras esté abierta
+            $table->string('failure_report_path')->nullable();
+            $table->string('failure_report_name')->nullable();
             $table->string('report_path')->nullable();                // PDF del mantenimiento
             $table->string('report_name')->nullable();
             $table->timestamps();
