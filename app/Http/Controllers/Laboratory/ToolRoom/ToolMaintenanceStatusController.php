@@ -95,6 +95,8 @@ class ToolMaintenanceStatusController extends Controller
                 && $maintenance->status !== ToolMaintenance::STATUS_ON_HOLD), 'nullable', 'string', 'max:300'],
             'report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
             'assigned_to' => ['nullable', 'integer'],
+            // Reemplazar el PDF del reporte de falla (solo solicitudes abiertas que lo tienen)
+            'failure_report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
         ], [
             'close_date.required' => 'Indica la fecha de cierre.',
             'close_date.after_or_equal' => 'La fecha de cierre no puede ser anterior a la de solicitud.',
@@ -104,6 +106,9 @@ class ToolMaintenanceStatusController extends Controller
             'location.in' => 'Ubicación no válida.',
             'report.mimes' => 'El archivo debe ser PDF.',
             'report.max' => 'El PDF pesa más de 10 MB.',
+            'failure_report.mimes' => 'El reporte de falla debe ser PDF.',
+            'failure_report.max' => 'El reporte de falla pesa más de 10 MB.',
+            'failure_report.uploaded' => 'El reporte de falla no se pudo subir: el servidor rechazó el archivo por su tamaño.',
             'report.uploaded' => 'El PDF no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
         ]);
 
@@ -124,8 +129,15 @@ class ToolMaintenanceStatusController extends Controller
         }
 
         $status = $data['status'];
+        // Reemplazar el reporte de falla: solo si la solicitud tiene uno (abierta: ya se validó arriba)
+        $replacingFailure = $request->hasFile('failure_report');
+        if ($replacingFailure && ! $maintenance->failure_report_path && $maintenance->origin_kind !== 'failure') {
+            throw ValidationException::withMessages(['failure_report' => 'Esta solicitud no es un reporte de falla.']);
+        }
+
         $changes = $status !== $maintenance->status
             || $newAssignee
+            || $replacingFailure
             || $request->hasFile('report')
             || $data['tool_state'] !== $tool->status
             || $data['location'] !== $tool->location;
@@ -137,8 +149,20 @@ class ToolMaintenanceStatusController extends Controller
             throw ValidationException::withMessages(['tool_state' => 'Al regresar a la unidad la herramienta queda En uso.']);
         }
 
-        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing, $newAssignee, $returnUnit, $returning) {
+        DB::transaction(function () use ($request, $maintenance, $tool, $data, $status, $closing, $newAssignee, $returnUnit, $returning, $replacingFailure) {
             $date = $closing ? $data['close_date'] : now()->toDateString();
+
+            // Reporte de falla reemplazado: el anterior NO se borra (queda en la bitácora para consulta)
+            if ($replacingFailure) {
+                $upload = $request->file('failure_report');
+                $before = $maintenance->failure_report_name;
+                $path = ToolRoomFiles::store($upload, ToolRoomFiles::maintenanceFolder($maintenance->folio), 'reporte-falla');
+                $name = $upload->getClientOriginalName();
+                $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT,
+                    $before ? "Reporte de falla reemplazado: {$before} → {$name}" : "Reporte de falla adjunto: {$name}",
+                    ['file_path' => $path, 'file_name' => $name]);
+                $maintenance->fill(['failure_report_path' => $path, 'failure_report_name' => $name]);
+            }
 
             // Responsable (queda en la bitácora con quién hizo el cambio)
             if ($newAssignee) {

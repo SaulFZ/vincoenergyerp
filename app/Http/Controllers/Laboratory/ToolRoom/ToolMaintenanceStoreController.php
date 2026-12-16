@@ -10,6 +10,7 @@ use App\Models\Laboratory\ToolRoom\ToolMaintenanceLog;
 use App\Models\Laboratory\ToolRoom\ToolNotification;
 use App\Models\Laboratory\ToolRoom\ToolNotificationItem;
 use App\Models\Auth\User;
+use App\Services\Laboratory\ToolRoom\ToolRoomFiles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +42,14 @@ class ToolMaintenanceStoreController extends Controller
             'notification_item_id' => ['nullable', 'integer', 'exists:toolroom_notification_items,id'],
             'comments' => ['nullable', 'array', 'max:20'],
             'comments.*' => ['string', 'max:300'],
+            // Reporte de falla manual: se marca y se adjunta el PDF
+            'is_failure' => ['nullable', 'boolean'],
+            'failure_report' => ['nullable', 'required_if:is_failure,1', 'file', 'mimes:pdf', 'max:10240'],
         ], [
+            'failure_report.required_if' => 'Adjunta el PDF del reporte de falla.',
+            'failure_report.mimes' => 'El reporte de falla debe ser PDF.',
+            'failure_report.max' => 'El reporte de falla pesa más de 10 MB.',
+            'failure_report.uploaded' => 'El reporte de falla no se pudo subir: el servidor rechazó el archivo por su tamaño.',
             'level.required_if' => 'Elige el nivel del preventivo (PM1 o PM2).',
             'request_date.before_or_equal' => 'La fecha de solicitud no puede ser futura.',
         ]);
@@ -62,7 +70,11 @@ class ToolMaintenanceStoreController extends Controller
 
         $this->guardTool($tool, $item, $data);
 
-        $maintenance = DB::transaction(function () use ($data, $tool, $item) {
+        // Reporte de falla manual (sin notificación). El tipo de mantenimiento NO se fuerza:
+        // lo elige quien lo crea (Correctivo, Preventivo PM1/PM2, Calibración...), igual que desde la notificación.
+        $manualFailure = ! $item && $request->boolean('is_failure');
+
+        $maintenance = DB::transaction(function () use ($request, $data, $tool, $item, $manualFailure) {
             $notification = $item?->notification;
             $assignee = User::find($data['assigned_to']);
             $origin = $item?->location ?: $tool->location;
@@ -77,16 +89,40 @@ class ToolMaintenanceStoreController extends Controller
                 'created_by' => auth()->id(),
                 'assigned_to' => $assignee?->id,
                 'notes' => $data['notes'] ?? null,
-                'origin_kind' => $notification?->kind ?? 'manual',
+                'origin_kind' => $notification?->kind ?? ($manualFailure ? ToolNotification::KIND_FAILURE : 'manual'),
                 'notification_id' => $notification?->id,
             ]);
 
+            // Reporte de falla: el de la notificación (mismo archivo) o el que se subió a mano
+            $failureFile = null;
+            if ($manualFailure) {
+                $file = $request->file('failure_report');
+                $failureFile = [
+                    'path' => ToolRoomFiles::store($file, ToolRoomFiles::maintenanceFolder($maintenance->folio), 'reporte-falla'),
+                    'name' => $file->getClientOriginalName(),
+                ];
+            } elseif ($notification?->kind === ToolNotification::KIND_FAILURE && $notification->file_path) {
+                $failureFile = ['path' => $notification->file_path, 'name' => $notification->file_name];
+            }
+            if ($failureFile) {
+                $maintenance->update(['failure_report_path' => $failureFile['path'], 'failure_report_name' => $failureFile['name']]);
+            }
+
             // ── Bitácora ──
-            $created = $notification ? "Solicitud creada desde la notificación: {$notification->title}" : 'Solicitud creada';
+            $created = $notification
+                ? "Solicitud creada desde la notificación: {$notification->title}"
+                : ($manualFailure ? 'Reporte de falla creado manualmente' : 'Solicitud creada');
             $maintenance->log(ToolMaintenanceLog::KIND_STATUS, "{$created} y asignada a {$assignee?->name}", [
                 'status' => ToolMaintenance::STATUS_NEW,
                 'logged_at' => $data['request_date'],
             ]);
+            if ($failureFile) {
+                $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT, "Reporte de falla adjunto: {$failureFile['name']}", [
+                    'file_path' => $failureFile['path'],
+                    'file_name' => $failureFile['name'],
+                    'logged_at' => $data['request_date'],
+                ]);
+            }
 
             if ($data['tool_state'] !== $tool->status) {
                 $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT, "Estado de la herramienta: {$tool->status} → {$data['tool_state']}");

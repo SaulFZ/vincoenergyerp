@@ -25,6 +25,13 @@ use App\Http\Controllers\Administration\ExpenseClaims\SatRequestsController;
 /* Módulo: FLEET */
 use App\Http\Controllers\Operations\Fleet\FleetController;
 
+/* Módulo: ECP */
+use App\Http\Controllers\Operations\Ecp\EcpCertificationController;
+// Etapa backend:
+// use App\Http\Controllers\Operations\Ecp\EcpCertificationQueryController;
+// use App\Http\Controllers\Operations\Ecp\EcpCertificationStoreController;
+// use App\Http\Controllers\Operations\Ecp\EcpCertificationStatusController;
+
 
 /* CONTROLADORES DE LABORATORIO */
 /* Módulo: Tool Room */
@@ -754,6 +761,50 @@ Route::middleware('throttle:30,1')->group(function () {
                 ->name('operations.fleet.parameters');
         });
     });
+
+
+                // ===================================================
+            // SUBSISTEMA 3: CONTROL ECP (Certificación de equipo de control de presión)
+            // Prefijo: /operations/ecp
+            // ===================================================
+            Route::prefix('ecp')->group(function () {
+
+                // 1. Redirección / Vista principal del subsistema
+                Route::get('/', function () {
+                    return redirect()->route('operations.ecp.certification');
+                })
+                    ->name('operations.ecp')
+                    ->middleware('check.permission:operations,ecp');
+
+                // 2. Control de certificación (vista)
+                Route::controller(EcpCertificationController::class)->group(function () {
+                    Route::get('/certification', 'index')
+                        ->name('operations.ecp.certification');
+                });
+
+                // ── Etapa backend (cuando se conecte la vista) ──
+                // Route::prefix('certification')->name('operations.ecp.certification.')->group(function () {
+                //
+                //     // Consultas: datos de la tabla, detalle y PDF del certificado
+                //     Route::controller(CertificationQueryController::class)->group(function () {
+                //         Route::get('/data', 'data')->name('data');
+                //         Route::get('/equipment/{equipment}', 'show')->name('show');
+                //         Route::get('/certificates/{certificate}/file', 'file')->name('file');
+                //     });
+                //
+                //     // Altas y edición: equipos y certificaciones
+                //     Route::controller(CertificationStoreController::class)->group(function () {
+                //         Route::post('/equipment', 'storeEquipment')->name('equipment.store');
+                //         Route::post('/equipment/{equipment}', 'updateEquipment')->name('equipment.update');
+                //         Route::post('/equipment/{equipment}/certificates', 'storeCertificate')->name('certificates.store');
+                //     });
+                //
+                //     // Estatus: ubicación (base, pozo, mantenimiento, taller externo)
+                //     Route::controller(CertificationStatusController::class)->group(function () {
+                //         Route::post('/equipment/{equipment}/location', 'location')->name('location');
+                //     });
+                // });
+            });
 });
 
 
@@ -793,6 +844,7 @@ Route::prefix('laboratory')
                         Route::controller(ToolMaintenanceQueryController::class)->group(function () {
                             Route::get('/data', 'data')->name('data');
                             Route::get('/requests/{maintenance}/report', 'report')->name('report');
+                            Route::get('/requests/{maintenance}/failure-report', 'failureReport')->name('failure-report');
                             Route::get('/logs/{log}/file', 'logFile')->name('log-file');
                             Route::get('/notifications/{notification}/file', 'notificationFile')->name('notification-file');
                         });

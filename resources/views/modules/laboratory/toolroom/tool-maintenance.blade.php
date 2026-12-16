@@ -193,7 +193,7 @@
 
         <div class="mnt-notif-tabs" role="tablist">
             <button type="button" class="mnt-notif-tab is-active" data-kind="all">Todas <span data-count="all">0</span></button>
-            <button type="button" class="mnt-notif-tab" data-kind="pm2">PM2 <span data-count="pm2">0</span></button>
+            <button type="button" class="mnt-notif-tab" data-kind="pm2" title="PM2 programado por tiempo (cada cuántos meses)">PM2 por tiempo <span data-count="pm2">0</span></button>
             <button type="button" class="mnt-notif-tab" data-kind="failure" title="Herramientas que fallaron en un servicio (con reporte PDF)">Reporte de falla <span data-count="failure">0</span></button>
             <button type="button" class="mnt-notif-tab" data-kind="service" title="Herramientas usadas en un servicio sin falla">Por uso <span data-count="service">0</span></button>
             <button type="button" class="mnt-notif-tab" data-kind="param">Parámetros <span data-count="param">0</span></button>
@@ -224,6 +224,35 @@
                         {{-- De dónde viene (notificación) --}}
                         <div class="mnt-col-2 mnt-origin" id="mnt-origin" hidden></div>
 
+                        {{-- Reporte de falla manual (sin notificación): lleva su PDF; el tipo lo elige quien la crea --}}
+                        <div class="mnt-col-2 mnt-failure-box" id="mnt-failure-box">
+                            <label class="mnt-failure-toggle">
+                                <input type="checkbox" id="mnt-is-failure">
+                                <span class="mnt-failure-toggle-text">
+                                    <strong><i class="fas fa-triangle-exclamation"></i> Es un reporte de falla</strong>
+                                    <small>Adjunta el PDF del reporte y la herramienta se sugiere Con falla. El tipo de mantenimiento lo eliges tú según la falla.</small>
+                                </span>
+                            </label>
+                            <div class="mnt-form-group" id="mnt-failure-file-group" hidden>
+                                <label for="mnt-failure-file">PDF del reporte de falla *</label>
+                                <div class="mnt-dropzone is-compact" data-dropzone>
+                                    <input type="file" id="mnt-failure-file" class="mnt-dropzone-input" accept="application/pdf,.pdf">
+                                    <div class="mnt-dropzone-empty">
+                                        <span class="mnt-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
+                                        <span><strong>Arrastra el reporte aquí</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
+                                        <small>Solo PDF · máx. 10 MB</small>
+                                    </div>
+                                    <div class="mnt-dropzone-file" hidden>
+                                        <span class="mnt-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
+                                        <span class="mnt-dropzone-file-info"><strong data-file-name></strong><small data-file-size></small></span>
+                                        <button type="button" class="mnt-dropzone-remove" data-file-remove aria-label="Quitar archivo">
+                                            <i class="fas fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="mnt-form-group mnt-col-2">
                             <label for="mnt-tool-search">Equipo *</label>
                             {{-- Buscador: nombre, modelo, serie o categoría --}}
@@ -244,6 +273,8 @@
                         <div class="mnt-form-group">
                             <label for="mnt-type">Tipo de mantenimiento *</label>
                             <select id="mnt-type" class="mnt-select" required>
+                                {{-- Sin tipo por defecto: en un reporte de falla varía, se elige a mano --}}
+                                <option value="" disabled selected>Selecciona el tipo…</option>
                                 <option value="Correctivo">Correctivo</option>
                                 <option value="Preventivo">Preventivo</option>
                                 <option value="Calibración">Calibración</option>
@@ -404,6 +435,28 @@
                                 <label for="mnt-hold-comment"><i class="fas fa-pause"></i> Motivo de la espera *</label>
                                 <input type="text" id="mnt-hold-comment" class="mnt-input" maxlength="300"
                                        placeholder="Ej. Esperando refacción, en espera de autorización...">
+                            </div>
+
+                            {{-- Reporte de falla: se puede reemplazar mientras la solicitud esté abierta (queda en la bitácora) --}}
+                            <div class="mnt-form-group mnt-span-all" id="mnt-failure-manage" hidden>
+                                <label for="mnt-failure-replace"><i class="fas fa-triangle-exclamation"></i> Reporte de falla</label>
+                                <div class="mnt-failure-current" id="mnt-failure-current"></div>
+                                <div class="mnt-dropzone is-compact" data-dropzone>
+                                    <input type="file" id="mnt-failure-replace" class="mnt-dropzone-input" accept="application/pdf,.pdf">
+                                    <div class="mnt-dropzone-empty">
+                                        <span class="mnt-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
+                                        <span><strong>Arrastra el nuevo PDF para reemplazarlo</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
+                                        <small>Solo PDF · máx. 10 MB</small>
+                                    </div>
+                                    <div class="mnt-dropzone-file" hidden>
+                                        <span class="mnt-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
+                                        <span class="mnt-dropzone-file-info"><strong data-file-name></strong><small data-file-size></small></span>
+                                        <button type="button" class="mnt-dropzone-remove" data-file-remove aria-label="Quitar archivo">
+                                            <i class="fas fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <span class="mnt-hint">El anterior no se borra: queda en la bitácora para consulta.</span>
                             </div>
 
                             <div class="mnt-form-group mnt-span-all">

@@ -73,7 +73,13 @@ class ToolMaintenanceQueryController extends Controller
         return ToolRoomFiles::response($maintenance->report_path, $maintenance->report_name);
     }
 
-    /** PDF que quedó en un movimiento de la bitácora */
+    /** PDF del reporte de falla de la solicitud (el vigente) */
+    public function failureReport(ToolMaintenance $maintenance): StreamedResponse
+    {
+        return ToolRoomFiles::response($maintenance->failure_report_path, $maintenance->failure_report_name);
+    }
+
+    /** PDF que quedó en un movimiento de la bitácora (incluye reportes de falla anteriores) */
     public function logFile(ToolMaintenanceLog $log): StreamedResponse
     {
         return ToolRoomFiles::response($log->file_path, $log->file_name);

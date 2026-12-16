@@ -1064,7 +1064,7 @@
     z-index: 1950;
     display: flex;
     flex-direction: column;
-    width: min(620px, 100%); /* cabe la fila de 6 pestañas */
+    width: min(700px, 100%); /* cabe la fila de 6 pestañas (con "PM2 por tiempo") */
     background-color: var(--surface);
     box-shadow: -8px 0 24px rgba(36, 48, 48, 0.18);
     transform: translateX(100%);
@@ -2388,4 +2388,74 @@
 /* Notificación pendiente vista por alguien sin permiso de crear solicitudes */
 .mnt-notif-done.is-pending {
     color: var(--secondary-medium);
+}
+
+/* ── Reporte de falla manual y reemplazo ─────────────────────── */
+.mnt-failure-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--secondary-lighter);
+    border-radius: 8px;
+    background-color: var(--surface-alt);
+}
+
+.mnt-failure-box[hidden] {
+    display: none;
+}
+
+.mnt-failure-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.mnt-failure-toggle input {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    accent-color: var(--primary-dark);
+    cursor: pointer;
+}
+
+.mnt-failure-toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mnt-failure-toggle-text strong {
+    font-size: 0.82rem;
+    color: var(--primary-darker);
+}
+
+.mnt-failure-toggle-text strong i {
+    color: #c0392b;
+}
+
+.mnt-failure-toggle-text small {
+    font-size: 0.72rem;
+    color: var(--secondary-medium);
+}
+
+.mnt-failure-current {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-size: 0.78rem;
+    color: var(--secondary-medium);
+}
+
+.mnt-failure-current i {
+    color: #c0392b;
+}
+
+.mnt-failure-current a,
+.mnt-origin a {
+    font-weight: 600;
+    color: var(--primary-dark);
 }

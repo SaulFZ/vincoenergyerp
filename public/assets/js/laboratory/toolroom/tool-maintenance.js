@@ -59,13 +59,13 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
             if (response.status === 419) throw new Error('La sesión expiró: recarga la página');
+            if (response.status === 413) throw new Error('El archivo es demasiado grande para el servidor (revisa el límite de subida)');
             const firstError = data.errors ? Object.values(data.errors)[0]?.[0] : null;
             throw new Error(firstError || data.message || `Error ${response.status}`);
         }
         return data;
     }
 
-    /** Desactiva el botón mientras se guarda (evita doble clic) */
     /**
      * Bloquea el botón mientras se guarda y muestra "Guardando…" con un spinner,
      * para que se vea que algo está pasando. Al terminar regresa el texto original.
@@ -492,6 +492,14 @@
         holdGroup: document.getElementById('mnt-hold-group'),
         holdComment: document.getElementById('mnt-hold-comment'),
         report: document.getElementById('mnt-report'),
+        // Reporte de falla: manual al crear y reemplazo al dar seguimiento
+        failureBox: document.getElementById('mnt-failure-box'),
+        isFailure: document.getElementById('mnt-is-failure'),
+        failureFileGroup: document.getElementById('mnt-failure-file-group'),
+        failureFile: document.getElementById('mnt-failure-file'),
+        failureManage: document.getElementById('mnt-failure-manage'),
+        failureCurrent: document.getElementById('mnt-failure-current'),
+        failureReplace: document.getElementById('mnt-failure-replace'),
         reportCurrent: document.getElementById('mnt-report-current'),
         mLogList: document.getElementById('mnt-manage-log-list'),
         mComment: document.getElementById('mnt-manage-comment'),
@@ -644,6 +652,8 @@
     }
 
     const reportDrop = setupDropzone(els.report);
+    const failureDrop = setupDropzone(els.failureFile);
+    const failureReplaceDrop = setupDropzone(els.failureReplace);
 
     // ======================================================
     // TABLA
@@ -1104,6 +1114,19 @@
         if (!isPreventive) els.level.value = '';
     }
 
+    /**
+     * Reporte de falla manual: pide el PDF. El tipo de mantenimiento NO se fija:
+     * varía según la falla, así que lo elige quien crea la solicitud.
+     */
+    function syncFailureToggle() {
+        const on = els.isFailure.checked;
+        els.failureFileGroup.hidden = !on;
+        if (!on) failureDrop.reset();
+        // La herramienta se sugiere "Con falla"
+        const tool = toolById.get(Number(els.tool.value));
+        if (tool) syncToolState(tool);
+    }
+
     function showTool(tool, fixed) {
         els.toolCombo.hidden = fixed;
         els.toolSearch.required = !fixed;
@@ -1135,8 +1158,8 @@
         }
         const stateOptions = toolStateOptions(tool);
         els.toolState.innerHTML = stateOptions.map((s) => option(s)).join('');
-        const fromFailure = state.source
-            && notifications.find((n) => n.id === state.source.notificationId)?.kind === 'failure';
+        const fromFailure = els.isFailure.checked || (state.source
+            && notifications.find((n) => n.id === state.source.notificationId)?.kind === 'failure');
         els.toolState.value = fromFailure ? TOOL_FAIL : (stateOptions.includes(tool.status) ? tool.status : TOOL_AVAILABLE);
         els.toolState.disabled = false;
     }
@@ -1162,6 +1185,11 @@
         }
 
         els.form.reset();
+        failureDrop.reset();
+        els.isFailure.checked = false;
+        els.failureFileGroup.hidden = true;
+        // El reporte de falla manual solo aplica a solicitudes sin notificación
+        els.failureBox.hidden = Boolean(source);
         els.logText.value = '';
         els.requestDate.value = today();
         els.createdBy.value = currentUser;
@@ -1177,13 +1205,17 @@
             const tool = toolById.get(item.toolId);
             els.tool.value = String(tool.id);
             showTool(tool, true);
-            els.type.value = item.type;
+            // Reporte de falla: el tipo varía según la falla, se elige a mano.
+            // Las demás notificaciones (PM2 por tiempo, uso, parámetros) ya traen su tipo.
+            const isFailureNotice = notification.kind === 'failure';
+            els.type.value = isFailureNotice ? '' : item.type;
             syncLevelField();
-            els.level.value = item.level || '';
+            els.level.value = isFailureNotice ? '' : (item.level || '');
             els.notes.value = item.notes;
             els.origin.hidden = false;
             els.origin.innerHTML = `<i class="fas ${ORIGINS[notification.kind].icon}"></i>
-                <span><strong>${escapeHtml(notification.title)}</strong> · ${escapeHtml(notification.detail)}</span>`;
+                <span><strong>${escapeHtml(notification.title)}</strong> · ${escapeHtml(notification.detail)}${notification.file
+                    ? ` · <a href="${fileUrl(notification.file)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> ${escapeHtml(notification.file.name)}</a> <small>(se adjunta a la solicitud)</small>` : ''}</span>`;
         } else {
             showTool(null, false);
             syncLevelField();
@@ -1220,7 +1252,13 @@
         const newToolState = els.toolState.value;
 
         const item = notification ? notification.items[state.source.itemIndex] : null;
-        const body = {
+        const isFailure = !notification && els.isFailure.checked;
+        const failureFile = isFailure ? failureDrop.getFile() : null;
+        if (isFailure && !failureFile) {
+            toast('Adjunta el PDF del reporte de falla', 'error');
+            return;
+        }
+        const fields = {
             tool_id: tool.id,
             type: els.type.value,
             level: els.type.value === 'Preventivo' ? els.level.value : null,
@@ -1230,8 +1268,15 @@
             tool_state: newToolState,
             notes: els.notes.value.trim(),
             notification_item_id: item ? item.id : null,
-            comments: state.pendingLog.map((entry) => entry.text),
+            is_failure: isFailure ? 1 : 0,
         };
+        // FormData porque puede llevar el PDF del reporte de falla
+        const body = new FormData();
+        Object.entries(fields).forEach(([key, value]) => {
+            if (value !== null && value !== undefined) body.append(key, value);
+        });
+        state.pendingLog.forEach((entry) => body.append('comments[]', entry.text));
+        if (failureFile) body.append('failure_report', failureFile);
 
         const button = els.form.querySelector('[type="submit"]');
         await withBusy(button, async () => {
@@ -1273,7 +1318,8 @@
             summaryItem('Herramienta', toolBadge(tool.status)),
             summaryItem('Ubicación', `<i class="fas fa-location-dot"></i> ${escapeHtml(tool.location)}`),
             summaryItem(isClosed(item) ? 'Atendió' : 'Asignado a', escapeHtml(item.assignedTo)),
-            summaryItem('Origen', `<i class="fas ${origin.icon}"></i> ${escapeHtml(origin.label)}`),
+            summaryItem('Origen', `<i class="fas ${origin.icon}"></i> ${escapeHtml(origin.label)}${item.failureReport
+                ? ` · <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener" title="${escapeHtml(item.failureReport.name)}"><i class="fas fa-file-pdf"></i> PDF</a>` : ''}`),
             summaryItem('Cierre', isClosed(item) ? formatDate(item.closeDate) : '<span class="mnt-muted">Abierta</span>'),
         ];
         els.mSummaryGrid.innerHTML = cells.join('');
@@ -1331,6 +1377,13 @@
         state.manageId = id;
         els.mForm.reset();
         reportDrop.reset();
+        failureReplaceDrop.reset();
+        // Reporte de falla: se ve el vigente y se puede reemplazar mientras esté abierta
+        const hasFailure = Boolean(item.failureReport) || item.origin.kind === 'failure';
+        els.failureManage.hidden = !hasFailure;
+        els.failureCurrent.innerHTML = item.failureReport
+            ? `<i class="fas fa-file-pdf"></i> Actual: <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener">${escapeHtml(item.failureReport.name)}</a>`
+            : '<span class="mnt-muted">Sin PDF del reporte</span>';
         els.mLogText.value = '';
 
         els.mTitle.textContent = `Solicitud ${item.folio}`;
@@ -1485,6 +1538,7 @@
         const closing = CLOSED_STATUSES.includes(status);
         const closeDate = closing ? els.closeDate.value : null;
         const file = reportDrop.getFile();
+        const failureFile = els.failureManage.hidden ? null : failureReplaceDrop.getFile();
         const location = els.mLocation.value;
         const toolState = els.mToolState.value;
         const holdReason = els.holdComment.value.trim();
@@ -1507,7 +1561,7 @@
             els.closeDate.focus();
             return;
         }
-        if (status === item.status && !file && location === tool.location && toolState === tool.status && !reassigning) {
+        if (status === item.status && !file && !failureFile && location === tool.location && toolState === tool.status && !reassigning) {
             toast('No hay cambios para guardar', 'error');
             return;
         }
@@ -1533,6 +1587,7 @@
         body.append('location', location);
         if (holdReason) body.append('hold_reason', holdReason);
         if (file) body.append('report', file);
+        if (failureFile) body.append('failure_report', failureFile);
         if (reassigning) body.append('assigned_to', assignedTo);
 
         await withBusy(els.mSubmit, async () => {
@@ -1626,6 +1681,7 @@
     els.btnNew?.addEventListener('click', () => openNew());
     els.form.addEventListener('submit', handleCreate);
     els.type.addEventListener('change', syncLevelField);
+    els.isFailure.addEventListener('change', syncFailureToggle);
     els.requestDate.addEventListener('change', renderNewLog);
     els.logAdd.addEventListener('click', addNewComment);
 

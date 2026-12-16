@@ -69,6 +69,8 @@ class ToolMaintenance extends Model
         'origin_kind',
         'notification_id',
         'origin_unit_id',
+        'failure_report_path',
+        'failure_report_name',
         'report_path',
         'report_name',
     ];
@@ -170,6 +172,11 @@ class ToolMaintenance extends Model
             'origin' => ['kind' => $this->origin_kind ?: 'manual', 'notificationId' => $this->notification_id],
             // Unidad a la que puede regresar al cerrarla como Reparado (si la unidad sigue en Ubicaciones)
             'originUnit' => $this->originUnit ? ['id' => $this->originUnit->id, 'name' => $this->originUnit->name] : null,
+            // Reporte de falla (PDF) de la solicitud: de la notificación o subido a mano
+            'failureReport' => $this->failure_report_path ? [
+                'name' => $this->failure_report_name,
+                'url' => route('laboratory.toolroom.maintenance.failure-report', $this),
+            ] : null,
             'report' => $this->report_path ? [
                 'name' => $this->report_name,
                 'url' => route('laboratory.toolroom.maintenance.report', $this),
