@@ -67,7 +67,13 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     {{-- La primera pintura espera a que exista el contenido: así la transición lo encuentra --}}
     <link rel="expect" href="#main-content" blocking="render">
+
+    {{-- Control de sesión (sessionTimer.js): duración y URLs que usa --}}
     <meta name="session-lifetime" content="{{ config('session.lifetime') }}">
+    <meta name="login-url" content="{{ route('login') }}">
+    <meta name="session-ping-url" content="{{ route('session.ping') }}">
+    <meta name="session-end-url" content="{{ route('session.end') }}">
+
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap">
     <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">

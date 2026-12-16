@@ -10,6 +10,10 @@
  *   expiró" encima de todo (otros modales o SweetAlert incluidos).
  * - Si cerró la pestaña y regresa después del límite, se le manda directo
  *   al login.
+ * - NO usa /logout: la sesión se cierra en el servidor con POST /session-end
+ *   (responde JSON, nunca redirige) y luego se va al login.
+ * - Solo corre en páginas con sesión iniciada: las que traen
+ *   <meta name="session-lifetime"> (module y home). El login no la trae.
  * - Ping al servidor: solo si el usuario está activo y el sistema no ha hecho
  *   ninguna otra petición en 10 min. Sin actividad, cero pings.
  * - Todos los tiempos se calculan con el reloj real y se comparten entre las
@@ -18,6 +22,8 @@
  *   del error de token inválido.
  *
  * La duración se lee de <meta name="session-lifetime"> (config/session.php).
+ * Las URLs se leen de <meta name="login-url">, <meta name="session-ping-url">
+ * y <meta name="session-end-url"> (si no están: /login, /session-ping y /session-end).
  * Inactividad permitida = SESSION_LIFETIME - 10 min de margen para el ping.
  * Con SESSION_LIFETIME=70 → 1 hora de inactividad.
  */
@@ -28,14 +34,14 @@
     window.__vhSessionTimer = true;
 
     // ====== PÁGINAS DONDE NO APLICA ======
-    const currentPath = window.location.pathname.toLowerCase();
-    const EXCLUDED_PATHS = ['/login', '/logout', '/password', '/reset', '/register', '/verify-email'];
+    // Solo corre donde hay sesión iniciada: esas páginas traen <meta name="session-lifetime">.
+    // El login y las páginas públicas no la traen, así que aquí no se hace nada.
+    const lifetimeMeta = document.querySelector('meta[name="session-lifetime"]');
     const isLoginPage = document.querySelector('#loginForm, #forgotPasswordLink, .toggle-password') !== null;
-    if (EXCLUDED_PATHS.some((p) => currentPath.startsWith(p)) || isLoginPage) return;
+    if (!lifetimeMeta || isLoginPage) return;
 
     // ====== CONFIGURACIÓN ======
     const MIN = 60 * 1000;
-    const lifetimeMeta = document.querySelector('meta[name="session-lifetime"]');
     const LIFETIME_MIN = Math.max(4, parseInt(lifetimeMeta ? lifetimeMeta.content : '', 10) || 70);
     const LIFETIME_MS = LIFETIME_MIN * MIN;                     // lo que dura la sesión en el servidor
     const PING_EVERY_MS = Math.min(10 * MIN, LIFETIME_MS / 4);   // con actividad: máximo 1 ping cada 10 min
@@ -45,9 +51,14 @@
     const RETRY_MS = MIN;                                        // si un ping falla, no reintenta antes de 1 min
     const SAVE_EVERY_MS = 10 * 1000;                             // la actividad se comparte cada 10 s
 
-    const PING_URL = '/session-ping';
-    const LOGIN_URL = '/login';
-    const LOGOUT_URL = '/logout';
+    // URLs desde el layout (route() de Laravel): funcionan aunque el sistema viva en una subcarpeta
+    const metaUrl = (name, fallback) => {
+        const meta = document.querySelector(`meta[name="${name}"]`);
+        return (meta && meta.content) || fallback;
+    };
+    const PING_URL = metaUrl('session-ping-url', '/session-ping');
+    const END_URL = metaUrl('session-end-url', '/session-end');  // cierra la sesión (JSON, sin redirigir)
+    const LOGIN_URL = metaUrl('login-url', '/login');
     const STORE_KEY = 'vh.session';
 
     // ====== ESTADO ======
@@ -82,7 +93,7 @@
     // Trae lo que otras pestañas de la MISMA sesión hayan registrado
     function sync() {
         const saved = readStore();
-        if (!saved || saved.token !== session.token) return;
+        if (!saved || !session.token || saved.token !== session.token) return;
         session.activity = Math.max(session.activity, saved.activity || 0);
         session.touch = Math.max(session.touch, saved.touch || 0);
         session.dead = Math.max(session.dead, saved.dead || 0);
@@ -119,7 +130,7 @@
         if (!nativeFetch || pinging) return 'error';
         pinging = true;
         try {
-            const resp = await nativeFetch(PING_URL + '?_=' + Date.now(), {
+            const resp = await nativeFetch(PING_URL + (PING_URL.includes('?') ? '&' : '?') + '_=' + Date.now(), {
                 method: 'GET',
                 credentials: 'same-origin',
                 cache: 'no-store',
@@ -155,7 +166,7 @@
 
     function onServerResponse(finalUrl, status, requestedUrl) {
         if (!status || !isSameOrigin(finalUrl || requestedUrl)) return;
-        if (pathOf(requestedUrl) === pathOf(LOGOUT_URL)) return;
+        if (pathOf(requestedUrl) === pathOf(END_URL)) return;
 
         // 401 = sin sesión · 419 = token/sesión vencidos
         if (status === 401 || status === 419) {
@@ -164,7 +175,7 @@
         }
 
         // Una petición que terminó redirigida al login también es sesión cerrada
-        if (finalUrl && pathOf(finalUrl) === LOGIN_URL && pathOf(requestedUrl) !== LOGIN_URL) {
+        if (finalUrl && pathOf(finalUrl) === pathOf(LOGIN_URL) && pathOf(requestedUrl) !== pathOf(LOGIN_URL)) {
             expire(false);
             return;
         }
@@ -532,7 +543,7 @@
         m.error.hidden = true;
 
         m.actions.innerHTML = '';
-        m.actions.appendChild(makeButton('Cerrar sesión', 'secondary', logout));
+        m.actions.appendChild(makeButton('Cerrar sesión', 'secondary', goToLogin));
         m.actions.appendChild(makeButton('Seguir trabajando', 'primary', keepWorking));
 
         openModal();
@@ -562,9 +573,7 @@
         m.error.hidden = true;
 
         m.actions.innerHTML = '';
-        m.actions.appendChild(makeButton('Iniciar sesión', 'primary', () => {
-            window.location.href = LOGIN_URL;
-        }));
+        m.actions.appendChild(makeButton('Iniciar sesión', 'primary', goToLogin));
 
         openModal();
     }
@@ -576,36 +585,43 @@
     }
 
     // ====== CERRAR LA SESIÓN ======
-    // Avisa al servidor en segundo plano (sin recargar) para que la sesión quede cerrada
-    function closeServerSession() {
-        if (!nativeFetch) return;
-        nativeFetch(LOGOUT_URL, {
+    // POST /session-end: cierra la sesión en el servidor y responde JSON (no redirige).
+    // Si la sesión ya había vencido (419/401) o la ruta no existe, no pasa nada:
+    // de todos modos se termina en el login.
+    function endServerSession() {
+        if (!nativeFetch) return Promise.resolve();
+        return nativeFetch(END_URL, {
             method: 'POST',
             credentials: 'same-origin',
             keepalive: true,
+            cache: 'no-store',
             headers: {
                 'X-CSRF-TOKEN': csrfToken(),
                 'X-Requested-With': 'XMLHttpRequest',
                 Accept: 'application/json',
             },
-        }).catch(() => { /* si no llega, la sesión vence sola en el servidor */ });
+        }).then(() => {}).catch(() => {});
     }
 
-    // Cerrar sesión y llevar al login (botón "Cerrar sesión" o pestaña que regresó tarde)
-    function logout() {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = LOGOUT_URL;
-        form.style.display = 'none';
+    function clearStore() {
+        try { localStorage.removeItem(STORE_KEY); } catch (e) { /* sin localStorage */ }
+    }
 
-        const token = document.createElement('input');
-        token.type = 'hidden';
-        token.name = '_token';
-        token.value = csrfToken();
-        form.appendChild(token);
+    // Cerrar sesión e ir al login (botones del modal o pestaña que regresó tarde).
+    // Se borra el registro guardado ANTES de salir: así, al volver a entrar,
+    // home nunca encuentra un registro viejo que lo mande a cerrar sesión otra vez.
+    let leaving = false;
+    function goToLogin() {
+        if (leaving) return;
+        leaving = true;
+        clearStore();
 
-        document.body.appendChild(form);
-        form.submit();
+        const go = () => window.location.replace(LOGIN_URL);
+        const fallback = setTimeout(go, 2500); // si el servidor no responde, igual se va
+        endServerSession().finally(() => {
+            clearTimeout(fallback);
+            go();
+        });
     }
 
     // closeServer: true cuando el cierre lo decide este script (por inactividad)
@@ -614,7 +630,7 @@
         session.dead = Date.now();
         save();
         showExpired();
-        if (closeServer) closeServerSession();
+        if (closeServer) endServerSession();
     }
 
     // ====== ACCIONES DE LOS BOTONES ======
@@ -714,11 +730,13 @@
     // ====== INICIO ======
     function init() {
         // ¿Cerró la pestaña y regresó después del límite? → directo al login
+        // (solo si la página trae su token: sin <meta name="csrf-token"> no se puede
+        // saber si el registro guardado es de esta sesión o de una anterior)
         const saved = readStore();
-        if (saved && saved.token === session.token) {
+        if (saved && session.token && saved.token === session.token) {
             const stillValid = Date.now() < Math.min(saved.activity + IDLE_MS, saved.touch + LIFETIME_MS);
             if (!stillValid || saved.dead > saved.activity) {
-                logout();
+                goToLogin();
                 return;
             }
         }
@@ -746,7 +764,7 @@
         window.addEventListener('pageshow', (e) => {
             if (!e.persisted) return;
             sync();
-            if (msLeft() <= 0 || session.dead > session.activity) logout();
+            if (msLeft() <= 0 || session.dead > session.activity) goToLogin();
         });
 
         // Revisión local cada segundo (no hace peticiones)

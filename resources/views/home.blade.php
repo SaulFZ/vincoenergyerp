@@ -6,7 +6,14 @@
 
     <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
+    {{-- Control de sesión (sessionTimer.js): duración y URLs que usa --}}
     <meta name="session-lifetime" content="{{ config('session.lifetime') }}">
+    <meta name="login-url" content="{{ route('login') }}">
+    <meta name="session-ping-url" content="{{ route('session.ping') }}">
+    <meta name="session-end-url" content="{{ route('session.end') }}">
+
     <title>Vinco Energy Services</title>
 
     {{-- FontAwesome --}}
@@ -905,7 +912,7 @@
             };
 
             const getPosts = () => Array.from(feedGrid.querySelectorAll('.post-card'));
-            const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const normalize = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
             /* --- Toast --- */
             const likeToast = document.getElementById('likeToast');

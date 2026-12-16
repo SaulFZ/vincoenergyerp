@@ -123,8 +123,6 @@ Route::get('/', function () {
         : redirect()->route('login');
 });
 
-
-
 // En routes/web.php
 // Mantiene viva la sesión y entrega un token CSRF fresco (lo usa sessionTimer.js)
 Route::match(['get', 'post'], '/session-ping', function () {
@@ -134,6 +132,17 @@ Route::match(['get', 'post'], '/session-ping', function () {
         'lifetime' => (int) config('session.lifetime'),
     ]);
 })->middleware('auth')->name('session.ping');
+
+// Cierra la sesión sin redirigir (lo usa sessionTimer.js al vencer por inactividad)
+Route::post('/session-end', function () {
+    if (auth()->check()) {
+        auth()->logout();
+    }
+    request()->session()->invalidate();
+    request()->session()->regenerateToken();
+
+    return response()->json(['status' => 'ok']);
+})->name('session.end');
 
 // ===================================================
 // RUTAS DE INTERFAZ DE USUARIO
@@ -739,8 +748,13 @@ Route::middleware('throttle:30,1')->group(function () {
         Route::controller(FleetController::class)->group(function () {
             Route::get('/program', 'index')
                 ->name('operations.fleet.index');
-        });}); });
 
+            // 3. Parámetros de mantenimiento por unidad
+            Route::get('/parameters', 'parameters')
+                ->name('operations.fleet.parameters');
+        });
+    });
+});
 
 
 
