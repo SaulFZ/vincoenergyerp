@@ -1344,8 +1344,8 @@
             summaryItem('Herramienta', toolBadge(tool.status)),
             summaryItem('Ubicación', `<i class="fas fa-location-dot"></i> ${escapeHtml(tool.location)}`),
             summaryItem(isClosed(item) ? 'Atendió' : 'Asignado a', escapeHtml(item.assignedTo)),
-            summaryItem('Origen', `<i class="fas ${origin.icon}"></i> ${escapeHtml(origin.label)}${item.failureReport
-                ? ` · <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener" title="${escapeHtml(item.failureReport.name)}"><i class="fas ${fileIcon(item.failureReport.name)}"></i> Reporte de falla</a>` : ''}`),
+            // Origen: solo de dónde vino. El archivo del reporte está en la bitácora y en "Reporte de falla"
+            summaryItem('Origen', `<i class="fas ${origin.icon}"></i> ${escapeHtml(originText(item, origin))}`),
             summaryItem('Cierre', isClosed(item) ? formatDate(item.closeDate) : '<span class="mnt-muted">Abierta</span>'),
         ];
         els.mSummaryGrid.innerHTML = cells.join('');
@@ -1353,6 +1353,12 @@
         els.mSummaryNotes.innerHTML = item.notes
             ? `<span>Observaciones</span><p title="${escapeHtml(item.notes)}">${escapeHtml(item.notes)}</p>`
             : '<span>Observaciones</span><p class="is-empty">Sin observaciones</p>';
+    }
+
+    /** "Reporte de falla · manual" o "Reporte de falla · notificación" (las demás, su nombre) */
+    function originText(item, origin) {
+        if (item.origin?.kind !== 'failure') return origin.label;
+        return `${origin.label} · ${item.origin.notificationId ? 'notificación' : 'manual'}`;
     }
 
     function renderClosedSummary(item, tool) {
