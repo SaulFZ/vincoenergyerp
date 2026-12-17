@@ -4,18 +4,6 @@
 
 /* Variables de Color y UI */
 :root {
-    --primary-blue: #334c95;
-    --blue-dark: #263a74;
-    --primary-orange: #d67e29;
-    --dark-gray: #2d3748;
-    --medium-gray: #4a5568;
-    --light-gray: #e2e8f0;
-    --background-gray: #f7fafc;
-    --secondary-blue: #34495e;
-    --white: #ffffff;
-
-
-
     /* Colores de Actividad del Load Chart */
     --work-base: #334c95;
     --work-well: #6475aa;

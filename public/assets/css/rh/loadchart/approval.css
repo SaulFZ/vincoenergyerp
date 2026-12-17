@@ -159,16 +159,105 @@
     margin: 0 4px;
 }
 
-/* Bordes de estado para leyenda */
-.under-review-border { border: 2px solid var(--under-review); background-color: transparent; }
-.reviewed-border     { border: 2px solid var(--reviewed-yellow); background-color: transparent; }
-.rejected-border     { border: 2px solid var(--rejected-red); background-color: transparent; }
-.approved-border     { border: 2px solid var(--approved-green); background-color: transparent; }
+/*
+===================================================================
+# CONTORNO DE ESTADO (tabla + leyenda)
+# Cada estado tiene:
+#   1. Borde sólido en color fuerte (sin transparencia).
+#   2. Un aro blanco interior que lo separa del color de la actividad.
+#   3. Una insignia redonda con ícono en la esquina superior derecha.
+# Los íconos son los mismos del calendario: reloj, candado abierto,
+# candado cerrado y signo de admiración.
+===================================================================
+*/
+:root {
+    --st-under-review: #e2b100;  /* amarillo oscuro: se lee sobre blanco */
+    --st-reviewed:     #f07f00;
+    --st-approved:     #1f9d3a;
+    --st-rejected:     #e02d1b;
+}
 
-.status-indicator.under-review-border { border: 3px solid var(--under-review); }
-.status-indicator.reviewed-border     { border: 3px solid var(--reviewed-yellow); }
-.status-indicator.rejected-border     { border: 3px solid var(--rejected-red); }
-.status-indicator.approved-border     { border: 3px solid var(--approved-green); }
+.status-indicator.under-review-border,
+.status-indicator.reviewed-border,
+.status-indicator.approved-border,
+.status-indicator.rejected-border,
+.legend-color.under-review-border,
+.legend-color.reviewed-border,
+.legend-color.approved-border,
+.legend-color.rejected-border {
+    position: relative;
+    border: 3px solid var(--st-color);
+    box-shadow: inset 0 0 0 1.5px #ffffff, 0 1px 3px rgba(37, 52, 67, 0.18);
+}
+
+/* Insignia con ícono */
+.status-indicator.under-review-border::after,
+.status-indicator.reviewed-border::after,
+.status-indicator.approved-border::after,
+.status-indicator.rejected-border::after,
+.legend-color.under-review-border::after,
+.legend-color.reviewed-border::after,
+.legend-color.approved-border::after,
+.legend-color.rejected-border::after {
+    content: var(--st-icon);
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    z-index: 2;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--st-color);
+    color: var(--st-icon-color, #ffffff);
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 1px 2px rgba(37, 52, 67, 0.3);
+    font-family: 'Font Awesome 6 Free', 'Font Awesome 5 Free';
+    font-weight: 900;
+    font-size: 5.5px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+/* Bajo Revisión: reloj de arena, ícono oscuro sobre amarillo */
+.under-review-border {
+    --st-color: var(--st-under-review);
+    --st-icon: '\f252';
+    --st-icon-color: #3d3000;
+}
+
+/* Revisado: candado abierto */
+.reviewed-border {
+    --st-color: var(--st-reviewed);
+    --st-icon: '\f3c1';
+}
+
+/* Aprobado: candado cerrado */
+.approved-border {
+    --st-color: var(--st-approved);
+    --st-icon: '\f023';
+}
+
+/* Rechazado: admiración + fondo de la celda con tinte rojo */
+.rejected-border {
+    --st-color: var(--st-rejected);
+    --st-icon: '\f12a';
+}
+
+.data-cell:has(> .status-indicator.rejected-border) {
+    background-color: #fdecea;
+}
+
+/* En la leyenda el cuadrito va vacío (blanco) para que solo se vea el contorno */
+.approval-container .legend-color.under-review-border,
+.approval-container .legend-color.reviewed-border,
+.approval-container .legend-color.approved-border,
+.approval-container .legend-color.rejected-border {
+    background-color: var(--surface);
+    margin-right: 4px;
+}
 
 /*
 ===================================================================
@@ -755,16 +844,19 @@
 .btn-review,
 .btn-approve {
     border: none;
-    padding: 4px 9px;
+    padding: 2px 7px;
     border-radius: 4px;
     cursor: pointer;
-    font-weight: bold;
+    font-weight: 700;
     transition: background-color 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-    font-size: 0.7rem;
+    font-size: 0.62rem;
+    line-height: 1.4;
     color: var(--surface);
+    white-space: nowrap;
 }
 
-.btn-review { background-color: #ffc107; }
+/* Texto oscuro sobre amarillo para que se lea */
+.btn-review { background-color: #ffc107; color: #3d3000; }
 .btn-review:hover { background-color: #e0a800; }
 .btn-approve { background-color: #28a745; }
 .btn-approve:hover { background-color: #218838; }
@@ -819,9 +911,11 @@
 
 .actions-cell {
     background-color: var(--surface);
-    padding: 0;
+    padding: 2px 4px;
     text-align: center;
     vertical-align: middle;
+    width: 1%;              /* la columna toma solo el ancho que necesita */
+    white-space: nowrap;
 }
 
 .actions-container {
@@ -829,7 +923,23 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 3px;
     height: 100%;
+}
+
+/* "Sin permisos" más discreto */
+.actions-cell .no-permissions {
+    font-size: 0.58rem;
+    line-height: 1.2;
+    color: var(--secondary-light);
+    white-space: normal;
+    display: block;
+    max-width: 48px;
+}
+
+.approval-table thead th.actions-header {
+    width: 1%;
+    white-space: nowrap;
 }
 
 .large-number {
@@ -2782,4 +2892,48 @@ select option:disabled {
 /* Sin controles (solo lectura sin motivo de rechazo): no dejar espacio vacío */
 .item-card-controls:empty {
     display: none;
+}
+
+/*
+===================================================================
+# COLUMNA ACCIONES — versión compacta
+===================================================================
+*/
+.approval-table thead th.actions-header {
+    width: 58px;
+    min-width: 58px;
+    padding-left: 3px;
+    padding-right: 3px;
+}
+
+.actions-cell {
+    width: 58px;
+    min-width: 58px;
+    padding: 2px 4px;
+}
+
+.actions-container {
+    gap: 3px;
+}
+
+.btn-review,
+.btn-approve {
+    width: 100%;
+    padding: 2px 5px;
+    font-size: 0.6rem;
+    line-height: 1.4;
+    border-radius: 3px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Texto oscuro sobre amarillo para que se lea */
+.btn-review { color: #3d3000; }
+
+.no-permissions {
+    display: block;
+    font-size: 0.58rem;
+    line-height: 1.2;
+    color: var(--secondary-light);
+    font-style: italic;
 }

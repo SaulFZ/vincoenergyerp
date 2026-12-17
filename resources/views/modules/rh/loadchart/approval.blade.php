@@ -1,8 +1,8 @@
 @extends('modules.rh.loadchart.index')
 @push('styles')
     {{-- calendar.css: para el calendario que se abre en el modal "Detalles del Empleado" --}}
-    <link href="{{ asset('assets/css/rh/loadchart/calendar.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/rh/loadchart/approval.css') }}" rel="stylesheet">
+    <link href="{{ asset('assets/css/rh/loadchart/calendar.css') }}" rel="stylesheet">
 @endpush
 @section('content')
     <div id="approvalView">
@@ -129,7 +129,7 @@
                                 <th rowspan="2" class="vacations-header" title="Vacaciones">Vac.</th>
                                 <th rowspan="2" class="breaks-header" title="Descansos/Otros">Desc.</th>
                                 <th rowspan="2" class="utilization-header" title="Utilización">Utiliz.</th>
-                                <th rowspan="2" class="utilization-header" title="Aprobación">Acciones</th>
+                                <th rowspan="2" class="actions-header" title="Acciones">Acc.</th>
                             </tr>
                             <tr class="header-row" id="days-header-row">
                                 {{-- Renderizado por JS --}}

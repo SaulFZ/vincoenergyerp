@@ -40,7 +40,7 @@
         });
         ['pageswap', 'pagereveal'].forEach((type) => window.addEventListener(type, (e) => {
             const vt = e.viewTransition;
-            if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
+            if (vt)[vt.ready, vt.finished, vt.updateCallbackDone].forEach((p) => p && p.catch(() => {}));
         }));
     </script>
 
@@ -180,6 +180,12 @@
                                 'label' => 'Flota VES',
                                 'icon' => 'fa-truck-moving',
                             ],
+                            [
+                                'key' => 'ecp',
+                                'route' => '/operations/ecp/certification',
+                                'label' => 'Control ECP',
+                                'icon' => 'fa-gauge-high',
+                            ],
                         ],
                     ],
                     'laboratory' => [
@@ -234,8 +240,8 @@
 
             {{-- Contraer / expandir el menú (solo escritorio) --}}
             <div class="sidebar-footer">
-                <button type="button" class="nav-item sidebar-collapse" id="sidebarCollapse"
-                    data-name="Contraer menú" aria-label="Contraer menú">
+                <button type="button" class="nav-item sidebar-collapse" id="sidebarCollapse" data-name="Contraer menú"
+                    aria-label="Contraer menú">
                     <i class="fas fa-angles-left nav-icon"></i>
                     <span class="nav-text">Contraer menú</span>
                 </button>
@@ -853,7 +859,8 @@
                 const supportsVT = 'CSSViewTransitionRule' in window;
                 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
                 // Links que descargan o abren archivos: no llevan transición
-                const FILE_LINK = /\/(pdf|report|file|manual|download|export)(\/|$)|\.(pdf|xlsx?|csv|zip|docx?)$/i;
+                const FILE_LINK =
+                    /\/(pdf|report|file|manual|download|export)(\/|$)|\.(pdf|xlsx?|csv|zip|docx?)$/i;
 
                 const bar = document.createElement('div');
                 bar.className = 'vc-progress';
@@ -868,12 +875,14 @@
                 };
 
                 document.addEventListener('click', (e) => {
-                    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey ||
+                        e.altKey) return;
                     const a = e.target.closest('a[href]');
                     if (!a) return;
                     const href = a.getAttribute('href');
                     if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-                    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.hasAttribute('data-no-transition')) return;
+                    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a
+                        .hasAttribute('data-no-transition')) return;
 
                     const url = new URL(a.href, location.href);
                     if (url.origin !== location.origin) return;
@@ -891,7 +900,9 @@
                     if (!supportsVT && !reduceMotion) {
                         e.preventDefault();
                         root.classList.add('vc-leaving');
-                        setTimeout(() => { location.href = url.href; }, 180);
+                        setTimeout(() => {
+                            location.href = url.href;
+                        }, 180);
                     }
                 });
 
