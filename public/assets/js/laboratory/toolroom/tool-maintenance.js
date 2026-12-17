@@ -242,6 +242,21 @@
     }
 
     /**
+     * Modales, paneles laterales y globos se mueven al <body> al cargar la vista.
+     * Así quedan encima de TODO (incluido el nav del layout) y el fondo oscuro lo
+     * cubre completo: dentro del contenido del módulo, el nav siempre quedaba encima.
+     * Si la vista se vuelve a cargar, primero se quitan los que había movido antes.
+     */
+    (function moveOverlaysToBody() {
+        document.querySelectorAll('body > [data-portal="mnt-portal"]').forEach((el) => el.remove());
+        document.querySelectorAll('.mnt-modal-backdrop, .mnt-drawer-backdrop, .mnt-drawer, .mnt-tooltip').forEach((el) => {
+            if (el.parentElement === document.body) return;
+            el.setAttribute('data-portal', 'mnt-portal');
+            document.body.appendChild(el);
+        });
+    })();
+
+    /**
      * Conecta un modal: cierra con [data-modal-close], clic en el fondo o Escape.
      * Devuelve { open, close }.
      */
@@ -587,9 +602,17 @@
     }
 
     // ======================================================
-    // ZONA PARA SUBIR EL PDF (arrastrar y soltar)
+    // ZONA PARA SUBIR ARCHIVOS (arrastrar y soltar)
     // ======================================================
-    function setupDropzone(input) {
+    /** Tipos de archivo: el reporte de falla es Excel (también se acepta PDF) */
+    const PDF_ONLY = { exts: ['pdf'], label: 'PDF' };
+    const FAILURE_FILES = { exts: ['xlsx', 'xls', 'pdf'], label: 'Excel o PDF' };
+
+    const isExcel = (name = '') => /\.(xlsx|xls)$/i.test(name);
+    /** Ícono según el archivo (Excel o PDF) */
+    const fileIcon = (name) => (isExcel(name) ? 'fa-file-excel' : 'fa-file-pdf');
+
+    function setupDropzone(input, types = PDF_ONLY) {
         const zone = input.closest('[data-dropzone]');
         const empty = zone.querySelector('.mnt-dropzone-empty');
         const preview = zone.querySelector('.mnt-dropzone-file');
@@ -603,7 +626,9 @@
             preview.hidden = !file;
             if (file) {
                 nameEl.textContent = file.name;
-                sizeEl.textContent = `${formatSize(file.size)} · PDF`;
+                sizeEl.textContent = `${formatSize(file.size)} · ${isExcel(file.name) ? 'Excel' : 'PDF'}`;
+                const icon = zone.querySelector('.mnt-dropzone-file-icon i');
+                if (icon) icon.className = `fas ${fileIcon(file.name)}`;
             }
         }
 
@@ -614,8 +639,9 @@
 
         function accept(file) {
             if (!file) return;
-            if (!/\.pdf$/i.test(file.name)) {
-                toast('Solo se permiten archivos PDF', 'error');
+            const extension = (file.name.split('.').pop() || '').toLowerCase();
+            if (!types.exts.includes(extension)) {
+                toast(`Solo se permiten archivos ${types.label}`, 'error');
                 reset();
                 return;
             }
@@ -652,8 +678,8 @@
     }
 
     const reportDrop = setupDropzone(els.report);
-    const failureDrop = setupDropzone(els.failureFile);
-    const failureReplaceDrop = setupDropzone(els.failureReplace);
+    const failureDrop = setupDropzone(els.failureFile, FAILURE_FILES);
+    const failureReplaceDrop = setupDropzone(els.failureReplace, FAILURE_FILES);
 
     // ======================================================
     // TABLA
@@ -855,7 +881,7 @@
                     ${n.reasons ? `<ul class="mnt-notif-reasons">${n.reasons.map((r) => `
                         <li><strong>${escapeHtml(r.label)}</strong> ${escapeHtml(r.text)}</li>`).join('')}</ul>` : ''}
                     ${n.file ? `<a class="mnt-notif-file" href="${fileUrl(n.file)}" target="_blank" rel="noopener">
-                                    <i class="fas fa-file-pdf"></i>${escapeHtml(n.file.name)}</a>` : ''}
+                                    <i class="fas ${fileIcon(n.file.name)}"></i>${escapeHtml(n.file.name)}</a>` : ''}
                     <ul class="mnt-notif-tools">${toolsHtml}</ul>
                 </article>`;
         }).join(''));
@@ -939,7 +965,7 @@
                 </div>
                 ${logText(entry)}
                 ${entry.file ? `<a class="mnt-log-file" href="${fileUrl(entry.file)}" target="_blank" rel="noopener">
-                                    <i class="fas fa-file-pdf"></i>${escapeHtml(entry.file.name)}</a>` : ''}
+                                    <i class="fas ${fileIcon(entry.file.name)}"></i>${escapeHtml(entry.file.name)}</a>` : ''}
                 <span class="mnt-log-user"><i class="fas fa-user"></i>${escapeHtml(entry.user || 'Sistema')}${pending ? ' · se guarda con la solicitud' : ''}</span>
             </li>`;
     }
@@ -1215,7 +1241,7 @@
             els.origin.hidden = false;
             els.origin.innerHTML = `<i class="fas ${ORIGINS[notification.kind].icon}"></i>
                 <span><strong>${escapeHtml(notification.title)}</strong> · ${escapeHtml(notification.detail)}${notification.file
-                    ? ` · <a href="${fileUrl(notification.file)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i> ${escapeHtml(notification.file.name)}</a> <small>(se adjunta a la solicitud)</small>` : ''}</span>`;
+                    ? ` · <a href="${fileUrl(notification.file)}" target="_blank" rel="noopener"><i class="fas ${fileIcon(notification.file.name)}"></i> ${escapeHtml(notification.file.name)}</a> <small>(se adjunta a la solicitud)</small>` : ''}</span>`;
         } else {
             showTool(null, false);
             syncLevelField();
@@ -1255,7 +1281,7 @@
         const isFailure = !notification && els.isFailure.checked;
         const failureFile = isFailure ? failureDrop.getFile() : null;
         if (isFailure && !failureFile) {
-            toast('Adjunta el PDF del reporte de falla', 'error');
+            toast('Adjunta el archivo del reporte de falla (Excel)', 'error');
             return;
         }
         const fields = {
@@ -1270,7 +1296,7 @@
             notification_item_id: item ? item.id : null,
             is_failure: isFailure ? 1 : 0,
         };
-        // FormData porque puede llevar el PDF del reporte de falla
+        // FormData porque puede llevar el archivo del reporte de falla (Excel o PDF)
         const body = new FormData();
         Object.entries(fields).forEach(([key, value]) => {
             if (value !== null && value !== undefined) body.append(key, value);
@@ -1319,7 +1345,7 @@
             summaryItem('Ubicación', `<i class="fas fa-location-dot"></i> ${escapeHtml(tool.location)}`),
             summaryItem(isClosed(item) ? 'Atendió' : 'Asignado a', escapeHtml(item.assignedTo)),
             summaryItem('Origen', `<i class="fas ${origin.icon}"></i> ${escapeHtml(origin.label)}${item.failureReport
-                ? ` · <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener" title="${escapeHtml(item.failureReport.name)}"><i class="fas fa-file-pdf"></i> PDF</a>` : ''}`),
+                ? ` · <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener" title="${escapeHtml(item.failureReport.name)}"><i class="fas ${fileIcon(item.failureReport.name)}"></i> Reporte de falla</a>` : ''}`),
             summaryItem('Cierre', isClosed(item) ? formatDate(item.closeDate) : '<span class="mnt-muted">Abierta</span>'),
         ];
         els.mSummaryGrid.innerHTML = cells.join('');
@@ -1382,8 +1408,8 @@
         const hasFailure = Boolean(item.failureReport) || item.origin.kind === 'failure';
         els.failureManage.hidden = !hasFailure;
         els.failureCurrent.innerHTML = item.failureReport
-            ? `<i class="fas fa-file-pdf"></i> Actual: <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener">${escapeHtml(item.failureReport.name)}</a>`
-            : '<span class="mnt-muted">Sin PDF del reporte</span>';
+            ? `<i class="fas ${fileIcon(item.failureReport.name)}"></i> Actual: <a href="${fileUrl(item.failureReport)}" target="_blank" rel="noopener">${escapeHtml(item.failureReport.name)}</a>`
+            : '<span class="mnt-muted">Sin archivo del reporte</span>';
         els.mLogText.value = '';
 
         els.mTitle.textContent = `Solicitud ${item.folio}`;

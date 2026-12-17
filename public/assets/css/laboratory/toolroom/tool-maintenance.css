@@ -2459,3 +2459,8 @@
     font-weight: 600;
     color: var(--primary-dark);
 }
+
+/* Reporte de falla en Excel: ícono verde (los PDF siguen en rojo) */
+.fa-file-excel {
+    color: #1d6f42;
+}

@@ -18,10 +18,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * ├── manuals/{categoria}/{serie}/pdf/        manual de cada herramienta
  * ├── specs/{categoria}/{serie}/pdf/          especificaciones de cada herramienta
  * ├── maintenances/{folio}/pdf/               PDF del mantenimiento (MNT-0001_formato…)
- * └── failure-reports/{servicio}/pdf/         reportes de falla que llegan del módulo de servicios
+ * └── failure-reports/                         reportes de falla (formato en Excel; también se acepta PDF)
+ *     ├── {servicio}/excel/                    los que llegan del módulo de servicios (notificación)
+ *     └── {folio}/excel/                       los subidos o reemplazados en una solicitud (MNT-0001…)
  *
+ * Cada carpeta final se llama según el tipo de archivo: excel/, pdf/ o word/.
  * No son públicos: se descargan por las rutas del módulo (con sesión y permiso).
- * En la carpeta de cada tipo puede ir después excel/ o word/ si se llegan a usar.
  */
 class ToolRoomFiles
 {
@@ -57,9 +59,25 @@ class ToolRoomFiles
         return self::ROOT . '/maintenances/' . $folio . '/pdf';
     }
 
-    public static function failureReportFolder(string $serviceCode): string
+    /**
+     * Reportes de falla: failure-reports/{servicio o folio}/{excel|pdf}
+     * $key = código del servicio (notificación) o folio de la solicitud (MNT-0001).
+     */
+    public static function failureReportFolder(string $key, UploadedFile|string $type = 'excel'): string
     {
-        return self::ROOT . '/failure-reports/' . (Str::slug($serviceCode) ?: 'sin-servicio') . '/pdf';
+        $type = $type instanceof UploadedFile ? self::typeFolder($type) : $type;
+
+        return self::ROOT . '/failure-reports/' . (Str::slug($key) ?: 'sin-servicio') . '/' . $type;
+    }
+
+    /** Subcarpeta según el tipo de archivo: excel, word o pdf */
+    public static function typeFolder(UploadedFile $file): string
+    {
+        return match (strtolower($file->getClientOriginalExtension())) {
+            'xlsx', 'xls', 'xlsm', 'csv' => 'excel',
+            'docx', 'doc' => 'word',
+            default => 'pdf',
+        };
     }
 
     /**
@@ -87,6 +105,9 @@ class ToolRoomFiles
     {
         abort_if(! $path || ! Storage::disk(self::DISK)->exists($path), 404, 'El archivo no existe.');
 
-        return Storage::disk(self::DISK)->response($path, $name ?: basename($path), [], 'inline');
+        // Los PDF se abren en el navegador; Excel y Word se descargan con su nombre original
+        $inline = strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'pdf';
+
+        return Storage::disk(self::DISK)->response($path, $name ?: basename($path), [], $inline ? 'inline' : 'attachment');
     }
 }

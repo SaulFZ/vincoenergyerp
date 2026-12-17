@@ -95,8 +95,8 @@ class ToolMaintenanceStatusController extends Controller
                 && $maintenance->status !== ToolMaintenance::STATUS_ON_HOLD), 'nullable', 'string', 'max:300'],
             'report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
             'assigned_to' => ['nullable', 'integer'],
-            // Reemplazar el PDF del reporte de falla (solo solicitudes abiertas que lo tienen)
-            'failure_report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            // Reemplazar el reporte de falla (Excel o PDF; solo solicitudes abiertas que lo tienen)
+            'failure_report' => ['nullable', 'file', 'extensions:xlsx,xls,pdf', 'max:10240'],
         ], [
             'close_date.required' => 'Indica la fecha de cierre.',
             'close_date.after_or_equal' => 'La fecha de cierre no puede ser anterior a la de solicitud.',
@@ -106,7 +106,7 @@ class ToolMaintenanceStatusController extends Controller
             'location.in' => 'Ubicación no válida.',
             'report.mimes' => 'El archivo debe ser PDF.',
             'report.max' => 'El PDF pesa más de 10 MB.',
-            'failure_report.mimes' => 'El reporte de falla debe ser PDF.',
+            'failure_report.extensions' => 'El reporte de falla debe ser Excel (.xlsx o .xls) o PDF.',
             'failure_report.max' => 'El reporte de falla pesa más de 10 MB.',
             'failure_report.uploaded' => 'El reporte de falla no se pudo subir: el servidor rechazó el archivo por su tamaño.',
             'report.uploaded' => 'El PDF no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
@@ -156,7 +156,7 @@ class ToolMaintenanceStatusController extends Controller
             if ($replacingFailure) {
                 $upload = $request->file('failure_report');
                 $before = $maintenance->failure_report_name;
-                $path = ToolRoomFiles::store($upload, ToolRoomFiles::maintenanceFolder($maintenance->folio), 'reporte-falla');
+                $path = ToolRoomFiles::store($upload, ToolRoomFiles::failureReportFolder($maintenance->folio, $upload), 'reporte-falla');
                 $name = $upload->getClientOriginalName();
                 $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT,
                     $before ? "Reporte de falla reemplazado: {$before} → {$name}" : "Reporte de falla adjunto: {$name}",

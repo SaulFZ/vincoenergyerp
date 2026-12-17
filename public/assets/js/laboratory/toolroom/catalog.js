@@ -242,6 +242,21 @@
     }
 
     /**
+     * Modales, paneles laterales y globos se mueven al <body> al cargar la vista.
+     * Así quedan encima de TODO (incluido el nav del layout) y el fondo oscuro lo
+     * cubre completo: dentro del contenido del módulo, el nav siempre quedaba encima.
+     * Si la vista se vuelve a cargar, primero se quitan los que había movido antes.
+     */
+    (function moveOverlaysToBody() {
+        document.querySelectorAll('body > [data-portal="cat-portal"]').forEach((el) => el.remove());
+        document.querySelectorAll('.cat-modal-backdrop, .cat-drawer-backdrop, .cat-drawer, .cat-tooltip').forEach((el) => {
+            if (el.parentElement === document.body) return;
+            el.setAttribute('data-portal', 'cat-portal');
+            document.body.appendChild(el);
+        });
+    })();
+
+    /**
      * Conecta un modal: cierra con [data-modal-close], clic en el fondo o Escape.
      * Devuelve { open, close }.
      */

@@ -224,23 +224,23 @@
                         {{-- De dónde viene (notificación) --}}
                         <div class="mnt-col-2 mnt-origin" id="mnt-origin" hidden></div>
 
-                        {{-- Reporte de falla manual (sin notificación): lleva su PDF; el tipo lo elige quien la crea --}}
+                        {{-- Reporte de falla manual (sin notificación): lleva su archivo (Excel); el tipo lo elige quien la crea --}}
                         <div class="mnt-col-2 mnt-failure-box" id="mnt-failure-box">
                             <label class="mnt-failure-toggle">
                                 <input type="checkbox" id="mnt-is-failure">
                                 <span class="mnt-failure-toggle-text">
                                     <strong><i class="fas fa-triangle-exclamation"></i> Es un reporte de falla</strong>
-                                    <small>Adjunta el PDF del reporte y la herramienta se sugiere Con falla. El tipo de mantenimiento lo eliges tú según la falla.</small>
+                                    <small>Adjunta el reporte (Excel) y la herramienta se sugiere Con falla. El tipo de mantenimiento lo eliges tú según la falla.</small>
                                 </span>
                             </label>
                             <div class="mnt-form-group" id="mnt-failure-file-group" hidden>
-                                <label for="mnt-failure-file">PDF del reporte de falla *</label>
+                                <label for="mnt-failure-file">Reporte de falla (Excel) *</label>
                                 <div class="mnt-dropzone is-compact" data-dropzone>
-                                    <input type="file" id="mnt-failure-file" class="mnt-dropzone-input" accept="application/pdf,.pdf">
+                                    <input type="file" id="mnt-failure-file" class="mnt-dropzone-input" accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf">
                                     <div class="mnt-dropzone-empty">
                                         <span class="mnt-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
                                         <span><strong>Arrastra el reporte aquí</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
-                                        <small>Solo PDF · máx. 10 MB</small>
+                                        <small>Excel (.xlsx, .xls) o PDF · máx. 10 MB</small>
                                     </div>
                                     <div class="mnt-dropzone-file" hidden>
                                         <span class="mnt-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
@@ -442,11 +442,11 @@
                                 <label for="mnt-failure-replace"><i class="fas fa-triangle-exclamation"></i> Reporte de falla</label>
                                 <div class="mnt-failure-current" id="mnt-failure-current"></div>
                                 <div class="mnt-dropzone is-compact" data-dropzone>
-                                    <input type="file" id="mnt-failure-replace" class="mnt-dropzone-input" accept="application/pdf,.pdf">
+                                    <input type="file" id="mnt-failure-replace" class="mnt-dropzone-input" accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf">
                                     <div class="mnt-dropzone-empty">
                                         <span class="mnt-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
-                                        <span><strong>Arrastra el nuevo PDF para reemplazarlo</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
-                                        <small>Solo PDF · máx. 10 MB</small>
+                                        <span><strong>Arrastra el nuevo archivo para reemplazarlo</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
+                                        <small>Excel (.xlsx, .xls) o PDF · máx. 10 MB</small>
                                     </div>
                                     <div class="mnt-dropzone-file" hidden>
                                         <span class="mnt-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
