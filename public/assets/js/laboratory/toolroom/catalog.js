@@ -820,26 +820,48 @@
      * vista del archivo elegido y botón para quitarlo.
      * Devuelve { getFile, reset }.
      */
-    function setupDropzone(input, maxMb = MAX_FILE_MB) {
+    /**
+     * Zona para subir un PDF. Puede mostrar el archivo que ya tiene el equipo
+     * (setExisting): con la X se quita y queda vacía para subir otro o guardar sin archivo.
+     * onChange avisa cuando cambia (para mostrar "se quitará al guardar").
+     */
+    function setupDropzone(input, maxMb = MAX_FILE_MB, onChange = () => {}) {
         const zone = input.closest('[data-dropzone]');
         const empty = zone.querySelector('.cat-dropzone-empty');
         const preview = zone.querySelector('.cat-dropzone-file');
         const nameEl = zone.querySelector('[data-file-name]');
         const sizeEl = zone.querySelector('[data-file-size]');
         const removeBtn = zone.querySelector('[data-file-remove]');
+        let existing = null;       // { name, url } del archivo que ya tiene el equipo
+        let removed = false;       // se presionó la X sobre el archivo actual
 
         function render() {
             const file = input.files[0];
-            zone.classList.toggle('has-file', Boolean(file));
-            empty.hidden = Boolean(file);
-            preview.hidden = !file;
+            const showExisting = !file && existing && !removed;
+            zone.classList.toggle('has-file', Boolean(file || showExisting));
+            zone.classList.toggle('is-existing', Boolean(showExisting));
+            empty.hidden = Boolean(file || showExisting);
+            preview.hidden = !(file || showExisting);
             if (file) {
                 nameEl.textContent = file.name;
-                sizeEl.textContent = `${formatSize(file.size)} · PDF`;
+                sizeEl.textContent = `${formatSize(file.size)} · PDF · nuevo`;
+                removeBtn.title = 'Quitar este archivo';
+            } else if (showExisting) {
+                nameEl.innerHTML = `<a href="${existing.url || '#'}" target="_blank" rel="noopener">${escapeHtml(existing.name)}</a>`;
+                sizeEl.textContent = 'Archivo actual · presiona la X para quitarlo o reemplazarlo';
+                removeBtn.title = 'Quitar el archivo actual';
             }
         }
 
         function reset() {
+            input.value = '';
+            render();
+        }
+
+        /** Muestra el archivo que ya tiene el equipo (o nada si es nuevo) */
+        function setExisting(file) {
+            existing = file || null;
+            removed = false;
             input.value = '';
             render();
         }
@@ -861,6 +883,7 @@
             transfer.items.add(file);
             input.files = transfer.files;
             render();
+            onChange();
         }
 
         ['dragenter', 'dragover'].forEach((type) => zone.addEventListener(type, (event) => {
@@ -882,14 +905,27 @@
 
         removeBtn.addEventListener('click', (event) => {
             event.preventDefault();
-            reset();
+            if (input.files[0]) {
+                input.value = '';          // quita el archivo nuevo que se había elegido
+            } else if (existing) {
+                removed = true;            // quita el actual: al guardar se borra
+            }
+            render();
+            onChange();
         });
 
-        return { getFile: () => input.files[0] || null, reset };
+        return {
+            getFile: () => input.files[0] || null,
+            reset,
+            setExisting,
+            /** El archivo actual se quitó y no se eligió otro → al guardar queda vacío */
+            isRemoved: () => Boolean(existing && removed && !input.files[0]),
+            undoRemove: () => { removed = false; render(); onChange(); },
+        };
     }
 
-    const manualDrop = setupDropzone(els.toolManual, MAX_MANUAL_MB);
-    const specDrop = setupDropzone(els.toolSpec);
+    const manualDrop = setupDropzone(els.toolManual, MAX_MANUAL_MB, () => renderDocHint('manual'));
+    const specDrop = setupDropzone(els.toolSpec, MAX_FILE_MB, () => renderDocHint('spec'));
     const certDrop = setupDropzone(els.certFile);
 
     // ======================================================
@@ -2007,6 +2043,19 @@
         if (ok) setPm2Manual(true);
     }
 
+    // ── Manual y especificaciones: el archivo actual aparece en la zona ─────
+    // Con la X se quita; al guardar queda vacío, salvo que se suba otro (lo reemplaza).
+    function renderDocHint(type) {
+        const drop = type === 'manual' ? manualDrop : specDrop;
+        const hint = type === 'manual' ? els.toolManualHint : els.toolSpecHint;
+        hint.innerHTML = drop.isRemoved()
+            ? `<span class="cat-doc-current is-removing">
+                   <i class="fas fa-trash-can"></i> Se quitará al guardar el equipo
+                   <button type="button" class="cat-doc-action" data-doc-undo="${type}">Deshacer</button>
+               </span>`
+            : '';
+    }
+
     function openToolModal(toolId = null, focus = null) {
         const tool = toolId ? toolById(toolId) : null;
         const p = tool?.params ?? EMPTY_PARAMS;
@@ -2048,12 +2097,11 @@
         els.toolRepair.innerHTML = tool?.repair
             ? `${repairBadge(tool.repair)}&nbsp; Se actualiza desde Mantenimientos`
             : 'Sin proceso · se actualiza desde Mantenimientos';
-        els.toolManualHint.textContent = tool?.manual
-            ? `Actual: ${tool.manual.name} (arrastra otro para reemplazarlo)`
-            : '';
-        els.toolSpecHint.textContent = tool?.spec
-            ? `Actual: ${tool.spec.name} (arrastra otro para reemplazarlo)`
-            : '';
+        // Documento actual: aparece ya cargado en su zona (X para quitarlo o reemplazarlo)
+        manualDrop.setExisting(tool?.manual);
+        specDrop.setExisting(tool?.spec);
+        renderDocHint('manual');
+        renderDocHint('spec');
 
         // Parámetros
         els.paramRuns.value = p.runs ?? '';
@@ -2205,7 +2253,9 @@
         Object.entries(fields).forEach(([key, value]) => body.append(key, isEmpty(value) ? '' : value));
         if (manualFile) body.append('manual', manualFile);
         if (specFile) body.append('spec', specFile);
-
+        // Quitar sin reemplazar (si se subió otro archivo, se reemplaza y esto no aplica)
+        if (manualDrop.isRemoved()) body.append('remove_manual', '1');
+        if (specDrop.isRemoved()) body.append('remove_spec', '1');
         const button = els.toolForm.querySelector('[type="submit"]');
         await withBusy(button, async () => {
             try {
@@ -2450,6 +2500,11 @@
     els.drawerEdit?.addEventListener('click', () => openToolModal(state.drawerToolId));
     els.paramsEdit?.addEventListener('click', () => openToolModal(state.drawerToolId, 'params'));
     els.paramPm2Edit.addEventListener('click', togglePm2Manual);
+    // "Deshacer": regresa el archivo actual que se había quitado con la X
+    [els.toolManualHint, els.toolSpecHint].forEach((hint) => hint.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-doc-undo]');
+        if (button) (button.dataset.docUndo === 'manual' ? manualDrop : specDrop).undoRemove();
+    }));
     els.paramPm2Months.addEventListener('input', renderPm2Next);
     els.paramPm2Date.addEventListener('input', renderPm2Next);
     els.certBtnAdd?.addEventListener('click', showCertForm);

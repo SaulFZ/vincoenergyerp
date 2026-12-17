@@ -3241,3 +3241,50 @@
     flex-direction: column;
     gap: 8px;
 }
+
+/* ── Manual / especificaciones: archivo actual, quitar o deshacer ── */
+.cat-doc-current {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+}
+
+.cat-doc-current a {
+    font-weight: 600;
+    color: var(--primary-dark);
+}
+
+.cat-doc-current.is-removing {
+    color: #a33b2f;
+}
+
+.cat-doc-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--secondary-lighter);
+    border-radius: 6px;
+    background-color: var(--surface);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--secondary-medium);
+    cursor: pointer;
+}
+
+.cat-doc-action.is-danger:hover {
+    border-color: #c0392b;
+    color: #c0392b;
+}
+
+/* Archivo actual del equipo dentro de la zona de subida */
+.cat-dropzone.is-existing .cat-dropzone-file-info a {
+    color: var(--primary-darker);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.cat-dropzone.is-existing .cat-dropzone-file-info small {
+    color: var(--secondary-medium);
+}

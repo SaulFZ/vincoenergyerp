@@ -183,6 +183,14 @@ class ToolCatalogController extends Controller
             $tool->update(array_merge($fields, ['status' => $status], $this->decommissionFields($status, $data, $tool)));
             $this->storeManual($request, $tool);
             $this->storeSpec($request, $tool);
+
+            // Quitar el manual o las especificaciones (sin subir otro): se borra el archivo del servidor
+            if ($request->boolean('remove_manual') && ! $request->hasFile('manual')) {
+                $this->removeDocument($tool, 'manual');
+            }
+            if ($request->boolean('remove_spec') && ! $request->hasFile('spec')) {
+                $this->removeDocument($tool, 'spec');
+            }
         });
 
         return response()->json(['message' => "Equipo {$tool->name} S/N {$tool->serial} actualizado"]);
@@ -296,6 +304,18 @@ class ToolCatalogController extends Controller
             'manual_name' => $file->getClientOriginalName(),
         ]);
 
+        ToolRoomFiles::delete($previous);
+    }
+
+    /** Borra el manual o las especificaciones de un equipo ($type = manual | spec) */
+    private function removeDocument(Tool $tool, string $type): void
+    {
+        $previous = $tool->{"{$type}_path"};
+        if (! $previous) {
+            return;
+        }
+
+        $tool->update(["{$type}_path" => null, "{$type}_name" => null]);
         ToolRoomFiles::delete($previous);
     }
 
