@@ -44,10 +44,11 @@ class ToolMaintenanceStoreController extends Controller
             'comments.*' => ['string', 'max:300'],
             // Reporte de falla manual: se marca y se adjunta el PDF
             'is_failure' => ['nullable', 'boolean'],
-            'failure_report' => ['nullable', 'required_if:is_failure,1', 'file', 'mimes:pdf', 'max:10240'],
+            // El reporte de falla es Excel (también se acepta PDF)
+            'failure_report' => ['nullable', 'required_if:is_failure,1', 'file', 'extensions:xlsx,xls,pdf', 'max:10240'],
         ], [
-            'failure_report.required_if' => 'Adjunta el PDF del reporte de falla.',
-            'failure_report.mimes' => 'El reporte de falla debe ser PDF.',
+            'failure_report.required_if' => 'Adjunta el archivo del reporte de falla (Excel).',
+            'failure_report.extensions' => 'El reporte de falla debe ser Excel (.xlsx o .xls) o PDF.',
             'failure_report.max' => 'El reporte de falla pesa más de 10 MB.',
             'failure_report.uploaded' => 'El reporte de falla no se pudo subir: el servidor rechazó el archivo por su tamaño.',
             'level.required_if' => 'Elige el nivel del preventivo (PM1 o PM2).',
@@ -98,7 +99,7 @@ class ToolMaintenanceStoreController extends Controller
             if ($manualFailure) {
                 $file = $request->file('failure_report');
                 $failureFile = [
-                    'path' => ToolRoomFiles::store($file, ToolRoomFiles::maintenanceFolder($maintenance->folio), 'reporte-falla'),
+                    'path' => ToolRoomFiles::store($file, ToolRoomFiles::failureReportFolder($maintenance->folio, $file), 'reporte-falla'),
                     'name' => $file->getClientOriginalName(),
                 ];
             } elseif ($notification?->kind === ToolNotification::KIND_FAILURE && $notification->file_path) {
