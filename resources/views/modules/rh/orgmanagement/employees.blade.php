@@ -97,18 +97,14 @@
     {{-- Ficha del empleado --}}
     <div class="modal-overlay" id="viewModalOverlay" hidden>
         <div class="modal-view" role="dialog" aria-modal="true" aria-labelledby="viewModalTitle">
-            <div class="modal-header">
-                <h2 id="viewModalTitle"><i class="fas fa-id-badge"></i> Ficha del empleado</h2>
-                <button type="button" class="btn-icon" id="btnCloseViewModal" aria-label="Cerrar">
-                    <i class="fas fa-xmark"></i>
-                </button>
-            </div>
+            <button type="button" class="vf-close" id="btnCloseViewModal" aria-label="Cerrar">
+                <i class="fas fa-xmark"></i>
+            </button>
 
-            <div class="modal-body">
-                <div class="view-content" id="viewContent"></div>
-            </div>
+            <div class="modal-body vf-body" id="viewContent"></div>
 
             <div class="modal-footer">
+                <span class="vf-footnote" id="viewFootnote"></span>
                 <div class="footer-spacer"></div>
                 <button type="button" class="btn btn-secondary" id="btnCloseViewBtn">Cerrar</button>
                 <button type="button" class="btn btn-primary" id="btnEditEmployee">
@@ -734,68 +730,174 @@
             /* ======================================================================
                5. FICHA DEL EMPLEADO
             ====================================================================== */
+            /* Fecha 'aaaa-mm-dd...' a Date local (sin desfase de zona horaria) */
+            function parseDate(value) {
+                if (!value) return null;
+                const [y, m, d] = String(value).substring(0, 10).split('-').map(Number);
+                return y && m && d ? new Date(y, m - 1, d) : null;
+            }
+
+            /* Años y meses completos entre dos fechas */
+            function diffYearsMonths(from, to = new Date()) {
+                let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+                if (to.getDate() < from.getDate()) months--;
+                return { years: Math.floor(months / 12), months: months % 12, total: months };
+            }
+
+            const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+            function seniorityText(hireDate) {
+                const date = parseDate(hireDate);
+                if (!date) return null;
+                if (date > new Date()) return 'Aún no ingresa';
+                const { years, months, total } = diffYearsMonths(date);
+                if (total < 1) return 'Menos de 1 mes';
+                if (years === 0) return plural(months, 'mes', 'meses');
+                return months ? `${plural(years, 'año', 'años')} ${plural(months, 'mes', 'meses')}` : plural(years, 'año', 'años');
+            }
+
+            function ageText(birthDate) {
+                const date = parseDate(birthDate);
+                if (!date) return null;
+                const { years } = diffYearsMonths(date);
+                return years >= 0 ? plural(years, 'año', 'años') : null;
+            }
+
+            const longDate = (value) => {
+                const date = parseDate(value);
+                return date ? date.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+            };
+
+            /* Un dato de la ficha. Si está vacío se muestra "Sin registrar" en gris. */
+            function vfItem(label, value, opts = {}) {
+                const empty = value === null || value === undefined || String(value).trim() === '';
+                let body = empty ? '<span class="vf-empty">Sin registrar</span>' : escapeHtml(value);
+                if (!empty && opts.href) {
+                    body = `<a href="${escapeHtml(opts.href)}">${body}</a>`;
+                }
+                const copy = !empty && opts.copy
+                    ? `<button type="button" class="vf-copy" data-copy="${escapeHtml(value)}" title="Copiar ${escapeHtml(label)}" aria-label="Copiar ${escapeHtml(label)}"><i class="far fa-copy"></i></button>`
+                    : '';
+                return `
+                    <div class="vf-item${opts.wide ? ' is-wide' : ''}">
+                        <dt>${label}</dt>
+                        <dd class="${opts.mono && !empty ? 'is-mono' : ''}">${body}${copy}</dd>
+                    </div>`;
+            }
+
+            function vfSection(icon, title, items, wide = false) {
+                return `
+                    <section class="vf-section${wide ? ' is-wide' : ''}">
+                        <h3><i class="fas ${icon}"></i>${title}</h3>
+                        <dl class="vf-list">${items.join('')}</dl>
+                    </section>`;
+            }
+
             function viewEmployee(id) {
                 const emp = employees.find((e) => e.id === id);
                 if (!emp) return;
 
-                const row = (label, value) => `
-                    <div class="view-info-group">
-                        <div class="view-label">${label}</div>
-                        <div class="view-value">${escapeHtml(value || '—')}</div>
-                    </div>`;
+                const statusClass = STATUS_BADGE_CLASS[emp.employment_status] || '';
+                const statusLabel = STATUS_LABEL[emp.employment_status] || 'Sin estado';
+                const areaName = emp.area ? emp.area.name : '';
+                const deptName = emp.department ? emp.department.name : '';
+                const managerName = emp.manager ? emp.manager.full_name : '';
+                const role = [emp.position, areaName].filter(Boolean).map(escapeHtml).join('<span class="vf-dot">·</span>');
 
                 const photo = emp.photo
-                    ? `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="${escapeHtml(emp.full_name)}">`
-                    : `<div class="view-avatar">${escapeHtml(getInitials(emp.full_name))}</div>`;
+                    ? `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="${escapeHtml(emp.full_name)}" decoding="async">`
+                    : `<span>${escapeHtml(getInitials(emp.full_name))}</span>`;
 
-                $('viewContent').innerHTML = `
-                    <div class="view-profile-header">
-                        ${photo}
-                        <h3>${escapeHtml(emp.full_name)}</h3>
-                        <p>
-                            <span class="emp-number">${escapeHtml(emp.employee_number)}</span>
-                            <span class="badge ${STATUS_BADGE_CLASS[emp.employment_status] || ''}">${STATUS_LABEL[emp.employment_status] || '—'}</span>
-                        </p>
-                    </div>
-                    <div class="view-grid">
-                        <div class="view-card">
-                            <div class="view-card-title"><i class="fas fa-id-card"></i> Información personal</div>
-                            ${row('Género', emp.gender)}
-                            ${row('Fecha de nacimiento', emp.birth_date ? formatDate(emp.birth_date) : '')}
-                            ${row('Nacionalidad', emp.nationality)}
-                        </div>
-                        <div class="view-card">
-                            <div class="view-card-title"><i class="fas fa-briefcase"></i> Datos laborales</div>
-                            ${row('Puesto', emp.position)}
-                            ${row('Título del puesto', emp.job_title)}
-                            ${row('Área / Departamento', `${emp.area ? emp.area.name : '—'} / ${emp.department ? emp.department.name : '—'}`)}
-                            ${row('Jefe directo', emp.manager ? emp.manager.full_name : '')}
-                            ${row('Fecha de ingreso', emp.hire_date ? formatDate(emp.hire_date) : '')}
-                        </div>
-                        <div class="view-card">
-                            <div class="view-card-title"><i class="fas fa-address-book"></i> Contacto</div>
-                            ${row('Teléfono', emp.phone)}
-                            ${row('Correo personal', emp.personal_email)}
-                        </div>
-                        <div class="view-card">
-                            <div class="view-card-title"><i class="fas fa-file-contract"></i> Documentos</div>
-                            ${row('RFC', emp.rfc)}
-                            ${row('CURP', emp.unique_population_code)}
-                            ${row('NSS', emp.social_security_number)}
-                            ${row('Tipo de sangre', emp.blood_type)}
-                        </div>
-                        <div class="view-card is-wide">
-                            <div class="view-card-title"><i class="fas fa-notes-medical"></i> Antecedentes médicos</div>
-                            <div class="view-note">${escapeHtml(emp.medical_history || 'Sin antecedentes registrados.')}</div>
+                const seniority = seniorityText(emp.hire_date);
+                const age = ageText(emp.birth_date);
+                const fact = (icon, label, value, sub) => `
+                    <div class="vf-fact">
+                        <span class="vf-fact-icon"><i class="fas ${icon}"></i></span>
+                        <div>
+                            <span class="vf-fact-label">${label}</span>
+                            <strong>${value ? escapeHtml(value) : '<span class="vf-empty">Sin registrar</span>'}</strong>
+                            ${sub ? `<small>${escapeHtml(sub)}</small>` : ''}
                         </div>
                     </div>`;
+
+                const phoneHref = emp.phone ? `tel:${String(emp.phone).replace(/[^\d+]/g, '')}` : null;
+                const mailHref = emp.personal_email ? `mailto:${emp.personal_email}` : null;
+
+                $('viewContent').innerHTML = `
+                    <header class="vf-hero">
+                        <div class="vf-photo">${photo}</div>
+                        <div class="vf-identity">
+                            <span class="vf-eyebrow">Ficha del empleado</span>
+                            <h2 id="viewModalTitle">${escapeHtml(emp.full_name)}</h2>
+                            ${role ? `<p class="vf-role">${role}</p>` : ''}
+                            <div class="vf-tags">
+                                <button type="button" class="vf-number" data-copy="${escapeHtml(emp.employee_number)}" title="Copiar número de empleado">
+                                    <i class="fas fa-hashtag"></i>${escapeHtml(emp.employee_number)}<i class="far fa-copy"></i>
+                                </button>
+                                <span class="badge ${statusClass}">${statusLabel}</span>
+                            </div>
+                        </div>
+                    </header>
+
+                    <div class="vf-facts">
+                        ${fact('fa-calendar-check', 'Antigüedad', seniority, emp.hire_date ? `Desde ${formatDate(emp.hire_date)}` : '')}
+                        ${fact('fa-cake-candles', 'Edad', age, emp.birth_date ? `Nació ${formatDate(emp.birth_date)}` : '')}
+                        ${fact('fa-user-tie', 'Jefe directo', managerName, emp.manager?.employee_number || '')}
+                        ${fact('fa-droplet', 'Tipo de sangre', emp.blood_type, '')}
+                    </div>
+
+                    <div class="vf-sections">
+                        ${vfSection('fa-briefcase', 'Datos laborales', [
+                            vfItem('Puesto', emp.position),
+                            vfItem('Título del puesto', emp.job_title),
+                            vfItem('Área', areaName),
+                            vfItem('Departamento', deptName),
+                            vfItem('Fecha de ingreso', emp.hire_date ? formatDate(emp.hire_date) : ''),
+                            vfItem('Estado', statusLabel),
+                        ])}
+                        ${vfSection('fa-user', 'Datos personales', [
+                            vfItem('Nombre(s)', [emp.first_name, emp.second_name].filter(Boolean).join(' ')),
+                            vfItem('Apellidos', [emp.first_surname, emp.second_surname].filter(Boolean).join(' ')),
+                            vfItem('Género', emp.gender),
+                            vfItem('Fecha de nacimiento', emp.birth_date ? formatDate(emp.birth_date) : ''),
+                            vfItem('Nacionalidad', emp.nationality, { wide: true }),
+                        ])}
+                        ${vfSection('fa-address-book', 'Contacto', [
+                            vfItem('Teléfono', emp.phone, { href: phoneHref, copy: true, wide: true }),
+                            vfItem('Correo personal', emp.personal_email, { href: mailHref, copy: true, wide: true }),
+                        ])}
+                        ${vfSection('fa-file-contract', 'Documentos', [
+                            vfItem('RFC', emp.rfc, { mono: true, copy: true }),
+                            vfItem('CURP', emp.unique_population_code, { mono: true, copy: true }),
+                            vfItem('NSS', emp.social_security_number, { mono: true, copy: true }),
+                        ])}
+                        <section class="vf-section is-wide">
+                            <h3><i class="fas fa-notes-medical"></i>Antecedentes médicos</h3>
+                            <p class="vf-note${emp.medical_history ? '' : ' is-empty'}">${escapeHtml(emp.medical_history || 'Sin antecedentes registrados.')}</p>
+                        </section>
+                    </div>`;
+
+                $('viewFootnote').textContent = emp.created_at ? `Registrado el ${longDate(emp.created_at)}` : '';
 
                 $('btnEditEmployee').onclick = () => {
                     closeViewModal();
                     editEmployee(id);
                 };
+                $('viewContent').scrollTop = 0;
                 $('viewModalOverlay').hidden = false;
                 $('btnCloseViewBtn').focus();
+            }
+
+            /* Botones de copiar dentro de la ficha */
+            async function copyFromFicha(event) {
+                const btn = event.target.closest('[data-copy]');
+                if (!btn) return;
+                try {
+                    await navigator.clipboard.writeText(btn.dataset.copy);
+                    toast('success', 'Copiado');
+                } catch (error) {
+                    toast('info', 'No se pudo copiar; selecciónalo a mano.');
+                }
             }
 
             function closeViewModal() {
@@ -1431,6 +1533,7 @@
                 });
 
                 $('btnCloseViewModal').addEventListener('click', closeViewModal);
+                $('viewContent').addEventListener('click', copyFromFicha);
                 $('btnCloseViewBtn').addEventListener('click', closeViewModal);
                 $('viewModalOverlay').addEventListener('click', (e) => {
                     if (e.target.id === 'viewModalOverlay') closeViewModal();
