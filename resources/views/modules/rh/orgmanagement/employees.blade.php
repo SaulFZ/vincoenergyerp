@@ -1,1300 +1,1509 @@
 @extends('modules.rh.orgmanagement.index')
 
+@push('styles')
+    <link href="{{ asset('assets/css/rh/orgmanagement/employees.css') }}" rel="stylesheet">
+@endpush
+
 @section('content')
-<div class="employees-page">
-    <div class="page-toolbar">
-        <div class="toolbar-heading">
-            <h1>Altas de Empleados</h1>
-            <p>Consulta el personal registrado o da de alta un nuevo empleado.</p>
+    <div class="employees-page">
+
+        {{-- Resumen (también filtra por estado) --}}
+        <div class="emp-stats" role="group" aria-label="Filtrar por estado">
+            <button type="button" class="stat-tile is-active" data-status="">
+                <span class="stat-icon"><i class="fas fa-users"></i></span>
+                <span class="stat-text"><strong id="statTotal">0</strong><span>Total</span></span>
+            </button>
+            <button type="button" class="stat-tile tile-active" data-status="active">
+                <span class="stat-icon"><i class="fas fa-user-check"></i></span>
+                <span class="stat-text"><strong id="statActive">0</strong><span>Activos</span></span>
+            </button>
+            <button type="button" class="stat-tile tile-inactive" data-status="inactive">
+                <span class="stat-icon"><i class="fas fa-user-slash"></i></span>
+                <span class="stat-text"><strong id="statInactive">0</strong><span>Inactivos</span></span>
+            </button>
         </div>
 
-        <div class="toolbar-actions">
+        {{-- Filtros --}}
+        <div class="filters-bar">
             <div class="search-box">
                 <i class="fas fa-search"></i>
-                <input type="text" id="searchInput" placeholder="Buscar por nombre o número de empleado...">
+                <input type="text" id="searchInput" placeholder="Buscar por nombre o número de empleado..."
+                    autocomplete="off">
+                <button type="button" class="search-clear" id="btnClearSearch" aria-label="Limpiar búsqueda" hidden>
+                    <i class="fas fa-xmark"></i>
+                </button>
             </div>
 
-            <select id="filterArea" class="filter-select">
+            <select id="filterArea" class="filter-select" aria-label="Filtrar por área">
                 <option value="">Todas las áreas</option>
             </select>
 
-            <select id="filterStatus" class="filter-select">
+            <select id="filterStatus" class="filter-select" aria-label="Filtrar por estado">
                 <option value="">Todos los estados</option>
                 <option value="active">Activo</option>
                 <option value="inactive">Inactivo</option>
             </select>
 
-            <button type="button" class="btn btn-primary" id="btnNuevaAlta">
-                <i class="fas fa-user-plus"></i> Nueva Alta
-            </button>
-        </div>
-    </div>
-
-    <div class="table-card">
-        <div class="table-wrapper">
-            <table class="employees-table" id="employeesTable">
-                <thead>
-                    <tr>
-                        <th class="col-photo"></th>
-                        <th>Empleado</th>
-                        <th>Puesto</th>
-                        <th>Área</th>
-                        <th>Estado</th>
-                        <th>Fecha de ingreso</th>
-                        <th class="col-actions">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody id="employeesTableBody">
-                </tbody>
-            </table>
-
-            <div class="empty-state" id="emptyState" hidden>
-                <i class="fas fa-users-slash"></i>
-                <h3>No se encontraron empleados</h3>
-                <p>Ajusta la búsqueda o los filtros, o da de alta un nuevo empleado.</p>
-            </div>
-        </div>
-
-        <!-- DISEÑO ACTUALIZADO PARA CENTRAR LA PAGINACIÓN -->
-        <div class="table-footer">
-            <!-- Bloque izquierdo -->
-            <div style="flex: 1; display: flex; align-items: center; gap: 12px;">
-                <span id="resultsSummary">Mostrando 0 de 0 empleados</span>
-                <select id="perPageSelect" class="filter-select"
-                    style="padding: 4px 8px; font-size: 12px; border-radius: 6px;">
-                    <option value="6" selected>6 por página</option>
-                    <option value="12">12 por página</option>
-                    <option value="999999">Todos</option>
-                </select>
-            </div>
-
-            <!-- Bloque Central: Paginación -->
-            <div class="pagination" id="pagination" style="flex: 1; justify-content: center;"></div>
-
-            <!-- Bloque derecho invisible para balancear y mantener centrado -->
-            <div style="flex: 1;"></div>
-        </div>
-    </div>
-</div>
-
-<div class="modal-overlay" id="viewModalOverlay" hidden>
-    <div class="modal-view" role="dialog" aria-modal="true" aria-labelledby="viewModalTitle">
-        <div class="modal-header">
-            <h2 id="viewModalTitle"><i class="fas fa-user-circle"></i> Ficha del Empleado</h2>
-            <button type="button" class="btn-icon" id="btnCloseViewModal" aria-label="Cerrar">
-                <i class="fas fa-xmark"></i>
+            <button type="button" class="btn btn-primary btn-new" id="btnNuevaAlta">
+                <i class="fas fa-user-plus"></i> Nueva alta
             </button>
         </div>
 
-        <div class="modal-body" style="background: var(--surface-alt);">
-            <div class="view-content" id="viewContent"></div>
-        </div>
+        {{-- Tabla --}}
+        <div class="table-card">
+            <div class="table-wrapper">
+                <table class="employees-table" id="employeesTable">
+                    <thead>
+                        <tr>
+                            <th class="col-photo"></th>
+                            <th>Empleado</th>
+                            <th>Puesto</th>
+                            <th>Área</th>
+                            <th>Estado</th>
+                            <th>Fecha de ingreso</th>
+                            <th class="col-actions">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="employeesTableBody"></tbody>
+                </table>
 
-        <div class="modal-footer">
-            <div class="footer-spacer"></div>
-            <button type="button" class="btn btn-secondary" id="btnCloseViewBtn">Cerrar</button>
-            <button type="button" class="btn btn-primary" id="btnEditEmployee">
-                <i class="fas fa-pen"></i> Editar Datos
-            </button>
-        </div>
-    </div>
-</div>
-
-<div class="modal-overlay" id="altaModalOverlay" hidden>
-    <div class="modal-alta" role="dialog" aria-modal="true" aria-labelledby="altaModalTitle">
-        <div class="modal-header">
-            <h2 id="altaModalTitle"><i class="fas fa-user-plus"></i> Nueva Alta de Empleado</h2>
-            <button type="button" class="btn-icon" id="btnCloseModal" aria-label="Cerrar">
-                <i class="fas fa-xmark"></i>
-            </button>
-        </div>
-
-        <div class="steps-indicator" id="stepsIndicator">
-            <div class="step-item active" data-step="1"><span class="step-circle">1</span><span
-                    class="step-label">Identificación</span></div>
-            <div class="step-item" data-step="2"><span class="step-circle">2</span><span class="step-label">Datos
-                    personales</span></div>
-            <div class="step-item" data-step="3"><span class="step-circle">3</span><span class="step-label">Puesto /
-                    Estructura</span></div>
-            <div class="step-item" data-step="4"><span class="step-circle">4</span><span class="step-label">Contacto /
-                    Legal</span></div>
-            <div class="step-item" data-step="5"><span class="step-circle">5</span><span
-                    class="step-label">Confirmar</span></div>
-        </div>
-
-        <form id="formAlta" class="form-alta" novalidate>
-            {{-- PASO 1 --}}
-            <section class="form-step active" data-step="1">
-                <h3 class="step-title" style="text-align: center;">Identificación y foto</h3>
-                <div class="photo-upload">
-                    <div class="photo-preview" id="photoPreview"><i class="fas fa-user"></i></div>
-                    <div class="photo-actions">
-                        <label for="photoInput" class="btn btn-secondary btn-sm"><i class="fas fa-camera"></i> Subir
-                            foto</label>
-                        <input type="file" id="photoInput" name="photo" accept="image/*" hidden>
-                        <button type="button" class="btn btn-ghost btn-sm" id="btnRemovePhoto" hidden>Quitar
-                            foto</button>
-                    </div>
-                </div>
-                <div class="field-group">
-                    <label for="employeeNumber">Número de empleado <span class="req">*</span></label>
-                    <input type="text" id="employeeNumber" name="employee_number" placeholder="Ej. VIN-001" required>
-                </div>
-            </section>
-
-            {{-- PASO 2 --}}
-            <section class="form-step" data-step="2">
-                <h3 class="step-title">Datos personales</h3>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="firstName">Primer nombre <span class="req">*</span></label>
-                        <input type="text" id="firstName" name="first_name" placeholder="Ej. Juan" required>
-                    </div>
-                    <div class="field-group">
-                        <label for="secondName">Segundo nombre</label>
-                        <input type="text" id="secondName" name="second_name" placeholder="Ej. Carlos">
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="firstSurname">Primer apellido <span class="req">*</span></label>
-                        <input type="text" id="firstSurname" name="first_surname" placeholder="Ej. Pérez" required>
-                    </div>
-                    <div class="field-group">
-                        <label for="secondSurname">Segundo apellido</label>
-                        <input type="text" id="secondSurname" name="second_surname" placeholder="Ej. López">
-                    </div>
-                </div>
-                <div class="field-group">
-                    <label for="fullName">Nombre completo</label>
-                    <input type="text" id="fullName" name="full_name" placeholder="Se genera automáticamente" disabled>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="gender">Género <span class="req">*</span></label>
-                        <select id="gender" name="gender" required>
-                            <option value="">Selecciona...</option>
-                            <option value="Masculino">Masculino</option>
-                            <option value="Femenino">Femenino</option>
-                        </select>
-                    </div>
-                    <div class="field-group">
-                        <label for="birthDate">Fecha de nacimiento <span class="req">*</span></label>
-                        <input type="text" id="birthDate" name="birth_date" placeholder="dd/mm/aaaa" required>
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="nationality">Nacionalidad <span class="req">*</span></label>
-                        <select id="nationality" name="nationality" required>
-                            <option value="">Selecciona...</option>
-                        </select>
-                        <p class="field-hint">El texto se ajusta según el género.</p>
-                    </div>
-                    <div class="field-group">
-                        <label for="secondNationality">Segunda nacionalidad (Opcional)</label>
-                        <select id="secondNationality" name="second_nationality">
-                            <option value="">Ninguna</option>
-                        </select>
-                    </div>
-                </div>
-            </section>
-
-            {{-- PASO 3 --}}
-            <section class="form-step" data-step="3">
-                <h3 class="step-title">Datos laborales y estructura</h3>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="position">Puesto <span class="req">*</span></label>
-                        <div class="input-group">
-                            <input type="text" id="position" name="position" placeholder="Buscar puesto..." required autocomplete="off">
-                            <button type="button" class="btn-icon" id="btnNewPosition" title="Alternar entre buscar o escribir uno nuevo"><i class="fas fa-edit"></i></button>
-                        </div>
-                        <div class="autocomplete-list" id="positionList" hidden></div>
-                    </div>
-
-                    <div class="field-group">
-                        <label for="jobTitle">Título del puesto</label>
-                        <div class="input-group">
-                            <input type="text" id="jobTitle" name="job_title" placeholder="Buscar título..." autocomplete="off">
-                            <button type="button" class="btn-icon" id="btnNewJobTitle" title="Alternar entre buscar o escribir uno nuevo"><i class="fas fa-edit"></i></button>
-                        </div>
-                        <div class="autocomplete-list" id="jobTitleList" hidden></div>
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="hireDate">Fecha de ingreso <span class="req">*</span></label>
-                        <input type="text" id="hireDate" name="hire_date" placeholder="dd/mm/aaaa" required>
-                    </div>
-                    <div class="field-group">
-                        <label for="employmentStatus">Estado <span class="req">*</span></label>
-                        <select id="employmentStatus" name="employment_status" required>
-                            <option value="active" selected>Activo</option>
-                            <option value="inactive">Inactivo</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="area">Área <span class="req">*</span></label>
-                        <select id="area" name="area_id" required>
-                            <option value="">Selecciona un área...</option>
-                        </select>
-                    </div>
-                    <div class="field-group">
-                        <label for="department">Departamento</label>
-                        <select id="department" name="department_id" disabled>
-                            <option value="">Selecciona un área primero...</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="field-group">
-                    <label for="manager">Jefe directo</label>
-                    <input type="text" id="managerSearch" placeholder="Buscar empleado por nombre..."
-                        autocomplete="off">
-                    <input type="hidden" id="manager" name="manager_id">
-                    <div class="autocomplete-list" id="managerList" hidden></div>
-                </div>
-            </section>
-
-            {{-- PASO 4 --}}
-            <section class="form-step" data-step="4">
-                <h3 class="step-title">Contacto, documentación y salud</h3>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="phone">Teléfono</label>
-                        <input type="tel" id="phone" name="phone" placeholder="Ej. 55 1234 5678">
-                    </div>
-                    <div class="field-group">
-                        <label for="personalEmail">Correo personal</label>
-                        <input type="email" id="personalEmail" name="personal_email"
-                            placeholder="Ej. juan.perez@correo.com">
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="rfc">RFC</label>
-                        <input type="text" id="rfc" name="rfc" maxlength="13" placeholder="Ej. XAXX010101000">
-                    </div>
-                    <div class="field-group">
-                        <label for="curp">CURP</label>
-                        <input type="text" id="curp" name="unique_population_code" maxlength="18"
-                            placeholder="Ej. ABC12345678901234">
-                    </div>
-                </div>
-                <div class="field-row">
-                    <div class="field-group">
-                        <label for="nss">NSS</label>
-                        <input type="text" id="nss" name="social_security_number" maxlength="11"
-                            placeholder="Ej. 12345678901">
-                    </div>
-                    <div class="field-group">
-                        <label for="bloodType">Tipo de sangre</label>
-                        <select id="bloodType" name="blood_type">
-                            <option value="">Selecciona...</option>
-                            <option>O+</option>
-                            <option>O-</option>
-                            <option>A+</option>
-                            <option>A-</option>
-                            <option>B+</option>
-                            <option>B-</option>
-                            <option>AB+</option>
-                            <option>AB-</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="field-group">
-                    <label for="medicalHistory">Antecedentes médicos relevantes</label>
-                    <textarea id="medicalHistory" name="medical_history" rows="3"
-                        placeholder="Alergias, padecimientos crónicos, etc. (opcional)"></textarea>
-                </div>
-            </section>
-
-            {{-- PASO 5 --}}
-            <section class="form-step" data-step="5">
-                <h3 class="step-title">Confirma los datos antes de guardar</h3>
-                <div class="summary-grid" id="summaryGrid"></div>
-            </section>
-        </form>
-
-        <div class="modal-footer">
-            <button type="button" class="btn btn-ghost" id="btnPrevStep" hidden><i class="fas fa-arrow-left"></i>
-                Atrás</button>
-            <div class="footer-spacer"></div>
-            <button type="button" class="btn btn-secondary" id="btnCancelAlta">Cancelar</button>
-            <button type="button" class="btn btn-primary" id="btnNextStep">Siguiente <i
-                    class="fas fa-arrow-right"></i></button>
-            <button type="button" class="btn btn-primary" id="btnSubmitAlta" hidden><i class="fas fa-check"></i>
-                Guardar
-                empleado</button>
-        </div>
-    </div>
-</div>
-
-<script>
-(function() {
-    'use strict';
-
-    /* ==========================================================================
-       1. VARIABLES GLOBALES Y ESTADO DE LA APLICACIÓN
-    ========================================================================== */
-    const DEFAULT_PHOTO_SRC = '/assets/img/default-avatar.png';
-
-    // Contenedores de memoria para catálogos
-    let employees = [];
-    let areas = [];
-    let managers = [];
-    let positionList = [];
-    let jobTitleList = [];
-    let currentEditingId = null;
-
-    const NATIONALITIES = [
-        { code: 'MX', m: 'Mexicano', f: 'Mexicana' },
-        { code: 'VE', m: 'Venezolano', f: 'Venezolana' },
-        { code: 'CO', m: 'Colombiano', f: 'Colombiana' },
-        { code: 'AR', m: 'Argentino', f: 'Argentina' },
-        { code: 'CL', m: 'Chileno', f: 'Chilena' },
-        { code: 'GT', m: 'Guatemalteco', f: 'Guatemalteca' },
-        { code: 'SV', m: 'Salvadoreño', f: 'Salvadoreña' },
-        { code: 'DO', m: 'Dominicano', f: 'Dominicana' },
-        { code: 'ES', m: 'Español', f: 'Española' },
-        { code: 'US', m: 'Estadounidense', f: 'Estadounidense' }
-    ];
-
-    const STATUS_LABEL = { active: 'Activo', inactive: 'Inactivo' };
-    const STATUS_BADGE_CLASS = { active: 'badge-active', inactive: 'badge-inactive' };
-
-    const state = {
-        search: '', filterArea: '', filterStatus: '',
-        page: 1, perPage: 6, currentStep: 1, totalSteps: 5,
-    };
-
-    /* ==========================================================================
-       2. FUNCIONES DE UTILIDAD (HELPERS)
-    ========================================================================== */
-    function $(id) { return document.getElementById(id); }
-
-    function getInitials(name) {
-        if (!name) return '';
-        const parts = name.trim().split(/\s+/);
-        return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase();
-    }
-
-    function formatDate(isoDate) {
-        if (!isoDate) return '—';
-        const [y, m, d] = isoDate.split('-');
-        return `${d}/${m}/${y}`;
-    }
-
-    function getImageUrl(path) {
-        if (!path) return DEFAULT_PHOTO_SRC;
-        let cleanPath = path.replace('/storage/', '').replace('storage/', '');
-        if (cleanPath.startsWith('data:') || cleanPath.startsWith('http')) return cleanPath;
-        if (cleanPath.startsWith('assets/')) return `/${cleanPath}`;
-        if (cleanPath.startsWith('rh/')) return `/systems/user-management/photo/${cleanPath}`;
-        return `/${cleanPath}`;
-    }
-
-    function getCsrfToken() {
-        return document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-    }
-
-    /* ==========================================================================
-       3. NÚCLEO DE COMUNICACIÓN ASÍNCRONA (FETCH)
-    ========================================================================== */
-    async function loadInitialData() {
-        try {
-            showTableLoading();
-            const [resCreate, resEmployees] = await Promise.all([
-                fetch('/rh/orgmanagement/employees/create-data'),
-                fetch('/rh/orgmanagement/employees/data')
-            ]);
-
-            const dataCreate = await resCreate.json();
-            employees = await resEmployees.json();
-
-            // Sincronización de variables globales con la respuesta del servidor
-            areas = dataCreate.areas || [];
-            managers = dataCreate.managers || [];
-            positionList = dataCreate.positions || [];
-            jobTitleList = dataCreate.job_titles || [];
-
-            renderFilterOptions();
-            renderAreaOptions();
-            renderTable();
-        } catch (error) {
-            console.error('Excepción crítica durante la carga de catálogos:', error);
-            Swal.fire('Error de Conexión', 'El sistema no pudo recuperar los catálogos del servidor. Refresque la página.', 'error');
-        }
-    }
-
-    async function loadEmployees() {
-        try {
-            showTableLoading();
-            const res = await fetch('/rh/orgmanagement/employees/data');
-            employees = await res.json();
-            renderTable();
-        } catch (error) {
-            console.error('Excepción al recargar el listado de empleados:', error);
-        }
-    }
-
-    /* ==========================================================================
-       4. MOTOR DE RENDERIZADO DE TABLA Y PAGINACIÓN
-    ========================================================================== */
-    function showTableLoading() {
-        const tbody = $('employeesTableBody');
-        $('emptyState').hidden = true;
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="7">
-                    <div class="loader-container">
-                        <div class="spinner"></div>
-                        <span>Sincronizando expedientes con la base de datos...</span>
-                    </div>
-                </td>
-            </tr>
-        `;
-    }
-
-    function renderFilterOptions() {
-        const areaSelect = $('filterArea');
-        areaSelect.innerHTML = '<option value="">Todas las áreas</option>';
-        areas.forEach(area => {
-            const opt = document.createElement('option');
-            opt.value = area.id;
-            opt.textContent = area.name;
-            areaSelect.appendChild(opt);
-        });
-    }
-
-    function getFilteredEmployees() {
-        return employees.filter(emp => {
-            const matchesSearch = state.search === '' ||
-                emp.full_name?.toLowerCase().includes(state.search) ||
-                emp.employee_number?.toLowerCase().includes(state.search);
-            const matchesArea = state.filterArea === '' || emp.area_id === Number(state.filterArea);
-            const matchesStatus = state.filterStatus === '' || emp.employment_status === state.filterStatus;
-            return matchesSearch && matchesArea && matchesStatus;
-        });
-    }
-
-    function renderTable() {
-        const filtered = getFilteredEmployees();
-        const totalPages = Math.max(1, Math.ceil(filtered.length / state.perPage));
-
-        // Ajustar la página si el filtro reduce el conjunto de datos por debajo de la página actual
-        state.page = Math.min(state.page, totalPages);
-
-        const start = (state.page - 1) * state.perPage;
-        const pageItems = filtered.slice(start, start + state.perPage);
-
-        const tbody = $('employeesTableBody');
-        const emptyState = $('emptyState');
-        tbody.innerHTML = '';
-
-        if (pageItems.length === 0) {
-            emptyState.hidden = false;
-        } else {
-            emptyState.hidden = true;
-            pageItems.forEach((emp, i) => tbody.appendChild(buildRow(emp, i)));
-        }
-
-        $('resultsSummary').textContent = `Mostrando ${pageItems.length} de ${filtered.length} registros en total`;
-        renderPagination(totalPages);
-    }
-
-    function buildRow(emp, index) {
-        const tr = document.createElement('tr');
-        tr.className = 'row-animate';
-        tr.style.animationDelay = `${index * 0.04}s`; // Efecto cascada calculable
-
-        const photoHtml = emp.photo ?
-            `<img src="${getImageUrl(emp.photo)}" alt="${emp.full_name}">` :
-            getInitials(emp.full_name);
-
-        const areaName = emp.area ? emp.area.name : '—';
-
-        tr.innerHTML = `
-            <td class="col-photo"><div class="avatar">${photoHtml}</div></td>
-            <td>
-                <div class="cell-employee">
-                    <div>
-                        <strong>${emp.full_name}</strong>
-                        <span>${emp.employee_number}</span>
-                    </div>
-                </div>
-            </td>
-            <td>${emp.position}</td>
-            <td>${areaName}</td>
-            <td><span class="badge ${STATUS_BADGE_CLASS[emp.employment_status]}">${STATUS_LABEL[emp.employment_status]}</span></td>
-            <td>${formatDate(emp.hire_date)}</td>
-            <td>
-                <div class="row-actions">
-                    <button type="button" class="btn-icon view-btn" title="Examinar expediente"><i class="fas fa-eye"></i></button>
-                    <button type="button" class="btn-icon edit-btn" title="Modificar datos"><i class="fas fa-pen"></i></button>
-                </div>
-            </td>
-        `;
-
-        tr.querySelector('.view-btn').addEventListener('click', () => viewEmployee(emp.id));
-        tr.querySelector('.edit-btn').addEventListener('click', () => editEmployee(emp.id));
-        return tr;
-    }
-
-    function renderPagination(totalPages) {
-        const container = $('pagination');
-        container.innerHTML = '';
-
-        // Constante geométrica para ventana de paginación (5 botones máximos)
-        const maxVisible = 5;
-
-        // Botón Anterior
-        const prevBtn = document.createElement('button');
-        prevBtn.type = 'button';
-        prevBtn.innerHTML = '<i class="fas fa-chevron-left"></i>';
-        if (state.page === 1) prevBtn.disabled = true;
-        prevBtn.addEventListener('click', () => {
-            if (state.page > 1) { state.page--; renderTable(); }
-        });
-        container.appendChild(prevBtn);
-
-        // Algoritmo de desplazamiento de ventana (Sliding Window Algorithm)
-        let startPage = Math.max(1, state.page - Math.floor(maxVisible / 2));
-        let endPage = startPage + maxVisible - 1;
-
-        if (endPage > totalPages) {
-            endPage = totalPages;
-            startPage = Math.max(1, endPage - maxVisible + 1);
-        }
-
-        // Renderizado dinámico de la ventana de números
-        for (let i = startPage; i <= endPage; i++) {
-            const btn = document.createElement('button');
-            btn.textContent = i;
-            btn.type = 'button';
-            if (i === state.page) btn.classList.add('active');
-            btn.addEventListener('click', () => {
-                state.page = i;
-                renderTable();
-            });
-            container.appendChild(btn);
-        }
-
-        // Botón Siguiente
-        const nextBtn = document.createElement('button');
-        nextBtn.type = 'button';
-        nextBtn.innerHTML = '<i class="fas fa-chevron-right"></i>';
-        if (state.page === totalPages || totalPages === 0) nextBtn.disabled = true;
-        nextBtn.addEventListener('click', () => {
-            if (state.page < totalPages) { state.page++; renderTable(); }
-        });
-        container.appendChild(nextBtn);
-    }
-
-    /* ==========================================================================
-       5. LÓGICA DE INTERFAZ MODAL Y ASISTENTE (WIZARD)
-    ========================================================================== */
-    function viewEmployee(id) {
-        const emp = employees.find(e => e.id === id);
-        if (!emp) return;
-
-        const photoHtml = emp.photo ?
-            `<img src="${getImageUrl(emp.photo)}" alt="${emp.full_name}">` :
-            `<div class="avatar" style="width: 120px; height: 120px; font-size: 45px; margin: 0 auto; border: 4px solid var(--teal-light);">${getInitials(emp.full_name)}</div>`;
-
-        const areaName = emp.area ? emp.area.name : '—';
-        const deptName = emp.department ? emp.department.name : '—';
-        const managerName = emp.manager ? emp.manager.full_name : '—';
-
-        const genderLabel = {
-            'Masculino': 'Masculino',
-            'Femenino': 'Femenino'
-        } [emp.gender] || '—';
-
-        const statusLabel = STATUS_LABEL[emp.employment_status] || '—';
-
-        const html = `
-            <div class="view-profile-header">
-                ${emp.photo ? `<img src="${getImageUrl(emp.photo)}" alt="${emp.full_name}">` : photoHtml}
-                <h3>${emp.full_name}</h3>
-                <p>${emp.employee_number} &nbsp;•&nbsp; <span class="badge ${STATUS_BADGE_CLASS[emp.employment_status]}">${statusLabel}</span></p>
-            </div>
-            <div class="view-grid">
-                <div class="view-card">
-                    <div class="view-card-title"><i class="fas fa-id-card"></i> Información Personal</div>
-                    <div class="view-info-group"><div class="view-label">Género</div><div class="view-value">${genderLabel}</div></div>
-                    <div class="view-info-group"><div class="view-label">Fecha Nacimiento</div><div class="view-value">${formatDate(emp.birth_date)}</div></div>
-                    <div class="view-info-group"><div class="view-label">Nacionalidad(es)</div><div class="view-value">${emp.nationality || '—'}</div></div>
-                </div>
-                <div class="view-card">
-                    <div class="view-card-title"><i class="fas fa-briefcase"></i> Datos Laborales</div>
-                    <div class="view-info-group"><div class="view-label">Puesto Estructural</div><div class="view-value">${emp.position}</div></div>
-                    <div class="view-info-group"><div class="view-label">Título Nominativo</div><div class="view-value">${emp.job_title || '—'}</div></div>
-                    <div class="view-info-group"><div class="view-label">Jerarquía (Área / Departamento)</div><div class="view-value">${areaName} / ${deptName}</div></div>
-                    <div class="view-info-group"><div class="view-label">Supervisor (Jefe Directo)</div><div class="view-value">${managerName}</div></div>
-                    <div class="view-info-group"><div class="view-label">Fecha de Antigüedad</div><div class="view-value">${formatDate(emp.hire_date)}</div></div>
-                </div>
-                <div class="view-card">
-                    <div class="view-card-title"><i class="fas fa-address-book"></i> Enlaces de Contacto</div>
-                    <div class="view-info-group"><div class="view-label">Línea Telefónica</div><div class="view-value">${emp.phone || '—'}</div></div>
-                    <div class="view-info-group"><div class="view-label">Casilla Electrónica</div><div class="view-value">${emp.personal_email || '—'}</div></div>
-                </div>
-                <div class="view-card">
-                    <div class="view-card-title"><i class="fas fa-file-contract"></i> Registros Legales e Identidad</div>
-                    <div class="view-info-group"><div class="view-label">Clave RFC</div><div class="view-value">${emp.rfc || '—'}</div></div>
-                    <div class="view-info-group"><div class="view-label">Registro CURP</div><div class="view-value">${emp.unique_population_code || '—'}</div></div>
-                    <div class="view-info-group"><div class="view-label">Afiliación NSS</div><div class="view-value">${emp.social_security_number || '—'}</div></div>
-                    <div class="view-info-group"><div class="view-label">Grupo Sanguíneo</div><div class="view-value">${emp.blood_type || '—'}</div></div>
-                </div>
-                <div class="view-card" style="grid-column: 1 / -1;">
-                    <div class="view-card-title"><i class="fas fa-notes-medical"></i> Expediente de Salud y Antecedentes</div>
-                    <div class="view-value" style="font-size: 13.5px; line-height: 1.6; color: var(--slate-dark);">
-                        ${emp.medical_history || 'No existen anotaciones médicas registradas actualmente en el expediente del colaborador.'}
-                    </div>
+                <div class="empty-state" id="emptyState" hidden>
+                    <i class="fas fa-users-slash"></i>
+                    <h3>No se encontraron empleados</h3>
+                    <p>Ajusta la búsqueda o los filtros, o da de alta un nuevo empleado.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btnClearFilters">
+                        <i class="fas fa-rotate-left"></i> Limpiar filtros
+                    </button>
                 </div>
             </div>
-        `;
 
-        $('viewContent').innerHTML = html;
-        $('btnEditEmployee').onclick = () => {
-            closeViewModal();
-            editEmployee(id);
-        };
-        $('viewModalOverlay').hidden = false;
-    }
-
-    function closeViewModal() {
-        $('viewModalOverlay').hidden = true;
-    }
-
-    function editEmployee(id) {
-        const emp = employees.find(e => e.id === id);
-        if (!emp) return;
-
-        currentEditingId = id;
-
-        // Purgar la interfaz visual de estados previos del buscador
-        resetSearchModes();
-
-        $('employeeNumber').value = emp.employee_number;
-        $('firstName').value = emp.first_name || '';
-        $('secondName').value = emp.second_name || '';
-        $('firstSurname').value = emp.first_surname || '';
-        $('secondSurname').value = emp.second_surname || '';
-        $('fullName').value = emp.full_name || '';
-        $('gender').value = emp.gender || '';
-
-        renderNationalityOptions(emp.gender);
-
-        if (emp.nationality) {
-            const nats = emp.nationality.split(', ');
-            $('nationality').value = nats[0] || '';
-            if ($('secondNationality')) $('secondNationality').value = nats[1] || '';
-        } else {
-            $('nationality').value = '';
-            if ($('secondNationality')) $('secondNationality').value = '';
-        }
-
-        if (emp.birth_date && typeof $('birthDate')._flatpickr !== 'undefined') {
-            $('birthDate')._flatpickr.setDate(formatDate(emp.birth_date), true, "d/m/Y");
-        }
-
-        $('position').value = emp.position || '';
-        $('jobTitle').value = emp.job_title || '';
-
-        if (emp.hire_date && typeof $('hireDate')._flatpickr !== 'undefined') {
-            $('hireDate')._flatpickr.setDate(formatDate(emp.hire_date), true, "d/m/Y");
-        }
-
-        $('employmentStatus').value = emp.employment_status || 'active';
-        $('area').value = emp.area_id || '';
-
-        const deptSelect = $('department');
-        if (emp.area_id) {
-            const areaObj = areas.find(a => a.id === emp.area_id);
-            if (areaObj && areaObj.departments) {
-                deptSelect.innerHTML = '<option value="">Selecciona...</option>';
-                areaObj.departments.forEach(dept => {
-                    const opt = document.createElement('option');
-                    opt.value = dept.id;
-                    opt.textContent = dept.name;
-                    deptSelect.appendChild(opt);
-                });
-                deptSelect.disabled = false;
-                deptSelect.value = emp.department_id || '';
-            }
-        } else {
-            deptSelect.innerHTML = '<option value="">Selecciona un área jerárquica primero...</option>';
-            deptSelect.disabled = true;
-        }
-
-        $('managerSearch').value = emp.manager ? emp.manager.full_name : '';
-        $('manager').value = emp.manager_id || '';
-        $('phone').value = emp.phone || '';
-        $('personalEmail').value = emp.personal_email || '';
-        $('rfc').value = emp.rfc || '';
-        $('curp').value = emp.unique_population_code || '';
-        $('nss').value = emp.social_security_number || '';
-        $('bloodType').value = emp.blood_type || '';
-        $('medicalHistory').value = emp.medical_history || '';
-
-        $('employeeNumber').disabled = true;
-
-        if (emp.photo) {
-            const img = document.createElement('img');
-            img.src = getImageUrl(emp.photo);
-            $('photoPreview').innerHTML = '';
-            $('photoPreview').appendChild(img);
-            $('btnRemovePhoto').hidden = false;
-        } else {
-            $('photoPreview').innerHTML = '<i class="fas fa-user"></i>';
-            $('btnRemovePhoto').hidden = true;
-        }
-
-        $('altaModalTitle').innerHTML = '<i class="fas fa-pen"></i> Edición de Expediente';
-        $('btnSubmitAlta').innerHTML = '<i class="fas fa-save"></i> Refrendar Cambios';
-
-        goToStep(1);
-        $('altaModalOverlay').hidden = false;
-    }
-
-    function openModal() {
-        currentEditingId = null;
-        $('employeeNumber').disabled = false;
-        $('altaModalTitle').innerHTML = '<i class="fas fa-user-plus"></i> Apertura de Nuevo Expediente';
-        $('btnSubmitAlta').innerHTML = '<i class="fas fa-check"></i> Finalizar Registro';
-        resetForm();
-        goToStep(1);
-        $('altaModalOverlay').hidden = false;
-    }
-
-    function closeModal() {
-        $('altaModalOverlay').hidden = true;
-        resetForm();
-        currentEditingId = null;
-    }
-
-    function confirmClose() {
-        Swal.fire({
-            title: currentEditingId ? '¿Desea abortar la edición?' : '¿Desea cancelar el proceso de alta?',
-            text: 'Toda la información volátil capturada hasta el momento será destruida.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Confirmar Cancelación',
-            cancelButtonText: 'Retomar Captura',
-            confirmButtonColor: '#e11d48', // Un tono más rojo para acciones destructivas
-            cancelButtonColor: '#35506b',
-        }).then(result => {
-            if (result.isConfirmed) closeModal();
-        });
-    }
-
-    function goToStep(step) {
-        state.currentStep = step;
-        document.querySelectorAll('.form-step').forEach(section => {
-            section.classList.toggle('active', Number(section.dataset.step) === step);
-        });
-        document.querySelectorAll('.step-item').forEach(item => {
-            const itemStep = Number(item.dataset.step);
-            item.classList.toggle('active', itemStep === step);
-            item.classList.toggle('completed', itemStep < step);
-        });
-        $('btnPrevStep').hidden = step === 1;
-        $('btnNextStep').hidden = step === state.totalSteps;
-        $('btnSubmitAlta').hidden = step !== state.totalSteps;
-        if (step === state.totalSteps) buildSummary();
-    }
-
-    function validateStep(step) {
-        const section = document.querySelector(`.form-step[data-step="${step}"]`);
-        let valid = true;
-        section.querySelectorAll('[required]').forEach(field => {
-            const group = field.closest('.field-group');
-            if (!field.value || !field.value.trim()) {
-                valid = false;
-                group?.classList.add('invalid');
-            } else {
-                group?.classList.remove('invalid');
-            }
-        });
-        if (!valid) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Validación Rechazada',
-                text: 'El sistema ha detectado campos de llenado obligatorio que se encuentran vacíos. Por favor, revise las cajas remarcadas en rojo.',
-                confirmButtonColor: '#35506b',
-            });
-        }
-        return valid;
-    }
-
-    /* ==========================================================================
-       6. LÓGICA INTERNA DE FORMULARIOS Y MUTACIÓN DE DATOS
-    ========================================================================== */
-    function updateFullName() {
-        const parts = ['firstName', 'secondName', 'firstSurname', 'secondSurname']
-            .map(id => $(id).value.trim()).filter(Boolean);
-        $('fullName').value = parts.join(' ');
-    }
-
-    function renderNationalityOptions(genderValue) {
-        const select1 = $('nationality');
-        const select2 = $('secondNationality');
-        const val1 = select1.value;
-        const val2 = select2 ? select2.value : '';
-
-        select1.innerHTML = '<option value="">Seleccionar del catálogo...</option>';
-        if (select2) select2.innerHTML = '<option value="">Sin registro secundario</option>';
-
-        NATIONALITIES.forEach(nat => {
-            const text = (genderValue === 'Masculino') ? nat.m : (genderValue === 'Femenino' ? nat.f : `${nat.m} / ${nat.f}`);
-            const opt1 = document.createElement('option');
-            opt1.value = text; opt1.textContent = text;
-            select1.appendChild(opt1);
-            if (select2) {
-                const opt2 = document.createElement('option');
-                opt2.value = text; opt2.textContent = text;
-                select2.appendChild(opt2);
-            }
-        });
-        select1.value = val1;
-        if (select2) select2.value = val2;
-    }
-
-    function renderAreaOptions() {
-        const select = $('area');
-        select.innerHTML = '<option value="">Seleccionar una división funcional...</option>';
-        areas.forEach(area => {
-            const opt = document.createElement('option');
-            opt.value = area.id; opt.textContent = area.name;
-            select.appendChild(opt);
-        });
-    }
-
-    function bindAreaToDepartment() {
-        $('area').addEventListener('change', (e) => {
-            const deptSelect = $('department');
-            const area = areas.find(a => a.id === Number(e.target.value));
-            if (!area || !area.departments || area.departments.length === 0) {
-                deptSelect.innerHTML = '<option value="">Estructura sin dependencias</option>';
-                deptSelect.disabled = true;
-                return;
-            }
-            deptSelect.disabled = false;
-            deptSelect.innerHTML = '<option value="">Seleccionar subdivisión...</option>';
-            area.departments.forEach(dept => {
-                const opt = document.createElement('option');
-                opt.value = dept.id; opt.textContent = dept.name;
-                deptSelect.appendChild(opt);
-            });
-        });
-    }
-
-    /* ==========================================================================
-       7. MÓDULO DE AUTOCOMPLETADO AVANZADO Y HEURÍSTICA DE BÚSQUEDA
-    ========================================================================== */
-    /**
-     * Motor principal que procesa la entrada de texto y evalúa las coincidencias
-     * lexicográficas contra los arreglos residentes en la memoria local.
-     */
-    function bindTextAutocomplete(inputId, listId, dataArrayIdentifier, btnNewId, placeholderSearch, placeholderWrite) {
-        const input = $(inputId);
-        const list = $(listId);
-        const btnNew = $(btnNewId);
-
-        // Imposición del estado inicial del placeholder
-        input.placeholder = placeholderSearch;
-
-        function showSuggestions() {
-            // Evaluador de Modo: Si la clase 'active-mode' está inyectada en el DOM,
-            // abortamos la rutina de sugerencias para permitir la digitación libre.
-            if (btnNew.classList.contains('active-mode')) return;
-
-            const term = input.value.trim().toLowerCase();
-            list.innerHTML = '';
-
-            // Resolución dinámica de la variable (Closure tardío):
-            // Determinamos a qué catálogo apuntar en el momento exacto de la pulsación
-            // garantizando que accederemos a los datos post-fetch.
-            const targetArray = dataArrayIdentifier === 'positions' ? positionList : jobTitleList;
-
-            const matches = term ?
-                targetArray.filter(item => item && item.toLowerCase().includes(term)).slice(0, 10) :
-                targetArray.slice(0, 10);
-
-            // Inyección de Interfaz de Fallback: Cuando el algoritmo no detecta subcadenas coincidentes
-            if (matches.length === 0) {
-                const emptyStateDiv = document.createElement('div');
-                emptyStateDiv.style.color = 'var(--slate-medium)';
-                emptyStateDiv.style.fontStyle = 'italic';
-                emptyStateDiv.style.cursor = 'default';
-                emptyStateDiv.style.textAlign = 'center';
-                emptyStateDiv.innerHTML = '<i class="fas fa-search-minus"></i> No existen registros previos en el sistema.';
-                list.appendChild(emptyStateDiv);
-                list.hidden = false;
-                return;
-            }
-
-            // Mapeo iterativo y renderizado de resultados con inyección de negritas para reconocimiento cognitivo rápido
-            matches.forEach(item => {
-                const div = document.createElement('div');
-
-                // Procesamiento de cadenas para generar resaltado (Highlighting)
-                if (term) {
-                    const regex = new RegExp(`(${term})`, 'gi');
-                    div.innerHTML = item.replace(regex, '<strong>$1</strong>');
-                } else {
-                    div.textContent = item;
-                }
-
-                div.addEventListener('click', () => {
-                    input.value = item;
-                    list.hidden = true;
-                });
-                list.appendChild(div);
-            });
-            list.hidden = false;
-        }
-
-        input.addEventListener('input', showSuggestions);
-        input.addEventListener('focus', showSuggestions);
-
-        if (btnNew) {
-            btnNew.addEventListener('click', () => {
-                // Mutación transaccional de la clase en el DOM
-                const isNowEditMode = btnNew.classList.toggle('active-mode');
-
-                if (isNowEditMode) {
-                    // Transición de Máquina de Estados: Modo Escritura Libre Activo
-                    input.value = '';
-                    input.placeholder = placeholderWrite;
-                    list.hidden = true;
-                    input.focus();
-                } else {
-                    // Retorno a Modo de Búsqueda Indexada
-                    input.placeholder = placeholderSearch;
-                    showSuggestions();
-                    input.focus();
-                }
-            });
-        }
-
-        // Delegación de eventos globales para la destrucción visual del panel contextual
-        document.addEventListener('click', (e) => {
-            if (e.target !== input && e.target !== list && e.target !== btnNew && !btnNew.contains(e.target)) {
-                list.hidden = true;
-            }
-        });
-    }
-
-    function bindManagerAutocomplete() {
-        const input = $('managerSearch');
-        const list = $('managerList');
-        input.addEventListener('input', () => {
-            const term = input.value.trim().toLowerCase();
-            list.innerHTML = '';
-            if (term.length < 2) {
-                list.hidden = true;
-                return;
-            }
-
-            // Acceso léxico a la variable global mutada tras el fetch
-            const matches = managers.filter(emp => emp.full_name.toLowerCase().includes(term)).slice(0, 6);
-
-            if (matches.length === 0) {
-                list.hidden = true;
-                return;
-            }
-            matches.forEach(emp => {
-                const item = document.createElement('div');
-                item.textContent = `${emp.full_name} — ${emp.position || 'Estructura No Asignada'}`;
-                item.addEventListener('click', () => {
-                    input.value = emp.full_name;
-                    $('manager').value = emp.id;
-                    list.hidden = true;
-                });
-                list.appendChild(item);
-            });
-            list.hidden = false;
-        });
-
-        document.addEventListener('click', (e) => {
-            if (e.target !== input) list.hidden = true;
-        });
-    }
-
-    function bindPhotoUpload() {
-        const input = $('photoInput');
-        const preview = $('photoPreview');
-        const removeBtn = $('btnRemovePhoto');
-
-        input.addEventListener('change', () => {
-            const file = input.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                preview.innerHTML = `<img src="${e.target.result}" alt="Visualización Previa del Activo">`;
-                removeBtn.hidden = false;
-            };
-            reader.readAsDataURL(file);
-        });
-
-        removeBtn.addEventListener('click', () => {
-            input.value = '';
-            preview.innerHTML = '<i class="fas fa-user"></i>';
-            removeBtn.hidden = true;
-        });
-    }
-
-    function initDatePickers() {
-        if (typeof flatpickr !== 'undefined') {
-            const baseConfig = {
-                dateFormat: 'd/m/Y',
-                maxDate: 'today',
-                locale: { firstDayOfWeek: 1 }
-            };
-            flatpickr('#birthDate', baseConfig);
-            flatpickr('#hireDate', baseConfig);
-        }
-    }
-
-    function buildSummary() {
-        const genderLabel = { 'Masculino': 'Masculino', 'Femenino': 'Femenino' } [$('gender').value] || '—';
-        const nat1 = $('nationality').value || '—';
-        const nat2Select = $('secondNationality');
-        const nat2 = nat2Select ? nat2Select.value : '';
-        const combinedNat = nat2 ? `${nat1}, ${nat2}` : nat1;
-        const areaOpt = $('area').selectedOptions[0];
-        const deptOpt = $('department').selectedOptions[0];
-
-        const items = [
-            ['Matrícula de Empleado', $('employeeNumber').value || '—'],
-            ['Denominación Completa', $('fullName').value || '—'],
-            ['Identidad de Género', genderLabel],
-            ['Afiliación Nacional', combinedNat],
-            ['Fecha de Nacimiento', $('birthDate').value || '—'],
-            ['Clasificación del Puesto', $('position').value || '—'],
-            ['Adscripción Divisional', areaOpt?.textContent || '—'],
-            ['Sección Departamental', deptOpt?.textContent || '—'],
-            ['Alta Corporativa', $('hireDate').value || '—'],
-            ['Estatus Contractual', STATUS_LABEL[$('employmentStatus').value] || '—'],
-            ['Supervisor Directo', $('managerSearch').value || 'Sin línea de reporte'],
-            ['Vías de Contacto', ($('phone').value || '—') + ' / ' + ($('personalEmail').value || '—')],
-        ];
-
-        $('summaryGrid').innerHTML = items.map(([label, value]) => `
-            <div class="summary-item"><span>${label}</span><strong>${value}</strong></div>
-        `).join('');
-    }
-
-    /* ==========================================================================
-       8. GESTOR DE ENVÍO Y PROCESAMIENTO DE TRANSACCIONES REST (AJAX)
-    ========================================================================== */
-    async function submitAlta() {
-        const btn = $('btnSubmitAlta');
-        const form = $('formAlta');
-
-        // Bloqueo preventivo de la interfaz para mitigar solicitudes por doble clic
-        btn.disabled = true;
-        const originalText = btn.innerHTML;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando transacción...';
-
-        const formData = new FormData(form);
-        // Si el estado interno mantiene un ID, el controlador evalúa un requerimiento PUT
-        if (currentEditingId) formData.append('_method', 'PUT');
-
-        try {
-            const url = currentEditingId ? `/rh/orgmanagement/employees/${currentEditingId}` : '/rh/orgmanagement/employees';
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': getCsrfToken(),
-                    'Accept': 'application/json'
-                },
-                body: formData
-            });
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                let errorMsg = result.message || 'Se desencadenó un error desconocido durante la serialización.';
-                // Análisis y aplanamiento de las validaciones de capa Laravel (Form Requests)
-                if (result.errors) errorMsg = Object.values(result.errors).flat().join('<br>');
-                throw new Error(errorMsg);
-            }
-
-            Swal.fire({
-                icon: 'success',
-                title: currentEditingId ? 'Modificación Indexada' : 'Alta Procesada con Éxito',
-                text: currentEditingId ? 'El historial del colaborador fue sobrescrito en el esquema relacional de forma segura.' : 'El sistema central ha asimilado la integración de un nuevo expediente laboral en la base de datos.',
-                confirmButtonColor: '#35506b',
-            });
-
-            closeModal();
-            await loadEmployees();
-        } catch (error) {
-            Swal.fire({
-                icon: 'error',
-                title: 'Excepción de Procedimiento',
-                html: error.message,
-                confirmButtonColor: '#e11d48'
-            });
-        } finally {
-            // Desbloqueo y restitución semántica del botón
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-        }
-    }
-
-    function resetSearchModes() {
-        const btnP = $('btnNewPosition');
-        const btnJ = $('btnNewJobTitle');
-        if (btnP) {
-            btnP.classList.remove('active-mode');
-            $('position').placeholder = 'Buscar puesto en el catálogo general...';
-        }
-        if (btnJ) {
-            btnJ.classList.remove('active-mode');
-            $('jobTitle').placeholder = 'Buscar título nominativo previo...';
-        }
-    }
-
-    function resetForm() {
-        $('formAlta').reset();
-        resetSearchModes();
-
-        $('fullName').value = '';
-        $('photoPreview').innerHTML = '<i class="fas fa-user"></i>';
-        $('btnRemovePhoto').hidden = true;
-        $('department').innerHTML = '<option value="">Requiere selección divisional superior...</option>';
-        $('department').disabled = true;
-        $('manager').value = '';
-        $('managerSearch').value = '';
-
-        if ($('secondNationality')) $('secondNationality').innerHTML = '<option value="">Sin registro secundario</option>';
-        renderNationalityOptions('');
-
-        document.querySelectorAll('.field-group.invalid').forEach(g => g.classList.remove('invalid'));
-        $('photoInput').value = '';
-
-        // Destrucción segura de instancias activas del calendario Flatpickr
-        if ($('birthDate')._flatpickr) $('birthDate')._flatpickr.clear();
-        if ($('hireDate')._flatpickr) $('hireDate')._flatpickr.clear();
-
-        goToStep(1);
-    }
-
-    /* ==========================================================================
-       9. ENLACE GENERAL DE LA INTERFAZ DE USUARIO (EVENT BINDING)
-    ========================================================================== */
-    function bindEvents() {
-        // Enlaces de la matriz principal (Filtros y Búsquedas Globales)
-        $('searchInput').addEventListener('input', (e) => {
-            state.search = e.target.value.toLowerCase();
-            state.page = 1;
-            renderTable();
-        });
-        $('filterArea').addEventListener('change', (e) => {
-            state.filterArea = e.target.value; state.page = 1; renderTable();
-        });
-        $('filterStatus').addEventListener('change', (e) => {
-            state.filterStatus = e.target.value; state.page = 1; renderTable();
-        });
-        $('perPageSelect').addEventListener('change', (e) => {
-            state.perPage = Number(e.target.value); state.page = 1; renderTable();
-        });
-
-        // Controles maestros de Apertura y Cierre de Capas Modales (Overlays)
-        $('btnNuevaAlta').addEventListener('click', openModal);
-        $('btnCloseModal').addEventListener('click', confirmClose);
-        $('btnCancelAlta').addEventListener('click', confirmClose);
-        $('altaModalOverlay').addEventListener('click', (e) => {
-            if (e.target.id === 'altaModalOverlay') confirmClose();
-        });
-
-        $('btnCloseViewModal').addEventListener('click', closeViewModal);
-        $('btnCloseViewBtn').addEventListener('click', closeViewModal);
-        $('viewModalOverlay').addEventListener('click', (e) => {
-            if (e.target.id === 'viewModalOverlay') closeViewModal();
-        });
-
-        // Navegación heurística a través del Wizard de Formularios
-        $('btnNextStep').addEventListener('click', () => {
-            if (validateStep(state.currentStep) && state.currentStep < state.totalSteps) goToStep(state.currentStep + 1);
-        });
-        $('btnPrevStep').addEventListener('click', () => {
-            if (state.currentStep > 1) goToStep(state.currentStep - 1);
-        });
-        $('btnSubmitAlta').addEventListener('click', submitAlta);
-
-        // Dinámicas relacionales para autogeneración de cadenas de texto
-        ['firstName', 'secondName', 'firstSurname', 'secondSurname'].forEach(id => $(id).addEventListener('input', updateFullName));
-        $('gender').addEventListener('change', (e) => renderNationalityOptions(e.target.value));
-
-        bindAreaToDepartment();
-        bindManagerAutocomplete();
-        bindPhotoUpload();
-
-        // Inicialización del Autocompletado pasando cadenas que identifican el array global deseado
-        bindTextAutocomplete(
-            'position',
-            'positionList',
-            'positions',
-            'btnNewPosition',
-            'Buscar puesto en el catálogo general...',
-            'Estableciendo un nuevo puesto...'
-        );
-        bindTextAutocomplete(
-            'jobTitle',
-            'jobTitleList',
-            'jobTitles',
-            'btnNewJobTitle',
-            'Buscar título en el catálogo general...',
-            'Estableciendo un nuevo título...'
-        );
-    }
-
-    /* ==========================================================================
-       10. CONTROLADOR DE INICIALIZACIÓN SECUENCIAL (BOOTSTRAPPING)
-    ========================================================================== */
-    async function init() {
-        // En primer lugar, se activa la capa de calendarios y configuraciones síncronas elementales
-        initDatePickers();
-        renderNationalityOptions('');
-
-        // Bloqueo estricto del hilo (await): Forzamos la descarga completa de toda
-        // la metadata desde el backend antes de permitir el mapeo de eventos.
-        await loadInitialData();
-
-        // El enlazador de eventos se activa con garantía absoluta de que la memoria
-        // ya cuenta con la topología relacional completa (arrays poblados).
-        bindEvents();
-    }
-
-    // El ciclo de vida inicia inmediatamente tras el renderizado íntegro del HTML subyacente.
-    document.addEventListener('DOMContentLoaded', init);
-})();
-</script>
+            <div class="table-footer">
+                <div class="footer-info">
+                    <span id="resultsSummary">Mostrando 0 de 0 empleados</span>
+                    <select id="perPageSelect" class="filter-select per-page-select" aria-label="Empleados por página">
+                        <option value="6" selected>6 por página</option>
+                        <option value="12">12 por página</option>
+                        <option value="999999">Todos</option>
+                    </select>
+                </div>
+                <div class="pagination" id="pagination"></div>
+                <div></div>
+            </div>
+        </div>
+    </div>
 @endsection
 
+@section('modals')
+    {{-- Ficha del empleado --}}
+    <div class="modal-overlay" id="viewModalOverlay" hidden>
+        <div class="modal-view" role="dialog" aria-modal="true" aria-labelledby="viewModalTitle">
+            <div class="modal-header">
+                <h2 id="viewModalTitle"><i class="fas fa-id-badge"></i> Ficha del empleado</h2>
+                <button type="button" class="btn-icon" id="btnCloseViewModal" aria-label="Cerrar">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
 
+            <div class="modal-body">
+                <div class="view-content" id="viewContent"></div>
+            </div>
 
+            <div class="modal-footer">
+                <div class="footer-spacer"></div>
+                <button type="button" class="btn btn-secondary" id="btnCloseViewBtn">Cerrar</button>
+                <button type="button" class="btn btn-primary" id="btnEditEmployee">
+                    <i class="fas fa-pen"></i> Editar datos
+                </button>
+            </div>
+        </div>
+    </div>
 
+    {{-- Alta / edición (asistente de 5 pasos) --}}
+    <div class="modal-overlay" id="altaModalOverlay" hidden>
+        <div class="modal-alta" role="dialog" aria-modal="true" aria-labelledby="altaModalTitle">
+            <div class="modal-header">
+                <h2 id="altaModalTitle"><i class="fas fa-user-plus"></i> Nueva alta de empleado</h2>
+                <button type="button" class="btn-icon" id="btnCloseModal" aria-label="Cerrar">
+                    <i class="fas fa-xmark"></i>
+                </button>
+            </div>
 
+            <div class="steps-indicator" id="stepsIndicator">
+                <div class="step-item active" data-step="1"><span class="step-circle">1</span><span
+                        class="step-label">Identificación</span></div>
+                <div class="step-item" data-step="2"><span class="step-circle">2</span><span class="step-label">Datos
+                        personales</span></div>
+                <div class="step-item" data-step="3"><span class="step-circle">3</span><span class="step-label">Puesto /
+                        Estructura</span></div>
+                <div class="step-item" data-step="4"><span class="step-circle">4</span><span class="step-label">Contacto /
+                        Legal</span></div>
+                <div class="step-item" data-step="5"><span class="step-circle">5</span><span
+                        class="step-label">Confirmar</span></div>
+            </div>
 
+            <form id="formAlta" class="form-alta" novalidate>
+                {{-- PASO 1 --}}
+                <section class="form-step active" data-step="1">
+                    <h3 class="step-title is-centered">Identificación y foto</h3>
+                    <div class="photo-upload">
+                        <div class="photo-preview" id="photoPreview" role="button" tabindex="0"
+                            aria-label="Subir foto"><i class="fas fa-user"></i></div>
+                        <div class="photo-actions">
+                            <label for="photoInput" class="btn btn-secondary btn-sm"><i class="fas fa-camera"></i>
+                                Subir foto</label>
+                            <input type="file" id="photoInput" name="photo" accept="image/jpeg,image/png,image/webp"
+                                hidden>
+                            <button type="button" class="btn btn-ghost btn-sm" id="btnRemovePhoto" hidden>Quitar
+                                foto</button>
+                        </div>
+                    </div>
+                    <div class="field-group employee-number-field">
+                        <label for="employeeNumber">Número de empleado <span class="req">*</span></label>
+                        <input type="text" id="employeeNumber" name="employee_number" placeholder="Ej. VIN-001"
+                            maxlength="50" autocomplete="off" required>
+                        <p class="field-hint" id="employeeNumberHint">Debe ser único. Se guarda en mayúsculas.</p>
+                        <p class="field-error"></p>
+                    </div>
+                </section>
 
+                {{-- PASO 2 --}}
+                <section class="form-step" data-step="2">
+                    <h3 class="step-title">Datos personales</h3>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="firstName">Primer nombre <span class="req">*</span></label>
+                            <input type="text" id="firstName" name="first_name" placeholder="Ej. Juan" required>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="secondName">Segundo nombre</label>
+                            <input type="text" id="secondName" name="second_name" placeholder="Ej. Carlos">
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="firstSurname">Primer apellido <span class="req">*</span></label>
+                            <input type="text" id="firstSurname" name="first_surname" placeholder="Ej. Pérez" required>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="secondSurname">Segundo apellido</label>
+                            <input type="text" id="secondSurname" name="second_surname" placeholder="Ej. López">
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="fullName">Nombre completo</label>
+                        <input type="text" id="fullName" placeholder="Se genera automáticamente" disabled>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="gender">Género <span class="req">*</span></label>
+                            <select id="gender" name="gender" required>
+                                <option value="">Selecciona...</option>
+                                <option value="Masculino">Masculino</option>
+                                <option value="Femenino">Femenino</option>
+                            </select>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="birthDate">Fecha de nacimiento <span class="req">*</span></label>
+                            <input type="text" id="birthDate" name="birth_date" placeholder="dd/mm/aaaa" required>
+                            <p class="field-error"></p>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="nationality">Nacionalidad <span class="req">*</span></label>
+                            <select id="nationality" name="nationality" required>
+                                <option value="">Selecciona...</option>
+                            </select>
+                            <p class="field-hint">El texto se ajusta según el género.</p>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="secondNationality">Segunda nacionalidad (opcional)</label>
+                            <select id="secondNationality" name="second_nationality">
+                                <option value="">Ninguna</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
 
+                {{-- PASO 3 --}}
+                <section class="form-step" data-step="3">
+                    <h3 class="step-title">Datos laborales y estructura</h3>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="position">Puesto <span class="req">*</span></label>
+                            <div class="input-group">
+                                <input type="text" id="position" name="position" placeholder="Buscar puesto..."
+                                    required autocomplete="off">
+                                <button type="button" class="btn-icon" id="btnNewPosition"
+                                    title="Escribir un puesto nuevo" aria-pressed="false"><i
+                                        class="fas fa-pen-to-square"></i></button>
+                            </div>
+                            <div class="autocomplete-list" id="positionList" hidden></div>
+                            <p class="field-error"></p>
+                        </div>
 
+                        <div class="field-group">
+                            <label for="jobTitle">Título del puesto</label>
+                            <div class="input-group">
+                                <input type="text" id="jobTitle" name="job_title" placeholder="Buscar título..."
+                                    autocomplete="off">
+                                <button type="button" class="btn-icon" id="btnNewJobTitle"
+                                    title="Escribir un título nuevo" aria-pressed="false"><i
+                                        class="fas fa-pen-to-square"></i></button>
+                            </div>
+                            <div class="autocomplete-list" id="jobTitleList" hidden></div>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="hireDate">Fecha de ingreso <span class="req">*</span></label>
+                            <input type="text" id="hireDate" name="hire_date" placeholder="dd/mm/aaaa" required>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="employmentStatus">Estado <span class="req">*</span></label>
+                            <select id="employmentStatus" name="employment_status" required>
+                                <option value="active" selected>Activo</option>
+                                <option value="inactive">Inactivo</option>
+                            </select>
+                            <p class="field-error"></p>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="area">Área <span class="req">*</span></label>
+                            <select id="area" name="area_id" required>
+                                <option value="">Selecciona un área...</option>
+                            </select>
+                            <p class="field-error"></p>
+                        </div>
+                        <div class="field-group">
+                            <label for="department">Departamento</label>
+                            <select id="department" name="department_id" disabled>
+                                <option value="">Selecciona un área primero...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="managerSearch">Jefe directo</label>
+                        <input type="text" id="managerSearch" placeholder="Buscar empleado por nombre..."
+                            autocomplete="off">
+                        <input type="hidden" id="manager" name="manager_id">
+                        <div class="autocomplete-list" id="managerList" hidden></div>
+                        <p class="field-error"></p>
+                    </div>
+                </section>
 
+                {{-- PASO 4 --}}
+                <section class="form-step" data-step="4">
+                    <h3 class="step-title">Contacto, documentación y salud</h3>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="phone">Teléfono</label>
+                            <input type="tel" id="phone" name="phone" maxlength="20" placeholder="Ej. 55 1234 5678">
+                        </div>
+                        <div class="field-group">
+                            <label for="personalEmail">Correo personal</label>
+                            <input type="email" id="personalEmail" name="personal_email"
+                                placeholder="Ej. juan.perez@correo.com">
+                            <p class="field-error"></p>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="rfc">RFC</label>
+                            <input type="text" id="rfc" name="rfc" maxlength="13" placeholder="Ej. XAXX010101000">
+                        </div>
+                        <div class="field-group">
+                            <label for="curp">CURP</label>
+                            <input type="text" id="curp" name="unique_population_code" maxlength="18"
+                                placeholder="Ej. ABC12345678901234">
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field-group">
+                            <label for="nss">NSS</label>
+                            <input type="text" id="nss" name="social_security_number" maxlength="11"
+                                placeholder="Ej. 12345678901">
+                        </div>
+                        <div class="field-group">
+                            <label for="bloodType">Tipo de sangre</label>
+                            <select id="bloodType" name="blood_type">
+                                <option value="">Selecciona...</option>
+                                <option>O+</option>
+                                <option>O-</option>
+                                <option>A+</option>
+                                <option>A-</option>
+                                <option>B+</option>
+                                <option>B-</option>
+                                <option>AB+</option>
+                                <option>AB-</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="medicalHistory">Antecedentes médicos relevantes</label>
+                        <textarea id="medicalHistory" name="medical_history" rows="3"
+                            placeholder="Alergias, padecimientos crónicos, etc. (opcional)"></textarea>
+                    </div>
+                </section>
 
+                {{-- PASO 5 --}}
+                <section class="form-step" data-step="5">
+                    <h3 class="step-title">Revisa los datos antes de guardar</h3>
+                    <div class="summary-grid" id="summaryGrid"></div>
+                </section>
+            </form>
 
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" id="btnPrevStep" hidden>
+                    <i class="fas fa-arrow-left"></i> Atrás
+                </button>
+                <div class="footer-spacer"></div>
+                <button type="button" class="btn btn-secondary" id="btnCancelAlta">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btnNextStep">
+                    Siguiente <i class="fas fa-arrow-right"></i>
+                </button>
+                <button type="button" class="btn btn-primary" id="btnSubmitAlta" hidden>
+                    <i class="fas fa-check"></i> Guardar empleado
+                </button>
+            </div>
+        </div>
+    </div>
+@endsection
 
+@push('scripts')
+    {{-- Datos iniciales: vienen con la página y la tabla se pinta sin esperar otra petición --}}
+    @isset($bootstrap)
+        <script type="application/json" id="employeesBootstrap">@json($bootstrap)</script>
+    @endisset
+    <script>
+        (function() {
+            'use strict';
 
+            /* ======================================================================
+               1. ESTADO Y CATÁLOGOS
+            ====================================================================== */
+            const URLS = {
+                data: '/rh/orgmanagement/employees/data',
+                store: '/rh/orgmanagement/employees',
+                update: (id) => `/rh/orgmanagement/employees/${id}`,
+            };
+            const MAX_PHOTO_MB = 2;
 
+            let employees = [];
+            let areas = [];
+            let managers = [];
+            let positionList = [];
+            let jobTitleList = [];
+            let currentEditingId = null;
+            let originalEmployeeNumber = '';
 
+            const NATIONALITIES = [
+                { m: 'Mexicano', f: 'Mexicana' },
+                { m: 'Venezolano', f: 'Venezolana' },
+                { m: 'Colombiano', f: 'Colombiana' },
+                { m: 'Argentino', f: 'Argentina' },
+                { m: 'Chileno', f: 'Chilena' },
+                { m: 'Guatemalteco', f: 'Guatemalteca' },
+                { m: 'Salvadoreño', f: 'Salvadoreña' },
+                { m: 'Dominicano', f: 'Dominicana' },
+                { m: 'Español', f: 'Española' },
+                { m: 'Estadounidense', f: 'Estadounidense' },
+            ];
 
+            const STATUS_LABEL = { active: 'Activo', inactive: 'Inactivo' };
+            const STATUS_BADGE_CLASS = { active: 'badge-active', inactive: 'badge-inactive' };
 
+            const state = {
+                search: '', filterArea: '', filterStatus: '',
+                page: 1, perPage: 6, currentStep: 1, totalSteps: 5,
+            };
 
+            /* ======================================================================
+               2. AYUDANTES
+            ====================================================================== */
+            const $ = (id) => document.getElementById(id);
+
+            // Color de los botones de SweetAlert: primary-dark del tema del módulo
+            const THEME_DARK = getComputedStyle(document.documentElement)
+                .getPropertyValue('--primary-dark').trim() || '#35506b';
+            const DANGER = '#dc2626';
+
+            // Todo texto que viene de la base de datos se escapa antes de pintarlo
+            function escapeHtml(value) {
+                return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                })[c]);
+            }
+
+            function escapeRegExp(text) {
+                return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            }
+
+            const normalizeNumber = (value) => String(value ?? '').trim().toUpperCase();
+
+            function getInitials(name) {
+                const parts = String(name ?? '').trim().split(/\s+/);
+                return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase();
+            }
+
+            function formatDate(isoDate) {
+                if (!isoDate) return '—';
+                const [y, m, d] = String(isoDate).substring(0, 10).split('-');
+                return `${d}/${m}/${y}`;
+            }
+
+            function getImageUrl(path) {
+                if (!path) return '';
+                const cleanPath = path.replace('/storage/', '').replace('storage/', '');
+                if (cleanPath.startsWith('data:') || cleanPath.startsWith('http')) return cleanPath;
+                if (cleanPath.startsWith('assets/')) return `/${cleanPath}`;
+                if (cleanPath.startsWith('rh/')) return `/systems/user-management/photo/${cleanPath}`;
+                return `/${cleanPath}`;
+            }
+
+            const getCsrfToken = () => document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+            const toast = (icon, title) => Swal.fire({
+                toast: true, position: 'top-end', icon, title,
+                showConfirmButton: false, timer: 2600, timerProgressBar: true,
+            });
+
+            async function getJson(url) {
+                const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            }
+
+            /* --- Errores por campo --- */
+            function setFieldError(field, message) {
+                const group = field?.closest('.field-group');
+                if (!group) return;
+                group.classList.add('invalid');
+                let error = group.querySelector('.field-error');
+                if (!error) {
+                    error = document.createElement('p');
+                    error.className = 'field-error';
+                    group.appendChild(error);
+                }
+                error.textContent = message;
+            }
+
+            function clearFieldError(field) {
+                const group = field?.closest('.field-group');
+                if (!group) return;
+                group.classList.remove('invalid');
+                const error = group.querySelector('.field-error');
+                if (error) error.textContent = '';
+            }
+
+            /* ======================================================================
+               3. CARGA DE DATOS
+            ====================================================================== */
+            /* Lista única y ordenada de un campo (puestos, títulos) */
+            const uniqueSorted = (list, key) =>
+                [...new Set(list.map((e) => (e[key] || '').trim()).filter(Boolean))]
+                    .sort((a, b) => a.localeCompare(b, 'es'));
+
+            /* Quita acentos y pasa a minúsculas: "mendez" encuentra "Méndez" */
+            const searchKey = (text) => String(text ?? '')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+            /* Recibe la lista del servidor y calcula una sola vez lo que se usa al filtrar.
+               Jefes, puestos y títulos salen de la misma lista: no hace falta pedirlos aparte. */
+            function setEmployees(list) {
+                employees = (list || []).map((e) => ({
+                    ...e,
+                    _search: searchKey(`${e.full_name} ${e.employee_number}`),
+                }));
+                managers = employees.filter((e) => e.employment_status === 'active');
+                positionList = uniqueSorted(employees, 'position');
+                jobTitleList = uniqueSorted(employees, 'job_title');
+            }
+
+            function readBootstrap() {
+                const node = $('employeesBootstrap');
+                if (!node) return null;
+                try {
+                    return JSON.parse(node.textContent);
+                } catch (error) {
+                    return null;
+                }
+            }
+
+            async function loadInitialData() {
+                try {
+                    // 1) Si la página ya trae los datos, se pintan al momento (0 peticiones extra)
+                    let data = readBootstrap();
+                    // 2) Si no, una sola petición con empleados y áreas
+                    if (!data) {
+                        showTableLoading();
+                        data = await getJson(URLS.data + '?with=areas');
+                    }
+
+                    areas = data.areas || [];
+                    setEmployees(Array.isArray(data) ? data : data.employees);
+
+                    renderFilterOptions();
+                    renderAreaOptions();
+                    renderTable(true);
+                } catch (error) {
+                    console.error('Error al cargar los catálogos:', error);
+                    showTableError();
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'No se pudieron cargar los datos',
+                        text: 'Revisa tu conexión y recarga la página.',
+                        confirmButtonColor: THEME_DARK,
+                    });
+                }
+            }
+
+            async function reloadEmployees() {
+                try {
+                    // Solo la lista de empleados; jefes, puestos y títulos se recalculan de ella
+                    const data = await getJson(URLS.data);
+                    setEmployees(Array.isArray(data) ? data : data.employees);
+                    renderTable();
+                } catch (error) {
+                    console.error('Error al recargar empleados:', error);
+                }
+            }
+
+            /* ======================================================================
+               4. TABLA, RESUMEN Y PAGINACIÓN
+            ====================================================================== */
+            function showTableLoading() {
+                $('emptyState').hidden = true;
+                $('employeesTableBody').innerHTML = `
+                    <tr><td colspan="7">
+                        <div class="loader-container">
+                            <div class="spinner"></div>
+                            <span>Cargando empleados...</span>
+                        </div>
+                    </td></tr>`;
+            }
+
+            function showTableError() {
+                $('employeesTableBody').innerHTML = `
+                    <tr><td colspan="7">
+                        <div class="empty-state">
+                            <i class="fas fa-triangle-exclamation"></i>
+                            <h3>No se pudo cargar la lista</h3>
+                            <p>Recarga la página para intentarlo de nuevo.</p>
+                        </div>
+                    </td></tr>`;
+            }
+
+            function renderFilterOptions() {
+                const select = $('filterArea');
+                select.innerHTML = '<option value="">Todas las áreas</option>';
+                areas.forEach((area) => select.add(new Option(area.name, area.id)));
+            }
+
+            function updateStats() {
+                let active = 0;
+                let inactive = 0;
+                employees.forEach((e) => {
+                    if (e.employment_status === 'active') active++;
+                    else if (e.employment_status === 'inactive') inactive++;
+                });
+                $('statTotal').textContent = employees.length;
+                $('statActive').textContent = active;
+                $('statInactive').textContent = inactive;
+                document.querySelectorAll('.stat-tile').forEach((tile) => {
+                    tile.classList.toggle('is-active', tile.dataset.status === state.filterStatus);
+                });
+            }
+
+            function getFilteredEmployees() {
+                return employees.filter((emp) => {
+                    const matchesSearch = state.search === '' || emp._search.includes(state.search);
+                    const matchesArea = state.filterArea === '' || emp.area_id === Number(state.filterArea);
+                    const matchesStatus = state.filterStatus === '' || emp.employment_status === state.filterStatus;
+                    return matchesSearch && matchesArea && matchesStatus;
+                });
+            }
+
+            function renderTable(animate = false) {
+                const filtered = getFilteredEmployees();
+                const totalPages = Math.max(1, Math.ceil(filtered.length / state.perPage));
+                state.page = Math.min(state.page, totalPages);
+
+                const start = (state.page - 1) * state.perPage;
+                const pageItems = filtered.slice(start, start + state.perPage);
+
+                const tbody = $('employeesTableBody');
+                const fragment = document.createDocumentFragment();
+                pageItems.forEach((emp, i) => fragment.appendChild(buildRow(emp, i, animate)));
+                tbody.replaceChildren(fragment);
+                $('emptyState').hidden = pageItems.length > 0;
+
+                $('resultsSummary').textContent =
+                    `Mostrando ${pageItems.length} de ${filtered.length} empleado${filtered.length === 1 ? '' : 's'}`;
+                renderPagination(totalPages);
+                updateStats();
+            }
+
+            function avatarHtml(emp) {
+                return emp.photo
+                    ? `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="${escapeHtml(emp.full_name)}" width="40" height="40" loading="lazy" decoding="async">`
+                    : escapeHtml(getInitials(emp.full_name));
+            }
+
+            function buildRow(emp, index, animate) {
+                const tr = document.createElement('tr');
+                if (animate) {
+                    tr.className = 'row-animate';
+                    tr.style.animationDelay = `${index * 0.02}s`;
+                }
+
+                tr.innerHTML = `
+                    <td class="col-photo"><div class="avatar">${avatarHtml(emp)}</div></td>
+                    <td>
+                        <div class="cell-employee">
+                            <strong>${escapeHtml(emp.full_name)}</strong>
+                            <span class="emp-number">${escapeHtml(emp.employee_number)}</span>
+                        </div>
+                    </td>
+                    <td>${escapeHtml(emp.position || '—')}</td>
+                    <td class="cell-muted">${escapeHtml(emp.area ? emp.area.name : '—')}</td>
+                    <td><span class="badge ${STATUS_BADGE_CLASS[emp.employment_status] || ''}">${STATUS_LABEL[emp.employment_status] || '—'}</span></td>
+                    <td class="cell-muted">${formatDate(emp.hire_date)}</td>
+                    <td>
+                        <div class="row-actions">
+                            <button type="button" class="btn-icon view-btn" title="Ver ficha" aria-label="Ver ficha"><i class="fas fa-eye"></i></button>
+                            <button type="button" class="btn-icon edit-btn" title="Editar" aria-label="Editar"><i class="fas fa-pen"></i></button>
+                        </div>
+                    </td>`;
+
+                tr.querySelector('.view-btn').addEventListener('click', () => viewEmployee(emp.id));
+                tr.querySelector('.edit-btn').addEventListener('click', () => editEmployee(emp.id));
+                return tr;
+            }
+
+            function renderPagination(totalPages) {
+                const container = $('pagination');
+                container.innerHTML = '';
+                const maxVisible = 5;
+
+                const addButton = (html, disabled, active, onClick, label) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.innerHTML = html;
+                    btn.disabled = disabled;
+                    if (label) btn.setAttribute('aria-label', label);
+                    if (active) {
+                        btn.classList.add('active');
+                        btn.setAttribute('aria-current', 'page');
+                    }
+                    btn.addEventListener('click', onClick);
+                    container.appendChild(btn);
+                };
+
+                addButton('<i class="fas fa-chevron-left"></i>', state.page === 1, false, () => {
+                    state.page--;
+                    renderTable();
+                }, 'Página anterior');
+
+                let startPage = Math.max(1, state.page - Math.floor(maxVisible / 2));
+                let endPage = startPage + maxVisible - 1;
+                if (endPage > totalPages) {
+                    endPage = totalPages;
+                    startPage = Math.max(1, endPage - maxVisible + 1);
+                }
+
+                for (let i = startPage; i <= endPage; i++) {
+                    addButton(String(i), false, i === state.page, () => {
+                        state.page = i;
+                        renderTable();
+                    });
+                }
+
+                addButton('<i class="fas fa-chevron-right"></i>', state.page === totalPages, false, () => {
+                    state.page++;
+                    renderTable();
+                }, 'Página siguiente');
+            }
+
+            /* ======================================================================
+               5. FICHA DEL EMPLEADO
+            ====================================================================== */
+            function viewEmployee(id) {
+                const emp = employees.find((e) => e.id === id);
+                if (!emp) return;
+
+                const row = (label, value) => `
+                    <div class="view-info-group">
+                        <div class="view-label">${label}</div>
+                        <div class="view-value">${escapeHtml(value || '—')}</div>
+                    </div>`;
+
+                const photo = emp.photo
+                    ? `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="${escapeHtml(emp.full_name)}">`
+                    : `<div class="view-avatar">${escapeHtml(getInitials(emp.full_name))}</div>`;
+
+                $('viewContent').innerHTML = `
+                    <div class="view-profile-header">
+                        ${photo}
+                        <h3>${escapeHtml(emp.full_name)}</h3>
+                        <p>
+                            <span class="emp-number">${escapeHtml(emp.employee_number)}</span>
+                            <span class="badge ${STATUS_BADGE_CLASS[emp.employment_status] || ''}">${STATUS_LABEL[emp.employment_status] || '—'}</span>
+                        </p>
+                    </div>
+                    <div class="view-grid">
+                        <div class="view-card">
+                            <div class="view-card-title"><i class="fas fa-id-card"></i> Información personal</div>
+                            ${row('Género', emp.gender)}
+                            ${row('Fecha de nacimiento', emp.birth_date ? formatDate(emp.birth_date) : '')}
+                            ${row('Nacionalidad', emp.nationality)}
+                        </div>
+                        <div class="view-card">
+                            <div class="view-card-title"><i class="fas fa-briefcase"></i> Datos laborales</div>
+                            ${row('Puesto', emp.position)}
+                            ${row('Título del puesto', emp.job_title)}
+                            ${row('Área / Departamento', `${emp.area ? emp.area.name : '—'} / ${emp.department ? emp.department.name : '—'}`)}
+                            ${row('Jefe directo', emp.manager ? emp.manager.full_name : '')}
+                            ${row('Fecha de ingreso', emp.hire_date ? formatDate(emp.hire_date) : '')}
+                        </div>
+                        <div class="view-card">
+                            <div class="view-card-title"><i class="fas fa-address-book"></i> Contacto</div>
+                            ${row('Teléfono', emp.phone)}
+                            ${row('Correo personal', emp.personal_email)}
+                        </div>
+                        <div class="view-card">
+                            <div class="view-card-title"><i class="fas fa-file-contract"></i> Documentos</div>
+                            ${row('RFC', emp.rfc)}
+                            ${row('CURP', emp.unique_population_code)}
+                            ${row('NSS', emp.social_security_number)}
+                            ${row('Tipo de sangre', emp.blood_type)}
+                        </div>
+                        <div class="view-card is-wide">
+                            <div class="view-card-title"><i class="fas fa-notes-medical"></i> Antecedentes médicos</div>
+                            <div class="view-note">${escapeHtml(emp.medical_history || 'Sin antecedentes registrados.')}</div>
+                        </div>
+                    </div>`;
+
+                $('btnEditEmployee').onclick = () => {
+                    closeViewModal();
+                    editEmployee(id);
+                };
+                $('viewModalOverlay').hidden = false;
+                $('btnCloseViewBtn').focus();
+            }
+
+            function closeViewModal() {
+                $('viewModalOverlay').hidden = true;
+            }
+
+            /* ======================================================================
+               6. ALTA / EDICIÓN
+            ====================================================================== */
+            function setNumberHint() {
+                const hint = $('employeeNumberHint');
+                if (currentEditingId) {
+                    hint.innerHTML = `<i class="fas fa-circle-info"></i>Número actual: <strong>${escapeHtml(originalEmployeeNumber)}</strong>. Puedes cambiarlo; no debe repetirse.`;
+                } else {
+                    hint.textContent = 'Debe ser único. Se guarda en mayúsculas.';
+                }
+            }
+
+            function openModal() {
+                currentEditingId = null;
+                originalEmployeeNumber = '';
+                resetForm();
+                $('altaModalTitle').innerHTML = '<i class="fas fa-user-plus"></i> Nueva alta de empleado';
+                $('btnSubmitAlta').innerHTML = '<i class="fas fa-check"></i> Guardar empleado';
+                setNumberHint();
+                goToStep(1);
+                $('altaModalOverlay').hidden = false;
+                setTimeout(() => $('employeeNumber').focus(), 80);
+            }
+
+            function editEmployee(id) {
+                const emp = employees.find((e) => e.id === id);
+                if (!emp) return;
+
+                resetForm();
+                currentEditingId = id;
+                originalEmployeeNumber = emp.employee_number || '';
+
+                // El número de empleado SÍ se puede cambiar al editar
+                $('employeeNumber').value = emp.employee_number || '';
+                $('firstName').value = emp.first_name || '';
+                $('secondName').value = emp.second_name || '';
+                $('firstSurname').value = emp.first_surname || '';
+                $('secondSurname').value = emp.second_surname || '';
+                $('fullName').value = emp.full_name || '';
+                $('gender').value = emp.gender || '';
+
+                renderNationalityOptions(emp.gender);
+                const nats = emp.nationality ? emp.nationality.split(', ') : [];
+                $('nationality').value = nats[0] || '';
+                $('secondNationality').value = nats[1] || '';
+
+                if (emp.birth_date && $('birthDate')._flatpickr) {
+                    $('birthDate')._flatpickr.setDate(formatDate(emp.birth_date), true, 'd/m/Y');
+                }
+                if (emp.hire_date && $('hireDate')._flatpickr) {
+                    $('hireDate')._flatpickr.setDate(formatDate(emp.hire_date), true, 'd/m/Y');
+                }
+
+                $('position').value = emp.position || '';
+                $('jobTitle').value = emp.job_title || '';
+                $('employmentStatus').value = emp.employment_status || 'active';
+                $('area').value = emp.area_id || '';
+                fillDepartments(emp.area_id, emp.department_id);
+
+                $('managerSearch').value = emp.manager ? emp.manager.full_name : '';
+                $('manager').value = emp.manager_id || '';
+                $('phone').value = emp.phone || '';
+                $('personalEmail').value = emp.personal_email || '';
+                $('rfc').value = emp.rfc || '';
+                $('curp').value = emp.unique_population_code || '';
+                $('nss').value = emp.social_security_number || '';
+                $('bloodType').value = emp.blood_type || '';
+                $('medicalHistory').value = emp.medical_history || '';
+
+                if (emp.photo) {
+                    $('photoPreview').innerHTML = `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="">`;
+                    $('btnRemovePhoto').hidden = true; // la foto guardada solo se reemplaza subiendo otra
+                }
+
+                $('altaModalTitle').innerHTML = '<i class="fas fa-pen"></i> Editar empleado';
+                $('btnSubmitAlta').innerHTML = '<i class="fas fa-save"></i> Guardar cambios';
+                setNumberHint();
+                goToStep(1);
+                $('altaModalOverlay').hidden = false;
+            }
+
+            function closeModal() {
+                $('altaModalOverlay').hidden = true;
+                resetForm();
+                currentEditingId = null;
+                originalEmployeeNumber = '';
+            }
+
+            function confirmClose() {
+                Swal.fire({
+                    title: currentEditingId ? '¿Salir sin guardar los cambios?' : '¿Cancelar el alta?',
+                    text: 'Lo que capturaste se perderá.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, salir',
+                    cancelButtonText: 'Seguir editando',
+                    confirmButtonColor: DANGER,
+                    cancelButtonColor: THEME_DARK,
+                    reverseButtons: true,
+                }).then((result) => {
+                    if (result.isConfirmed) closeModal();
+                });
+            }
+
+            function goToStep(step) {
+                state.currentStep = step;
+                document.querySelectorAll('.form-step').forEach((section) => {
+                    section.classList.toggle('active', Number(section.dataset.step) === step);
+                });
+                document.querySelectorAll('.step-item').forEach((item) => {
+                    const itemStep = Number(item.dataset.step);
+                    item.classList.toggle('active', itemStep === step);
+                    item.classList.toggle('completed', itemStep < step);
+                });
+                $('btnPrevStep').hidden = step === 1;
+                $('btnNextStep').hidden = step === state.totalSteps;
+                $('btnSubmitAlta').hidden = step !== state.totalSteps;
+                $('formAlta').scrollTop = 0;
+                if (step === state.totalSteps) buildSummary();
+            }
+
+            /* --- Número de empleado: obligatorio y sin repetir --- */
+            function checkEmployeeNumber() {
+                const field = $('employeeNumber');
+                const value = normalizeNumber(field.value);
+
+                if (!value) {
+                    setFieldError(field, 'El número de empleado es obligatorio.');
+                    return false;
+                }
+
+                const duplicate = employees.find((e) =>
+                    normalizeNumber(e.employee_number) === value && e.id !== currentEditingId);
+                if (duplicate) {
+                    setFieldError(field, `Ese número ya lo tiene ${duplicate.full_name}.`);
+                    return false;
+                }
+
+                clearFieldError(field);
+                return true;
+            }
+
+            function validateStep(step) {
+                const section = document.querySelector(`.form-step[data-step="${step}"]`);
+                let firstInvalid = null;
+
+                section.querySelectorAll('[required]').forEach((field) => {
+                    if (field.id === 'employeeNumber') return;
+                    if (!String(field.value || '').trim()) {
+                        setFieldError(field, 'Este campo es obligatorio.');
+                        firstInvalid = firstInvalid || field;
+                    } else {
+                        clearFieldError(field);
+                    }
+                });
+
+                if (step === 1 && !checkEmployeeNumber()) {
+                    firstInvalid = firstInvalid || $('employeeNumber');
+                }
+
+                if (step === 3) {
+                    // Si escribieron un jefe pero no lo eligieron de la lista
+                    if ($('managerSearch').value.trim() && !$('manager').value) {
+                        setFieldError($('managerSearch'), 'Elige al jefe directo de la lista.');
+                        firstInvalid = firstInvalid || $('managerSearch');
+                    } else {
+                        clearFieldError($('managerSearch'));
+                    }
+                }
+
+                if (step === 4) {
+                    const email = $('personalEmail');
+                    if (email.value.trim() && !email.checkValidity()) {
+                        setFieldError(email, 'El correo no es válido.');
+                        firstInvalid = firstInvalid || email;
+                    } else {
+                        clearFieldError(email);
+                    }
+                }
+
+                if (firstInvalid) {
+                    firstInvalid.focus();
+                    toast('warning', 'Revisa los campos marcados en rojo');
+                    return false;
+                }
+                return true;
+            }
+
+            /* ======================================================================
+               7. FORMULARIO
+            ====================================================================== */
+            function updateFullName() {
+                $('fullName').value = ['firstName', 'secondName', 'firstSurname', 'secondSurname']
+                    .map((id) => $(id).value.trim()).filter(Boolean).join(' ');
+            }
+
+            function renderNationalityOptions(gender) {
+                const select1 = $('nationality');
+                const select2 = $('secondNationality');
+                const val1 = select1.value;
+                const val2 = select2.value;
+
+                select1.innerHTML = '<option value="">Selecciona...</option>';
+                select2.innerHTML = '<option value="">Ninguna</option>';
+
+                NATIONALITIES.forEach((nat) => {
+                    const text = gender === 'Masculino' ? nat.m : (gender === 'Femenino' ? nat.f : `${nat.m} / ${nat.f}`);
+                    select1.add(new Option(text, text));
+                    select2.add(new Option(text, text));
+                });
+
+                // Si cambió el género, se busca la misma nacionalidad en su otra forma
+                const match = (value) => {
+                    if (!value) return '';
+                    const nat = NATIONALITIES.find((n) => [n.m, n.f, `${n.m} / ${n.f}`].includes(value));
+                    if (!nat) return value;
+                    return gender === 'Masculino' ? nat.m : (gender === 'Femenino' ? nat.f : `${nat.m} / ${nat.f}`);
+                };
+                select1.value = match(val1);
+                select2.value = match(val2);
+            }
+
+            function renderAreaOptions() {
+                const select = $('area');
+                select.innerHTML = '<option value="">Selecciona un área...</option>';
+                areas.forEach((area) => select.add(new Option(area.name, area.id)));
+            }
+
+            function fillDepartments(areaId, selectedId = '') {
+                const deptSelect = $('department');
+                const area = areas.find((a) => a.id === Number(areaId));
+
+                if (!area) {
+                    deptSelect.innerHTML = '<option value="">Selecciona un área primero...</option>';
+                    deptSelect.disabled = true;
+                    return;
+                }
+                if (!area.departments || area.departments.length === 0) {
+                    deptSelect.innerHTML = '<option value="">Esta área no tiene departamentos</option>';
+                    deptSelect.disabled = true;
+                    return;
+                }
+
+                deptSelect.innerHTML = '<option value="">Selecciona un departamento...</option>';
+                area.departments.forEach((dept) => deptSelect.add(new Option(dept.name, dept.id)));
+                deptSelect.disabled = false;
+                deptSelect.value = selectedId || '';
+            }
+
+            /* --- Autocompletado de puesto y título --- */
+            function bindTextAutocomplete(inputId, listId, getData, btnNewId, placeholderSearch, placeholderWrite) {
+                const input = $(inputId);
+                const list = $(listId);
+                const btnNew = $(btnNewId);
+                input.placeholder = placeholderSearch;
+
+                function showSuggestions() {
+                    if (btnNew.classList.contains('active-mode')) return;
+
+                    const term = input.value.trim().toLowerCase();
+                    const data = getData();
+                    const matches = (term ? data.filter((item) => item && item.toLowerCase().includes(term)) : data)
+                        .slice(0, 10);
+
+                    list.innerHTML = '';
+                    if (matches.length === 0) {
+                        list.innerHTML =
+                            '<div class="autocomplete-empty"><i class="fas fa-search-minus"></i> Sin coincidencias. Usa el botón del lápiz para escribir uno nuevo.</div>';
+                        list.hidden = false;
+                        return;
+                    }
+
+                    const regex = term ? new RegExp(`(${escapeRegExp(term)})`, 'gi') : null;
+                    matches.forEach((item) => {
+                        const div = document.createElement('div');
+                        const safe = escapeHtml(item);
+                        div.innerHTML = regex ? safe.replace(regex, '<strong>$1</strong>') : safe;
+                        div.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            input.value = item;
+                            list.hidden = true;
+                            clearFieldError(input);
+                        });
+                        list.appendChild(div);
+                    });
+                    list.hidden = false;
+                }
+
+                input.addEventListener('input', showSuggestions);
+                input.addEventListener('focus', showSuggestions);
+                input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+
+                btnNew.addEventListener('click', () => {
+                    const writing = btnNew.classList.toggle('active-mode');
+                    btnNew.setAttribute('aria-pressed', String(writing));
+                    btnNew.title = writing ? 'Volver a buscar en la lista' : btnNew.dataset.titleSearch;
+                    input.placeholder = writing ? placeholderWrite : placeholderSearch;
+                    if (writing) {
+                        input.value = '';
+                        list.hidden = true;
+                    }
+                    input.focus();
+                });
+                btnNew.dataset.titleSearch = btnNew.title;
+            }
+
+            /* --- Autocompletado de jefe directo --- */
+            function bindManagerAutocomplete() {
+                const input = $('managerSearch');
+                const list = $('managerList');
+
+                input.addEventListener('input', () => {
+                    $('manager').value = ''; // si cambia el texto, hay que volver a elegir
+                    const term = input.value.trim().toLowerCase();
+                    list.innerHTML = '';
+                    if (term.length < 2) {
+                        list.hidden = true;
+                        return;
+                    }
+
+                    const matches = managers
+                        .filter((m) => m.id !== currentEditingId) // no puede ser su propio jefe
+                        .filter((m) => String(m.full_name ?? '').toLowerCase().includes(term) ||
+                            String(m.employee_number ?? '').toLowerCase().includes(term))
+                        .slice(0, 6);
+
+                    if (matches.length === 0) {
+                        list.innerHTML = '<div class="autocomplete-empty">Sin coincidencias</div>';
+                        list.hidden = false;
+                        return;
+                    }
+
+                    matches.forEach((m) => {
+                        const item = document.createElement('div');
+                        item.innerHTML = `${escapeHtml(m.full_name)}<span class="autocomplete-sub">${escapeHtml(m.employee_number || '')} · ${escapeHtml(m.position || 'Sin puesto')}</span>`;
+                        item.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            input.value = m.full_name;
+                            $('manager').value = m.id;
+                            list.hidden = true;
+                            clearFieldError(input);
+                        });
+                        list.appendChild(item);
+                    });
+                    list.hidden = false;
+                });
+
+                input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 120));
+            }
+
+            /* --- Foto --- */
+            function bindPhotoUpload() {
+                const input = $('photoInput');
+                const preview = $('photoPreview');
+                const removeBtn = $('btnRemovePhoto');
+
+                preview.addEventListener('click', () => input.click());
+                preview.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        input.click();
+                    }
+                });
+
+                input.addEventListener('change', () => {
+                    const file = input.files[0];
+                    if (!file) return;
+
+                    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                        input.value = '';
+                        toast('error', 'La foto debe ser JPG, PNG o WEBP');
+                        return;
+                    }
+                    if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+                        input.value = '';
+                        toast('error', `La foto no puede pesar más de ${MAX_PHOTO_MB} MB`);
+                        return;
+                    }
+
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        preview.innerHTML = `<img src="${e.target.result}" alt="Vista previa">`;
+                        removeBtn.hidden = false;
+                    };
+                    reader.readAsDataURL(file);
+                });
+
+                removeBtn.addEventListener('click', () => {
+                    input.value = '';
+                    removeBtn.hidden = true;
+                    // Al editar, se vuelve a mostrar la foto que ya tenía
+                    const emp = currentEditingId ? employees.find((e) => e.id === currentEditingId) : null;
+                    preview.innerHTML = emp && emp.photo
+                        ? `<img src="${escapeHtml(getImageUrl(emp.photo))}" alt="">`
+                        : '<i class="fas fa-user"></i>';
+                });
+            }
+
+            function initDatePickers() {
+                if (typeof flatpickr === 'undefined') return;
+                const config = {
+                    dateFormat: 'd/m/Y',
+                    maxDate: 'today',
+                    allowInput: true,
+                    locale: (flatpickr.l10ns && flatpickr.l10ns.es) ? flatpickr.l10ns.es : { firstDayOfWeek: 1 },
+                    onChange: (dates, str, instance) => clearFieldError(instance.input),
+                };
+                flatpickr('#birthDate', config);
+                flatpickr('#hireDate', config);
+            }
+
+            function buildSummary() {
+                const nat1 = $('nationality').value;
+                const nat2 = $('secondNationality').value;
+                const areaOpt = $('area').selectedOptions[0];
+                const deptOpt = $('department').selectedOptions[0];
+                const number = normalizeNumber($('employeeNumber').value);
+                const numberChanged = currentEditingId && number !== normalizeNumber(originalEmployeeNumber);
+
+                const items = [
+                    ['Número de empleado', number, numberChanged ? `Antes: ${originalEmployeeNumber}` : ''],
+                    ['Nombre completo', $('fullName').value],
+                    ['Género', $('gender').value],
+                    ['Nacionalidad', [nat1, nat2].filter(Boolean).join(', ')],
+                    ['Fecha de nacimiento', $('birthDate').value],
+                    ['Puesto', $('position').value],
+                    ['Título del puesto', $('jobTitle').value],
+                    ['Área', $('area').value ? areaOpt?.textContent : ''],
+                    ['Departamento', $('department').value ? deptOpt?.textContent : ''],
+                    ['Fecha de ingreso', $('hireDate').value],
+                    ['Estado', STATUS_LABEL[$('employmentStatus').value]],
+                    ['Jefe directo', $('manager').value ? $('managerSearch').value : 'Sin jefe directo'],
+                    ['Teléfono', $('phone').value],
+                    ['Correo personal', $('personalEmail').value],
+                ];
+
+                $('summaryGrid').innerHTML = items.map(([label, value, note]) => `
+                    <div class="summary-item ${note ? 'is-changed' : ''}">
+                        <span>${label}</span>
+                        <strong>${escapeHtml(value || '—')}</strong>
+                        ${note ? `<small>${escapeHtml(note)}</small>` : ''}
+                    </div>`).join('');
+            }
+
+            /* ======================================================================
+               8. GUARDAR
+            ====================================================================== */
+            // Campo del formulario que corresponde a cada error del servidor
+            const SERVER_FIELD = {
+                employee_number: ['employeeNumber', 1],
+                first_name: ['firstName', 2],
+                first_surname: ['firstSurname', 2],
+                gender: ['gender', 2],
+                birth_date: ['birthDate', 2],
+                nationality: ['nationality', 2],
+                position: ['position', 3],
+                hire_date: ['hireDate', 3],
+                employment_status: ['employmentStatus', 3],
+                area_id: ['area', 3],
+                manager_id: ['managerSearch', 3],
+                personal_email: ['personalEmail', 4],
+            };
+
+            async function submitAlta() {
+                // Repaso final de todos los pasos antes de enviar
+                for (let step = 1; step < state.totalSteps; step++) {
+                    if (!validateStep(step)) {
+                        goToStep(step);
+                        validateStep(step);
+                        return;
+                    }
+                }
+
+                const btn = $('btnSubmitAlta');
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
+
+                const formData = new FormData($('formAlta'));
+                formData.set('employee_number', normalizeNumber($('employeeNumber').value));
+                // Un select deshabilitado no se envía: si el área no tiene departamentos, se manda vacío
+                if ($('department').disabled) formData.set('department_id', '');
+                if (currentEditingId) formData.append('_method', 'PUT');
+
+                try {
+                    const response = await fetch(currentEditingId ? URLS.update(currentEditingId) : URLS.store, {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': getCsrfToken(), 'Accept': 'application/json' },
+                        body: formData,
+                    });
+                    const result = await response.json().catch(() => ({}));
+
+                    if (response.status === 422 && result.errors) {
+                        let firstStep = null;
+                        Object.entries(result.errors).forEach(([key, messages]) => {
+                            const target = SERVER_FIELD[key];
+                            if (!target) return;
+                            setFieldError($(target[0]), messages[0]);
+                            firstStep = firstStep === null ? target[1] : Math.min(firstStep, target[1]);
+                        });
+                        if (result.errors.photo) firstStep = 1; // la foto está en el paso 1
+                        if (firstStep !== null) goToStep(firstStep);
+
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Revisa los datos',
+                            html: Object.values(result.errors).flat().map(escapeHtml).join('<br>'),
+                            confirmButtonColor: THEME_DARK,
+                        });
+                        return;
+                    }
+
+                    if (!response.ok || result.success === false) {
+                        throw new Error(result.message || 'No se pudo guardar. Intenta de nuevo.');
+                    }
+
+                    const wasEditing = Boolean(currentEditingId);
+                    closeModal();
+                    await reloadEmployees();
+                    toast('success', wasEditing ? 'Cambios guardados' : 'Empleado registrado');
+                } catch (error) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'No se pudo guardar',
+                        text: error.message,
+                        confirmButtonColor: THEME_DARK,
+                    });
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                }
+            }
+
+            function resetSearchModes() {
+                [['btnNewPosition', 'position', 'Buscar puesto...'], ['btnNewJobTitle', 'jobTitle', 'Buscar título...']]
+                .forEach(([btnId, inputId, placeholder]) => {
+                    const btn = $(btnId);
+                    btn.classList.remove('active-mode');
+                    btn.setAttribute('aria-pressed', 'false');
+                    if (btn.dataset.titleSearch) btn.title = btn.dataset.titleSearch;
+                    $(inputId).placeholder = placeholder;
+                });
+            }
+
+            function resetForm() {
+                $('formAlta').reset();
+                resetSearchModes();
+
+                $('fullName').value = '';
+                $('photoPreview').innerHTML = '<i class="fas fa-user"></i>';
+                $('btnRemovePhoto').hidden = true;
+                $('photoInput').value = '';
+                fillDepartments('');
+                $('manager').value = '';
+                $('managerSearch').value = '';
+                ['positionList', 'jobTitleList', 'managerList'].forEach((id) => { $(id).hidden = true; });
+
+                renderNationalityOptions('');
+                document.querySelectorAll('#formAlta .field-group.invalid').forEach((group) => {
+                    group.classList.remove('invalid');
+                });
+
+                if ($('birthDate')._flatpickr) $('birthDate')._flatpickr.clear();
+                if ($('hireDate')._flatpickr) $('hireDate')._flatpickr.clear();
+            }
+
+            /* ======================================================================
+               9. EVENTOS
+            ====================================================================== */
+            function setStatusFilter(value) {
+                state.filterStatus = value;
+                state.page = 1;
+                $('filterStatus').value = value;
+                renderTable();
+            }
+
+            function clearFilters() {
+                state.search = '';
+                state.filterArea = '';
+                $('searchInput').value = '';
+                $('filterArea').value = '';
+                $('btnClearSearch').hidden = true;
+                setStatusFilter('');
+            }
+
+            function bindEvents() {
+                let searchTimer;
+                $('searchInput').addEventListener('input', (e) => {
+                    $('btnClearSearch').hidden = !e.target.value;
+                    clearTimeout(searchTimer);
+                    searchTimer = setTimeout(() => {
+                        state.search = searchKey(e.target.value.trim());
+                        state.page = 1;
+                        renderTable();
+                    }, 150);
+                });
+                $('btnClearSearch').addEventListener('click', () => {
+                    $('searchInput').value = '';
+                    $('btnClearSearch').hidden = true;
+                    state.search = '';
+                    state.page = 1;
+                    renderTable();
+                    $('searchInput').focus();
+                });
+                $('filterArea').addEventListener('change', (e) => {
+                    state.filterArea = e.target.value;
+                    state.page = 1;
+                    renderTable();
+                });
+                $('filterStatus').addEventListener('change', (e) => setStatusFilter(e.target.value));
+                document.querySelectorAll('.stat-tile').forEach((tile) => {
+                    tile.addEventListener('click', () => setStatusFilter(tile.dataset.status));
+                });
+                $('perPageSelect').addEventListener('change', (e) => {
+                    state.perPage = Number(e.target.value);
+                    state.page = 1;
+                    renderTable();
+                });
+                $('btnClearFilters').addEventListener('click', clearFilters);
+
+                // Modales
+                $('btnNuevaAlta').addEventListener('click', openModal);
+                $('btnCloseModal').addEventListener('click', confirmClose);
+                $('btnCancelAlta').addEventListener('click', confirmClose);
+                $('altaModalOverlay').addEventListener('click', (e) => {
+                    if (e.target.id === 'altaModalOverlay') confirmClose();
+                });
+
+                $('btnCloseViewModal').addEventListener('click', closeViewModal);
+                $('btnCloseViewBtn').addEventListener('click', closeViewModal);
+                $('viewModalOverlay').addEventListener('click', (e) => {
+                    if (e.target.id === 'viewModalOverlay') closeViewModal();
+                });
+
+                document.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Escape' || document.querySelector('.swal2-container')) return;
+                    if (!$('viewModalOverlay').hidden) closeViewModal();
+                    else if (!$('altaModalOverlay').hidden) confirmClose();
+                });
+
+                // Asistente
+                $('btnNextStep').addEventListener('click', () => {
+                    if (validateStep(state.currentStep) && state.currentStep < state.totalSteps) {
+                        goToStep(state.currentStep + 1);
+                    }
+                });
+                $('btnPrevStep').addEventListener('click', () => {
+                    if (state.currentStep > 1) goToStep(state.currentStep - 1);
+                });
+                $('btnSubmitAlta').addEventListener('click', submitAlta);
+
+                // Enter en un campo = "Siguiente" (no envía el formulario)
+                $('formAlta').addEventListener('submit', (e) => e.preventDefault());
+                $('formAlta').addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' || e.target.tagName === 'TEXTAREA') return;
+                    e.preventDefault();
+                    if (state.currentStep < state.totalSteps) $('btnNextStep').click();
+                });
+
+                // Número de empleado: se revisa al salir del campo
+                $('employeeNumber').addEventListener('input', () => clearFieldError($('employeeNumber')));
+                $('employeeNumber').addEventListener('blur', () => {
+                    if ($('employeeNumber').value.trim()) checkEmployeeNumber();
+                });
+
+                // Quitar el error en cuanto el campo se llena
+                $('formAlta').addEventListener('input', (e) => {
+                    if (e.target.matches('[required]') && String(e.target.value).trim()) clearFieldError(e.target);
+                });
+                $('formAlta').addEventListener('change', (e) => {
+                    if (e.target.matches('[required]') && String(e.target.value).trim()) clearFieldError(e.target);
+                });
+
+                ['firstName', 'secondName', 'firstSurname', 'secondSurname'].forEach((id) => {
+                    $(id).addEventListener('input', updateFullName);
+                });
+                $('gender').addEventListener('change', (e) => renderNationalityOptions(e.target.value));
+                $('area').addEventListener('change', (e) => fillDepartments(e.target.value));
+
+                bindManagerAutocomplete();
+                bindPhotoUpload();
+                bindTextAutocomplete('position', 'positionList', () => positionList, 'btnNewPosition',
+                    'Buscar puesto...', 'Escribe el puesto nuevo...');
+                bindTextAutocomplete('jobTitle', 'jobTitleList', () => jobTitleList, 'btnNewJobTitle',
+                    'Buscar título...', 'Escribe el título nuevo...');
+            }
+
+            /* ======================================================================
+               10. INICIO
+            ====================================================================== */
+            async function init() {
+                initDatePickers();
+                renderNationalityOptions('');
+                bindEvents();
+                await loadInitialData();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+@endpush

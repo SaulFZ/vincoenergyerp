@@ -1,62 +1,34 @@
-<!DOCTYPE html>
-<html lang="es">
+{{-- resources/views/modules/rh/orgmanagement/index.blade.php --}}
+@extends('components.layouts.module')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Vinco Energy - Employee Management</title>
-    <link rel="shortcut icon" href="{{ asset('favicon.png') }}" type="image/x-icon">
+@php
+    $moduleTitle = 'VesCore - Empleados';
+    $moduleBase = 'rh/orgmanagement';
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
-    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    // Colores del módulo (mismos nombres que el :root de module.css)
+    // Base: la paleta que ya tenía el módulo (teal/pizarra de index.css)
+    $moduleTheme = [
+        // ── TONOS PRINCIPALES (azul acero, a partir de #35506b) ──
+        'primary-darker' => '#283d52',
+        'primary-dark' => '#35506b',
+        'primary-mid' => '#4f6d8a',
+        'primary-light' => '#edf4ff',
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+        // ── TONOS SECUNDARIOS / NEUTROS (pizarra) ──
+        'secondary-dark' => '#334155',
+        'secondary-medium' => '#64748b',
+        'secondary-light' => '#94a3b8',
+        'secondary-lighter' => '#cbd5e1',
 
-    <link href="{{ asset('assets/css/rh/orgmanagement/index.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/rh/orgmanagement/employees.css') }}" rel="stylesheet">
+        // ── SUPERFICIES ──
+        'surface' => '#ffffff',
+        'surface-alt' => '#f5f7fa',
+        'surface-muted' => '#eef2f7',
+        'surface-dark' => '#283d52',   // header (nav) = primary-darker
+    ];
 
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    @stack('styles')
-</head>
-
-<body>
-    <header class="header-main">
-        <div class="logo-container">
-            <div class="logo-wrapper">
-                <div class="logo-img">
-                    <img src="{{ asset('assets/img/logovinco1.png') }}" alt="Vinco Energy">
-                </div>
-            </div>
-        </div>
-
-        <nav class="nav-main">
-            <a href="#" class="nav-link active" data-route="">
-                <i class="fas fa-user-plus"></i> Altas Empleados
-            </a>
-
-
-        </nav>
-
-        @include('components.layouts._user-profile')
-    </header>
-
-    <main class="main-container" id="main-content">
-        @yield('content')
-    </main>
-
-    <footer class="footer-main">
-        <p>
-            Vinco Energy © <span id="current-year"></span> | Todos los derechos reservados
-        </p>
-    </footer>
-
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="{{ asset('assets/js/rh/altas/index.js') }}"></script>
-    <script src="{{ asset('assets/js/sessionTimer.js') }}"></script>
-    @stack('scripts')
-</body>
-</html>
+    // Links del nav: route es relativo a $moduleBase
+    $moduleNav = [
+        ['route' => '', 'label' => 'Altas Empleados', 'icon' => 'fa-user-plus', 'default' => true],
+    ];
+@endphp
