@@ -756,7 +756,7 @@ Route::middleware('throttle:30,1')->group(function () {
             Route::get('/program', 'index')
                 ->name('operations.fleet.index');
 
-            // 3. Parámetros de mantenimiento por unidad
+            // 3. Parámetros de Mtt (por unidad / cabina)
             Route::get('/parameters', 'parameters')
                 ->name('operations.fleet.parameters');
         });
@@ -806,6 +806,7 @@ Route::middleware('throttle:30,1')->group(function () {
                 // });
             });
 });
+
 
 
 
@@ -874,11 +875,13 @@ Route::prefix('laboratory')
 
                         Route::post('/categories', 'storeCategory')->name('categories.store');
                         Route::post('/categories/{category}', 'updateCategory')->name('categories.update');
+                        Route::delete('/categories/{category}', 'destroyCategory')->name('categories.destroy');
 
                         Route::post('/tools', 'storeTool')->name('tools.store');
                         Route::post('/tools/{tool}', 'updateTool')->name('tools.update');       // POST: lleva el manual
                         Route::get('/tools/{tool}/manual', 'manual')->name('tools.manual');
                         Route::get('/tools/{tool}/spec', 'spec')->name('tools.spec');
+                        Route::delete('/tools/{tool}', 'destroyTool')->name('tools.destroy');
                         Route::post('/tools/{tool}/location', 'updateLocation')->name('tools.location');
 
                         Route::post('/tools/{tool}/certificates', 'storeCertificate')->name('certificates.store');
@@ -898,9 +901,4 @@ Route::prefix('laboratory')
                     Route::get('/reports/data', 'data')->name('laboratory.toolroom.reports.data');
                 });
             });
-    });
-
-
-
-});
-
+    });    });

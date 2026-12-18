@@ -166,10 +166,10 @@
             window.Swal.fire({
                 toast: true,
                 position: 'top-end',
-                icon: type === 'error' ? 'error' : 'success',
+                icon: ['error', 'warning', 'info'].includes(type) ? type : 'success',
                 title: message,
                 showConfirmButton: false,
-                timer: type === 'error' ? 4200 : 3000,
+                timer: type === 'success' ? 3000 : 4200,
                 timerProgressBar: true,
                 didOpen: (el) => {
                     el.addEventListener('mouseenter', window.Swal.stopTimer);
@@ -1088,8 +1088,13 @@
             return `
                 <a class="cat-tile" data-key="c${category.id}" href="?category=${category.id}" data-category-id="${category.id}"
                    data-search="${viaTools ? escapeHtml(state.search) : ''}">
-                    ${can.catalog ? `<span class="cat-tile-edit" role="button" tabindex="0" data-edit-category="${category.id}" title="Editar categoría">
-                        <i class="fas fa-pen"></i>
+                    ${can.catalog ? `<span class="cat-tile-actions">
+                        <span class="cat-tile-edit" role="button" tabindex="0" data-edit-category="${category.id}" title="Editar categoría">
+                            <i class="fas fa-pen"></i>
+                        </span>
+                        <span role="button" tabindex="0" ${trashAttrs(categoryDeleteLock(category), 'Eliminar categoría')} data-delete-category="${category.id}">
+                            <i class="fas fa-trash-can"></i>
+                        </span>
                     </span>` : ''}
                     <div class="cat-card-head">
                         <span class="cat-card-icon"><i class="fas ${categoryIcon(category)}"></i></span>
@@ -1143,6 +1148,9 @@
                 <td class="cat-chevron">
                     ${can.catalog ? `<button type="button" class="cat-icon-btn cat-category-edit" data-edit-category="${category.id}" title="Editar categoría">
                         <i class="fas fa-pen"></i>
+                    </button>
+                    <button type="button" ${trashAttrs(categoryDeleteLock(category), 'Eliminar categoría')} data-delete-category="${category.id}">
+                        <i class="fas fa-trash-can"></i>
                     </button>` : ''}
                     <i class="fas fa-chevron-right"></i>
                 </td>
@@ -1225,6 +1233,9 @@
                     </button>
                     ${can.catalog ? `<button type="button" class="cat-icon-btn" data-action="edit" title="Editar equipo">
                         <i class="fas fa-pen"></i>
+                    </button>
+                    <button type="button" ${trashAttrs(toolDeleteLock(tool), 'Eliminar equipo')} data-action="delete">
+                        <i class="fas fa-trash-can"></i>
                     </button>` : ''}
                 </td>
             </tr>`;
@@ -2061,6 +2072,7 @@
         const p = tool?.params ?? EMPTY_PARAMS;
         state.editingToolId = tool ? tool.id : null;
 
+
         els.toolForm.reset();
         manualDrop.reset();
         specDrop.reset();
@@ -2287,6 +2299,80 @@
     }
 
     /** Abre el modal de categoría: vacío para crear, lleno para editar */
+    // ── Eliminar equipo / categoría ────────────────────────
+    // Motivo por el que NO se puede eliminar (null = sí se puede)
+    function toolDeleteLock(tool) {
+        if (tool.repair) return 'Tiene solicitudes de mantenimiento: no se puede eliminar. Si ya no se usa, márcalo como Dado de baja.';
+        if (['En uso', 'En operación'].includes(tool.status)) return 'Está En uso o En operación: quítalo primero de su unidad o servicio.';
+        return null;
+    }
+
+    function categoryDeleteLock(category) {
+        const count = tools.filter((t) => t.categoryId === category.id).length;
+        return count ? `Tiene ${count} equipo(s): solo se puede eliminar cuando está vacía.` : null;
+    }
+
+    const trashAttrs = (lock, label) => `class="cat-icon-btn cat-delete-btn${lock ? ' is-locked' : ''}" aria-disabled="${lock ? 'true' : 'false'}" title="${escapeHtml(lock || label)}"`;
+
+    async function deleteTool(id, button) {
+        const tool = toolById(id);
+        if (!tool) return;
+        const lock = toolDeleteLock(tool);
+        if (lock) { toast(lock, 'warning'); return; }
+        const docs = [tool.manual && 'manual', tool.spec && 'especificaciones', tool.certificates.length && `${tool.certificates.length} certificado(s)`].filter(Boolean);
+        const ok = await confirmAction({
+            title: '¿Eliminar este equipo?',
+            html: `<b>${escapeHtml(tool.name)}</b> S/N ${escapeHtml(tool.serial)} se borrará del inventario${docs.length ? `, junto con su ${docs.join(', ')}` : ''}.<br><br>
+                   <b>Una vez eliminado no se podrá deshacer.</b><br>Úsalo solo para equipos capturados por error; si ya no se usa, márcalo como <b>Dado de baja</b>.`,
+            confirmText: 'Sí, eliminar',
+            icon: 'warning',
+            danger: true,
+        });
+        if (!ok) return;
+        await withBusy(button, async () => {
+            try {
+                const res = await api(urlFor(urls.toolsDestroyUrl, tool.id), { method: 'DELETE' });
+                await reload();
+                if (state.drawerToolId === tool.id) closeDrawer();
+                refreshScreen();
+                notify('Equipo eliminado', res.message);
+            } catch (error) {
+                toast(error.message, 'error');
+            }
+        }, '');
+    }
+
+    async function deleteCategory(id, button) {
+        const category = categoryById(id);
+        if (!category) return;
+        const lock = categoryDeleteLock(category);
+        if (lock) { toast(lock, 'warning'); return; }
+        const ok = await confirmAction({
+            title: '¿Eliminar esta categoría?',
+            html: `<b>${escapeHtml(category.name)}</b> se borrará (no tiene equipos).<br><br><b>Una vez eliminada no se podrá deshacer.</b>`,
+            confirmText: 'Sí, eliminar',
+            icon: 'warning',
+            danger: true,
+        });
+        if (!ok) return;
+        await withBusy(button, async () => {
+            try {
+                const res = await api(urlFor(urls.categoriesDestroyUrl, category.id), { method: 'DELETE' });
+                await reload();
+                // Si estaba dentro de esa categoría, regresa a la lista
+                if (state.categoryId === category.id) {
+                    history.pushState(null, '', window.location.pathname);
+                    showCategories();
+                } else {
+                    renderCategories();
+                }
+                notify('Categoría eliminada', res.message);
+            } catch (error) {
+                toast(error.message, 'error');
+            }
+        }, '');
+    }
+
     function openCategoryModal(categoryId = null) {
         const category = categoryId ? categoryById(categoryId) : null;
         state.editingCategoryId = category ? category.id : null;
@@ -2347,6 +2433,12 @@
     // ======================================================
     // Clic en una categoría (cuadros o lista): cambia de pantalla sin recargar
     els.grid.addEventListener('click', (event) => {
+        const del = event.target.closest('[data-delete-category]');
+        if (del) {
+            event.preventDefault();   // está dentro del cuadro (que es un enlace)
+            if (can.catalog) deleteCategory(Number(del.dataset.deleteCategory), del);
+            return;
+        }
         const edit = event.target.closest('[data-edit-category]');
         if (edit) {
             event.preventDefault();   // el lápiz está dentro del cuadro (que es un enlace)
@@ -2358,6 +2450,11 @@
     });
 
     els.listBody.addEventListener('click', (event) => {
+        const del = event.target.closest('[data-delete-category]');
+        if (del) {
+            if (can.catalog) deleteCategory(Number(del.dataset.deleteCategory), del);
+            return;
+        }
         const edit = event.target.closest('[data-edit-category]');
         if (edit) {
             if (can.catalog) openCategoryModal(Number(edit.dataset.editCategory));
@@ -2434,12 +2531,14 @@
         const action = event.target.closest('[data-action]')?.dataset.action;
 
         if (action === 'edit' && can.catalog) openToolModal(id);
+        if (action === 'delete' && can.catalog) deleteTool(id, event.target.closest('[data-action]'));
         else openDrawer(id);
     });
 
     // Los botones con permiso pueden no existir (el Blade no los pinta): por eso el ?.
     els.btnNew?.addEventListener('click', () => openCategoryModal());
     els.btnEditCategory?.addEventListener('click', () => openCategoryModal(state.categoryId));
+
 
     els.btnNewTool?.addEventListener('click', () => openToolModal());
     els.toolStatus.addEventListener('change', () => syncOutFields());

@@ -3204,16 +3204,18 @@
     position: relative;
 }
 
-.cat-tile-edit {
+.cat-tile-actions {
     position: absolute;
     top: 10px;
     right: 10px;
     z-index: 1;
+    display: flex;
+    gap: 6px;
 }
 
 /* El nombre del cuadro no se encima con el lápiz */
 .cat-tile .cat-card-head {
-    padding-right: 34px;
+    padding-right: 68px;
 }
 
 /* ── Especificaciones (PDF) ─────────────────────────────────── */
@@ -3287,4 +3289,51 @@
 
 .cat-dropzone.is-existing .cat-dropzone-file-info small {
     color: var(--secondary-medium);
+}
+
+
+/* ── Eliminar (bote rojo junto al lápiz, en filas y cuadros) ── */
+.cat-delete-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid #e3b4ae;
+    border-radius: 6px;
+    background-color: #fff5f4;
+    font-size: 0.75rem;
+    color: #b03a2e;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.cat-delete-btn i {
+    color: inherit;
+}
+
+.cat-delete-btn:hover:not(.is-locked) {
+    border-color: #c0392b;
+    background-color: #c0392b;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.cat-delete-btn:focus-visible {
+    outline: 2px solid #e3b4ae;
+    outline-offset: 2px;
+}
+
+/* No se puede eliminar: se ve apagado y al hacer clic explica por qué */
+.cat-delete-btn.is-locked {
+    border-color: var(--surface-muted);
+    background-color: transparent;
+    color: #b8bec4;
+    cursor: help;
+}
+
+.cat-category-row .cat-delete-btn {
+    margin-right: 8px;
 }

@@ -127,6 +127,24 @@ class ToolCatalogController extends Controller
         ]);
     }
 
+    /** Elimina una categoría vacía (sin equipos). Con equipos no se puede: primero se mueven o eliminan. */
+    public function destroyCategory(ToolCategory $category): JsonResponse
+    {
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
+
+        $count = $category->tools()->count();
+        if ($count) {
+            throw ValidationException::withMessages([
+                'category' => "La categoría tiene {$count} equipo(s): solo se puede eliminar cuando está vacía.",
+            ]);
+        }
+
+        $name = $category->name;
+        $category->delete();
+
+        return response()->json(['message' => "Categoría {$name} eliminada"]);
+    }
+
     // ======================================================
     // EQUIPOS
     // ======================================================
@@ -305,6 +323,43 @@ class ToolCatalogController extends Controller
         ]);
 
         ToolRoomFiles::delete($previous);
+    }
+
+    /**
+     * Elimina un equipo capturado por error, con sus certificados y documentos (PDF).
+     * Si ya tiene solicitudes de mantenimiento NO se elimina (se perdería su historial):
+     * en ese caso se marca como "Dado de baja".
+     */
+    public function destroyTool(Tool $tool): JsonResponse
+    {
+        abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
+
+        $requests = $tool->maintenances()->count();
+        if ($requests) {
+            throw ValidationException::withMessages([
+                'tool' => "Tiene {$requests} solicitud(es) de mantenimiento en su historial y no se puede eliminar. Si ya no se usa, márcalo como Dado de baja.",
+            ]);
+        }
+        if (in_array($tool->status, [Tool::STATUS_IN_USE, Tool::STATUS_IN_OPERATION], true)) {
+            throw ValidationException::withMessages([
+                'tool' => 'Está En uso o En operación: quítalo primero de su unidad o servicio.',
+            ]);
+        }
+
+        $files = array_filter(array_merge(
+            [$tool->manual_path, $tool->spec_path],
+            $tool->certificates()->pluck('file_path')->all(),
+        ));
+        $label = "{$tool->name} S/N {$tool->serial}";
+
+        // Los certificados y avisos del equipo se borran en cascada (llaves foráneas)
+        DB::transaction(fn () => $tool->delete());
+
+        foreach ($files as $path) {
+            ToolRoomFiles::delete($path);
+        }
+
+        return response()->json(['message' => "Equipo {$label} eliminado"]);
     }
 
     /** Borra el manual o las especificaciones de un equipo ($type = manual | spec) */

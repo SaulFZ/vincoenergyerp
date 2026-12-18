@@ -11,6 +11,8 @@
      data-data-url="{{ route('laboratory.toolroom.catalog.data') }}"
      data-categories-store-url="{{ route('laboratory.toolroom.catalog.categories.store') }}"
      data-categories-update-url="{{ route('laboratory.toolroom.catalog.categories.update', '__ID__') }}"
+     data-categories-destroy-url="{{ route('laboratory.toolroom.catalog.categories.destroy', '__ID__') }}"
+     data-tools-destroy-url="{{ route('laboratory.toolroom.catalog.tools.destroy', '__ID__') }}"
      data-tools-store-url="{{ route('laboratory.toolroom.catalog.tools.store') }}"
      data-tools-update-url="{{ route('laboratory.toolroom.catalog.tools.update', '__ID__') }}"
      data-location-url="{{ route('laboratory.toolroom.catalog.tools.location', '__ID__') }}"
