@@ -45,21 +45,23 @@
     /* ─── ESTADÍSTICAS ────────────────────────────────────────────────── */
     .stats-row {
         display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 12px;
-        padding: 4px 0 16px;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 10px;
+        padding: 4px 0 14px;
     }
 
     .stat-card {
         background: var(--surface);
         border: 1px solid var(--surface-muted);
-        border-radius: 16px;
-        padding: 16px 14px;
+        border-radius: 14px;
+        padding: 12px 14px;
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 8px;
-        min-height: 80px;
+        min-height: 72px;
+        text-align: left;
+        font-family: inherit;
         box-shadow: 0 4px 6px -1px rgba(38, 54, 64, 0.02);
         transition: transform .3s ease, box-shadow .3s ease;
         position: relative;
@@ -78,13 +80,32 @@
         opacity: 0.85;
     }
 
-    .stat-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 12px 24px -8px rgba(38, 54, 64, 0.08);
+    /* Las tarjetas filtran la tabla solo si el usuario puede ver los filtros */
+    .stat-card:not(:disabled) {
+        cursor: pointer;
     }
 
-    .stat-card:hover::before {
+    .stat-card:not(:disabled):hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 24px -8px rgba(38, 54, 64, 0.12);
+    }
+
+    .stat-card:not(:disabled):hover::before {
         opacity: 1;
+    }
+
+    .stat-card.on {
+        border-color: var(--primary-dark);
+        box-shadow: 0 0 0 2px var(--primary-dark);
+    }
+
+    .stat-card:focus-visible,
+    .btn:focus-visible,
+    .pager-btn:focus-visible,
+    .status-btn:focus-visible,
+    .tbl-actions button:focus-visible {
+        outline: 2px solid var(--primary-dark);
+        outline-offset: 2px;
     }
 
     .stat-card.c-main {
@@ -96,6 +117,12 @@
         display: none;
     }
 
+    .stat-card.c-new::before {
+        background: var(--s-new-border);
+    }
+    .stat-card.c-open::before {
+        background: var(--s-open-border);
+    }
     .stat-card.c-wait::before {
         background: var(--s-wait-border);
     }
@@ -116,10 +143,10 @@
     }
 
     .stat-label {
-        font-size: .6rem;
+        font-size: .68rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: .08em;
+        letter-spacing: .04em;
         color: var(--secondary-medium);
     }
 
@@ -128,7 +155,7 @@
     }
 
     .stat-value {
-        font-size: 1.8rem;
+        font-size: 1.6rem;
         font-weight: 700;
         color: var(--primary-darker);
         line-height: 1;
@@ -140,29 +167,37 @@
     }
 
     .stat-sub {
-        font-size: .65rem;
-        color: var(--secondary-light);
+        font-size: .7rem;
+        color: var(--secondary-medium);
         font-weight: 500;
     }
 
     .c-main .stat-sub {
-        color: rgba(255, 255, 255, .5);
+        color: rgba(255, 255, 255, .7);
     }
 
     .stat-icon {
-        width: 42px;
-        height: 42px;
-        border-radius: 12px;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.1rem;
+        font-size: 1rem;
         flex-shrink: 0;
     }
 
     .c-main .stat-icon {
         background: rgba(255, 255, 255, .1);
         color: var(--surface);
+    }
+    .c-new .stat-icon {
+        background: var(--s-new-bg);
+        color: var(--s-new-text);
+    }
+    .c-open .stat-icon {
+        background: var(--s-open-bg);
+        color: var(--s-open-text);
     }
     .c-wait .stat-icon {
         background: var(--s-wait-bg);
@@ -189,7 +224,6 @@
         border: 1px solid var(--surface-muted);
         box-shadow: 0 4px 6px -1px rgba(38, 54, 64, 0.02);
         width: 100%;
-        overflow-x: auto;
     }
 
     .table-controls {
@@ -269,7 +303,8 @@
         color: var(--surface);
         padding: 10px 14px;
         text-align: left;
-        font-size: .65rem;
+        white-space: nowrap;
+        font-size: .7rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .06em;
@@ -299,9 +334,25 @@
         border-bottom: none;
     }
 
+    .main-table .col-asunto {
+        min-width: 200px;
+        overflow-wrap: anywhere;
+    }
+
+    .main-table .row-msg {
+        text-align: center;
+        padding: 28px 14px;
+        color: var(--secondary-medium);
+    }
+
+    .main-table .row-msg .btn {
+        margin-left: 8px;
+    }
+
     .tk-num, .tk-folio {
         font-family: 'IBM Plex Mono', monospace;
         font-size: .8rem;
+        white-space: nowrap;
     }
 
     .tk-num {
@@ -324,9 +375,9 @@
         }
     }
 
-    .main-table tbody tr {
-        animation: rowIn .4s cubic-bezier(.16, 1, .3, 1) forwards;
-        opacity: 0;
+    /* Solo en la primera carga: si se anima en cada tecla del buscador, parpadea */
+    .main-table tbody.animar tr {
+        animation: rowIn .4s cubic-bezier(.16, 1, .3, 1) both;
     }
 
     /* ─── STATUS TAGS ─────────────────────────────────────────────────── */
@@ -336,7 +387,7 @@
         gap: 4px;
         padding: 4px 8px;
         border-radius: 6px;
-        font-size: .6rem;
+        font-size: .68rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .05em;
@@ -409,9 +460,10 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 6px;
+        padding: 3px 7px;
         border-radius: 5px;
-        font-size: .6rem;
+        white-space: nowrap;
+        font-size: .68rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .05em;
@@ -460,7 +512,7 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        font-size: .65rem;
+        font-size: .7rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .05em;
@@ -606,6 +658,11 @@
     }
 
     /* ─── MODALES FLOTANTES REDISEÑADOS ───────────────────────────────── */
+    /* SweetAlert usa z-index 1060: sin esto las alertas salen detrás del modal */
+    .swal2-container {
+        z-index: 3000;
+    }
+
     .modal-overlay {
         position: fixed;
         inset: 0;
@@ -683,6 +740,7 @@
     .modal-body {
         padding: 16px;
         overflow-y: auto;
+        overscroll-behavior: contain;
         background: var(--surface);
         flex-grow: 1;
         position: relative;
@@ -785,7 +843,7 @@
     }
 
     .meta-lbl {
-        font-size: .6rem;
+        font-size: .68rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .05em;
@@ -813,7 +871,7 @@
     }
 
     .status-bar-label {
-        font-size: .65rem;
+        font-size: .7rem;
         font-weight: 700;
         color: var(--primary-mid);
         text-transform: uppercase;
@@ -830,7 +888,7 @@
         flex: 1;
         min-width: 65px;
         padding: 8px 10px;
-        font-size: .65rem;
+        font-size: .7rem;
         font-weight: 700;
         text-transform: uppercase;
         border-radius: 8px;
@@ -873,6 +931,11 @@
         box-shadow: 0 3px 6px rgba(185, 28, 28, .15);
     }
 
+    .btn-save {
+        margin-left: 20px;
+        padding: 12px 24px;
+    }
+
     /* ─── BOTONES GENERALES ───────────────────────────────────────────── */
     .btn {
         padding: 8px 16px;
@@ -913,9 +976,8 @@
 
     .tbl-actions {
         display: flex;
-        gap: 4px;
+        gap: 6px;
         justify-content: center;
-        flex-wrap: wrap;
     }
 
     .tbl-actions button {
@@ -972,18 +1034,23 @@
     }
 
     /* ─── BLOQUE DE COMENTARIO ────────────────────────────────────────── */
+    /* Siempre visible al atender; ámbar o rojo cuando es obligatorio */
     .comment-block {
-        background: #fffbeb;
-        border: 1px solid var(--s-pend-border);
+        background: var(--primary-light);
+        border: 1px solid var(--secondary-lighter);
         border-radius: 10px;
         padding: 12px 14px;
         margin-top: 8px;
+        transition: background .2s, border-color .2s;
+    }
+
+    .modal-overlay.mode-view .comment-block {
         display: none;
     }
 
-    .comment-block.show {
-        display: block;
-        animation: slideDown .3s ease;
+    .comment-block.required {
+        background: #fffbeb;
+        border-color: var(--s-pend-border);
     }
 
     .comment-block.danger {
@@ -997,17 +1064,6 @@
     .comment-block.danger .ctrl {
         border-color: #fca5a5;
         background: var(--surface);
-    }
-
-    @keyframes slideDown {
-        from {
-            opacity: 0;
-            transform: translateY(-10px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
     }
 
     /* ─── TIMELINE ────────────────────────────────────────────────────── */
@@ -1046,7 +1102,7 @@
     }
 
     .tl-date {
-        font-size: .6rem;
+        font-size: .7rem;
         color: var(--secondary-medium);
         font-weight: 700;
         margin-bottom: 2px;
@@ -1065,7 +1121,7 @@
     }
 
     .tl-badge {
-        font-size: .55rem;
+        font-size: .65rem;
         padding: 2px 6px;
         border-radius: 4px;
         background: var(--surface-muted);
@@ -1082,6 +1138,8 @@
         border-radius: 8px;
         border: 1px solid var(--surface-muted);
         line-height: 1.5;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
         box-shadow: 0 1px 2px rgba(38, 54, 64, 0.02);
     }
 
@@ -1199,421 +1257,9 @@
         cursor: not-allowed;
     }
 
-    /* ════════════════════════════════════════════════════════════════════ */
-    /*  RESPONSIVE ULTRA - MÓVILES, TABLETS Y PANTALLAS PEQUEÑAS        */
-    /* ════════════════════════════════════════════════════════════════════ */
+    /* ─── RESPONSIVE ──────────────────────────────────────────────────── */
 
-    /* ─── MÓVILES PEQUEÑOS (hasta 380px) ─────────────────────────────── */
-    @media (max-width: 380px) {
-        .content.active {
-            padding: 4px;
-        }
-
-        .stats-row {
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-            padding: 2px 0 8px;
-        }
-
-        .stat-card {
-            padding: 10px 8px;
-            min-height: 60px;
-            border-radius: 10px;
-        }
-
-        .stat-value {
-            font-size: 1.2rem;
-        }
-
-        .stat-icon {
-            width: 32px;
-            height: 32px;
-            font-size: .85rem;
-            border-radius: 8px;
-        }
-
-        .stat-label {
-            font-size: .5rem;
-        }
-
-        .stat-sub {
-            font-size: .55rem;
-        }
-
-        .data-section {
-            padding: 8px;
-            border-radius: 10px;
-        }
-
-        .table-controls {
-            flex-direction: column;
-            gap: 6px;
-            align-items: stretch;
-            margin-bottom: 10px;
-        }
-
-        .search-wrap {
-            min-width: auto;
-            width: 100%;
-        }
-
-        .search-wrap input {
-            padding: 6px 10px 6px 30px;
-            font-size: .75rem;
-        }
-
-        select.f-sel {
-            width: 100%;
-            padding: 6px 10px;
-            font-size: .7rem;
-        }
-
-        .main-table th,
-        .main-table td {
-            padding: 6px 8px;
-            font-size: .65rem;
-        }
-
-        .main-table {
-            min-width: 400px;
-        }
-
-        .tk-num, .tk-folio {
-            font-size: .65rem;
-        }
-
-        .stag, .ptag {
-            font-size: .55rem;
-            padding: 2px 6px;
-        }
-
-        .tbl-actions button {
-            width: 24px;
-            height: 24px;
-            font-size: .6rem;
-        }
-
-        .btn {
-            padding: 6px 12px;
-            font-size: .7rem;
-        }
-
-        .modal-box {
-            max-width: 100%;
-            max-height: 98vh;
-            border-radius: 8px;
-        }
-
-        .modal-head {
-            padding: 10px 12px;
-        }
-
-        .modal-head h3 {
-            font-size: .85rem;
-        }
-
-        .modal-head .sub {
-            font-size: .6rem;
-        }
-
-        .modal-body {
-            padding: 10px;
-        }
-
-        .modal-foot {
-            padding: 10px 12px;
-        }
-
-        .meta-strip {
-            grid-template-columns: 1fr 1fr;
-            margin-bottom: 10px;
-        }
-
-        .meta-cell {
-            padding: 8px 10px;
-        }
-
-        .meta-val {
-            font-size: .7rem;
-        }
-
-        .form-row {
-            grid-template-columns: 1fr;
-            gap: 0;
-        }
-
-        .status-btn {
-            min-width: 50px;
-            padding: 6px 8px;
-            font-size: .55rem;
-        }
-
-        .pager-info {
-            font-size: .7rem;
-        }
-
-        .pager-btn {
-            width: 28px;
-            height: 28px;
-            font-size: .7rem;
-        }
-    }
-
-    /* ─── MÓVILES (381px - 480px) ─────────────────────────────────────── */
-    @media (min-width: 381px) and (max-width: 480px) {
-        .content.active {
-            padding: 6px;
-        }
-
-        .stats-row {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 8px;
-            padding: 2px 0 10px;
-        }
-
-        .stat-card {
-            padding: 12px 10px;
-            min-height: 70px;
-        }
-
-        .stat-value {
-            font-size: 1.4rem;
-        }
-
-        .stat-icon {
-            width: 36px;
-            height: 36px;
-            font-size: 1rem;
-        }
-
-        .table-controls {
-            flex-direction: column;
-            gap: 8px;
-            align-items: stretch;
-        }
-
-        .search-wrap {
-            min-width: auto;
-            width: 100%;
-        }
-
-        select.f-sel {
-            width: 100%;
-            padding: 8px 10px;
-            font-size: .75rem;
-        }
-
-        .data-section {
-            padding: 10px;
-        }
-
-        .main-table th,
-        .main-table td {
-            padding: 8px 10px;
-            font-size: .7rem;
-        }
-
-        .main-table {
-            min-width: 480px;
-        }
-
-        .tk-num, .tk-folio {
-            font-size: .7rem;
-        }
-
-        .tbl-actions button {
-            width: 28px;
-            height: 28px;
-            font-size: .7rem;
-        }
-
-        .modal-box {
-            max-width: 100%;
-            max-height: 95vh;
-            border-radius: 12px;
-        }
-
-        .modal-head {
-            padding: 12px 14px;
-        }
-
-        .modal-head h3 {
-            font-size: .9rem;
-        }
-
-        .modal-head .sub {
-            font-size: .65rem;
-        }
-
-        .modal-body {
-            padding: 12px;
-        }
-
-        .modal-foot {
-            padding: 12px 14px;
-            flex-direction: column;
-            align-items: stretch;
-        }
-
-        .meta-strip {
-            grid-template-columns: 1fr 1fr;
-        }
-
-        .meta-cell {
-            padding: 8px 10px;
-        }
-
-        .meta-val {
-            font-size: .75rem;
-        }
-
-        .ticket-split-view {
-            grid-template-columns: 1fr;
-            gap: 14px;
-        }
-
-        .ts-right {
-            max-height: 250px;
-            padding: 12px;
-        }
-
-        .form-row {
-            grid-template-columns: 1fr;
-            gap: 0;
-        }
-
-        .status-bar {
-            flex-wrap: wrap;
-        }
-
-        .status-btn {
-            flex: 1 1 auto;
-            min-width: 55px;
-            padding: 6px 8px;
-            font-size: .6rem;
-        }
-
-        .pager {
-            flex-direction: column;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .pager-info {
-            font-size: .7rem;
-            text-align: center;
-        }
-    }
-
-    /* ─── TABLETS (481px - 768px) ────────────────────────────────────── */
-    @media (min-width: 481px) and (max-width: 768px) {
-        .stats-row {
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-        }
-
-        .stat-card {
-            padding: 14px 12px;
-            min-height: 75px;
-        }
-
-        .stat-value {
-            font-size: 1.6rem;
-        }
-
-        .stat-icon {
-            width: 38px;
-            height: 38px;
-            font-size: 1.05rem;
-        }
-
-        .data-section {
-            padding: 14px;
-        }
-
-        .table-controls {
-            gap: 8px;
-        }
-
-        .search-wrap {
-            min-width: 140px;
-        }
-
-        select.f-sel {
-            font-size: .75rem;
-            padding: 6px 10px;
-        }
-
-        .main-table th,
-        .main-table td {
-            padding: 8px 10px;
-            font-size: .75rem;
-        }
-
-        .main-table {
-            min-width: 550px;
-        }
-
-        .ticket-split-view {
-            grid-template-columns: 1fr;
-            gap: 16px;
-        }
-
-        .ts-right {
-            max-height: 350px;
-            padding: 14px;
-        }
-
-        .meta-strip {
-            grid-template-columns: repeat(3, 1fr);
-        }
-
-        .modal-box {
-            max-width: 650px;
-        }
-
-        .status-btn {
-            min-width: 65px;
-            font-size: .65rem;
-        }
-    }
-
-    /* ─── PANTALLAS MEDIANAS (769px - 1024px) ────────────────────────── */
-    @media (min-width: 769px) and (max-width: 1024px) {
-        .stats-row {
-            grid-template-columns: repeat(5, 1fr);
-            gap: 10px;
-        }
-
-        .stat-card {
-            padding: 14px 12px;
-            min-height: 75px;
-        }
-
-        .stat-value {
-            font-size: 1.6rem;
-        }
-
-        .ticket-split-view {
-            grid-template-columns: 1fr 260px;
-            gap: 18px;
-        }
-
-        .ts-right {
-            max-height: 400px;
-            padding: 14px;
-        }
-
-        .meta-strip {
-            grid-template-columns: repeat(3, 1fr);
-        }
-
-        .modal-box {
-            max-width: 800px;
-        }
-    }
-
-    /* ─── PANTALLAS GRANDES (más de 1024px) ──────────────────────────── */
+    /* Pantallas grandes */
     @media (min-width: 1025px) {
         .ticket-split-view {
             grid-template-columns: 1fr 360px;
@@ -1625,6 +1271,231 @@
             padding: 20px;
         }
     }
+
+    /* Tablets horizontales y pantallas medianas */
+    @media (max-width: 1024px) {
+        .stats-row {
+            grid-template-columns: repeat(4, 1fr);
+        }
+
+        .stat-card.c-main {
+            grid-column: span 2;
+        }
+
+        .main-table th,
+        .main-table td {
+            padding: 9px 8px;
+        }
+
+        .main-table .col-asunto {
+            min-width: 150px;
+        }
+
+        .ticket-split-view {
+            grid-template-columns: 1fr 280px;
+            gap: 18px;
+        }
+
+        .ts-right {
+            max-height: 400px;
+            padding: 14px;
+        }
+    }
+
+    /* Tablets verticales y móviles: la tabla pasa a tarjetas */
+    @media (max-width: 768px) {
+        .content.active {
+            padding: 8px;
+        }
+
+        .stats-row {
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding: 2px 0 10px;
+        }
+
+        .stat-card {
+            padding: 10px 12px;
+            min-height: 60px;
+        }
+
+        .stat-card.c-main {
+            grid-column: 1 / -1;
+        }
+
+        .stat-card:not(.c-main) .stat-icon,
+        .stat-card:not(.c-main) .stat-sub {
+            display: none;
+        }
+
+        .stat-value {
+            font-size: 1.35rem;
+        }
+
+        .data-section {
+            padding: 12px;
+        }
+
+        /* 16px evita que el iPhone haga zoom al tocar un campo */
+        .ctrl,
+        .search-wrap input,
+        select.f-sel {
+            font-size: 16px;
+        }
+
+        .search-wrap {
+            flex-basis: 100%;
+        }
+
+        .table-controls .btn,
+        select.f-sel {
+            flex: 1 1 calc(50% - 5px);
+            min-width: 0;
+            min-height: 40px;
+        }
+
+        .main-table {
+            min-width: 0;
+        }
+
+        .main-table,
+        .main-table tbody,
+        .main-table tr {
+            display: block;
+        }
+
+        .main-table thead {
+            display: none;
+        }
+
+        .main-table tbody tr {
+            border: 1px solid var(--surface-muted);
+            border-radius: 12px;
+            padding: 8px 12px;
+            margin-bottom: 10px;
+        }
+
+        .main-table td {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            padding: 6px 0;
+            border-bottom: none;
+            text-align: right;
+            font-size: .85rem;
+        }
+
+        .main-table td[data-label]::before {
+            content: attr(data-label);
+            flex-shrink: 0;
+            font-size: .7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--secondary-medium);
+        }
+
+        .main-table tr:hover td {
+            background: none;
+        }
+
+        .main-table .col-asunto {
+            min-width: 0;
+            font-weight: 600;
+        }
+
+        .main-table td.row-msg {
+            display: block;
+            text-align: center;
+        }
+
+        .tbl-actions {
+            width: 100%;
+            padding-top: 6px;
+        }
+
+        .tbl-actions button {
+            flex: 1;
+            height: 40px;
+            font-size: .9rem;
+        }
+
+        .ticket-split-view {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .ts-right {
+            max-height: none;
+        }
+
+        .btn-close-modal {
+            width: 38px;
+            height: 38px;
+        }
+
+        .modal-foot {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .status-btn {
+            flex: 1 1 calc(50% - 6px);
+            min-height: 40px;
+        }
+
+        .btn-save {
+            margin-left: 0;
+        }
+
+        .pager {
+            flex-direction: column;
+        }
+
+        .pager-btn {
+            width: 38px;
+            height: 38px;
+        }
+    }
+
+    /* Móviles: modal a pantalla completa */
+    @media (max-width: 480px) {
+        .modal-overlay {
+            padding: 0;
+        }
+
+        .modal-box {
+            height: 100vh;
+            height: 100dvh;
+            max-height: none;
+            border-radius: 0;
+            border: none;
+        }
+
+        .modal-foot {
+            border-radius: 0;
+        }
+
+        .form-row {
+            grid-template-columns: 1fr;
+            gap: 0;
+        }
+
+        .meta-cell {
+            padding: 8px 10px;
+        }
+
+        .meta-val {
+            font-size: .72rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .main-table tbody.animar tr {
+            animation: none;
+        }
+    }
     </style>
 @endpush
 
@@ -1634,73 +1505,88 @@
 
         {{-- ── ESTADÍSTICAS ────────────────────────────────────────────────── --}}
         @if ($canAttendTickets)
+            {{-- Cada tarjeta filtra la tabla por su estado --}}
             <div class="stats-row">
-                <div class="stat-card c-main">
-                    <div class="stat-info">
+                <button type="button" class="stat-card c-main" data-status="" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
                         <span class="stat-label">Total Tickets</span>
-                        <h2 class="stat-value" id="stat-total">0</h2>
+                        <span class="stat-value" id="stat-total">0</span>
                         <span class="stat-sub">Histórico global</span>
-                    </div>
-                    <div class="stat-icon"><i class="fas fa-ticket-alt"></i></div>
-                </div>
-                <div class="stat-card c-wait">
-                    <div class="stat-info">
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-ticket-alt"></i></span>
+                </button>
+                <button type="button" class="stat-card c-new" data-status="nuevo" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
+                        <span class="stat-label">Nuevos</span>
+                        <span class="stat-value" id="stat-nuevo">0</span>
+                        <span class="stat-sub">Sin atender</span>
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-inbox"></i></span>
+                </button>
+                <button type="button" class="stat-card c-open" data-status="abierto" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
+                        <span class="stat-label">Abiertos</span>
+                        <span class="stat-value" id="stat-abierto">0</span>
+                        <span class="stat-sub">En atención</span>
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-folder-open"></i></span>
+                </button>
+                <button type="button" class="stat-card c-wait" data-status="en-espera" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
                         <span class="stat-label">En Espera</span>
-                        <h2 class="stat-value" id="stat-espera">0</h2>
+                        <span class="stat-value" id="stat-en-espera">0</span>
                         <span class="stat-sub">Pausados</span>
-                    </div>
-                    <div class="stat-icon"><i class="fas fa-clock"></i></div>
-                </div>
-                <div class="stat-card c-pend">
-                    <div class="stat-info">
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-clock"></i></span>
+                </button>
+                <button type="button" class="stat-card c-pend" data-status="por-concluir" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
                         <span class="stat-label">Por Concluir</span>
-                        <h2 class="stat-value" id="stat-por-concluir">0</h2>
+                        <span class="stat-value" id="stat-por-concluir">0</span>
                         <span class="stat-sub">Pendiente cierre</span>
-                    </div>
-                    <div class="stat-icon"><i class="fas fa-exclamation-triangle"></i></div>
-                </div>
-                <div class="stat-card c-done">
-                    <div class="stat-info">
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-exclamation-triangle"></i></span>
+                </button>
+                <button type="button" class="stat-card c-done" data-status="realizado" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
                         <span class="stat-label">Realizados</span>
-                        <h2 class="stat-value" id="stat-realizado">0</h2>
+                        <span class="stat-value" id="stat-realizado">0</span>
                         <span class="stat-sub">Completados</span>
-                    </div>
-                    <div class="stat-icon"><i class="fas fa-check-circle"></i></div>
-                </div>
-                <div class="stat-card c-cancel">
-                    <div class="stat-info">
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-check-circle"></i></span>
+                </button>
+                <button type="button" class="stat-card c-cancel" data-status="cancelado" {{ $canSeeFiltersAndStats ? '' : 'disabled' }}>
+                    <span class="stat-info">
                         <span class="stat-label">Cancelados</span>
-                        <h2 class="stat-value" id="stat-cancelado">0</h2>
+                        <span class="stat-value" id="stat-cancelado">0</span>
                         <span class="stat-sub">No concluidos</span>
-                    </div>
-                    <div class="stat-icon"><i class="fas fa-ban"></i></div>
-                </div>
+                    </span>
+                    <span class="stat-icon"><i class="fas fa-ban"></i></span>
+                </button>
             </div>
         @endif
 
         {{-- ── TABLA PRINCIPAL ────────────────────────────────────────────── --}}
         <section class="data-section">
             <div class="table-controls">
-                <button class="btn btn-primary" onclick="openNewModal()">
+                <button type="button" class="btn btn-primary" onclick="openNewModal()">
                     <i class="fas fa-plus"></i> Nuevo Ticket
                 </button>
 
                 <div class="search-wrap">
                     <i class="fas fa-search"></i>
-                    <input type="text" id="buscador" placeholder="Buscar folio, No. ticket, usuario o asunto...">
+                    <input type="text" id="buscador" placeholder="Buscar folio, No. ticket, usuario o asunto..." aria-label="Buscar tickets">
                 </div>
 
-
-                <select id="mostrar" class="f-sel">
+                <select id="mostrar" class="f-sel" aria-label="Registros por página">
                     <option value="7" selected>Mostrar: 7</option>
                     <option value="15">Mostrar: 15</option>
                     <option value="30">Mostrar: 30</option>
                     <option value="todos">Mostrar: Todos</option>
                 </select>
 
-
                 @if ($canSeeFiltersAndStats)
-                    <select id="fil-estado" class="f-sel">
+                    <select id="fil-estado" class="f-sel" aria-label="Filtrar por estado">
                         <option value="">Estado: Todos</option>
                         <option value="nuevo">Nuevo</option>
                         <option value="abierto">Abierto</option>
@@ -1710,7 +1596,7 @@
                         <option value="cancelado">Cancelado</option>
                     </select>
 
-                    <select id="fil-prioridad" class="f-sel">
+                    <select id="fil-prioridad" class="f-sel" aria-label="Filtrar por prioridad">
                         <option value="">Prioridad: Todas</option>
                         <option value="sin clasificar">Sin Clasificar</option>
                         <option value="alta">Alta</option>
@@ -1718,7 +1604,7 @@
                         <option value="baja">Baja</option>
                     </select>
 
-                    <button class="btn btn-secondary" onclick="exportarTabla()">
+                    <button type="button" class="btn btn-secondary" onclick="exportarTabla()">
                         <i class="fas fa-file-export"></i> Exportar
                     </button>
                 @endif
@@ -1739,7 +1625,11 @@
                             <th style="text-align:center;">Acciones</th>
                         </tr>
                     </thead>
-                    <tbody id="tickets-body"></tbody>
+                    <tbody id="tickets-body" class="animar">
+                        <tr>
+                            <td colspan="9" class="row-msg"><i class="fas fa-spinner fa-spin"></i> Cargando tickets...</td>
+                        </tr>
+                    </tbody>
                 </table>
             </div>
 
@@ -1760,7 +1650,7 @@
                     <h3><i class="fas fa-plus-circle"></i> Apertura de Nuevo Ticket</h3>
                     <p class="sub">Complete los datos para registrar la incidencia</p>
                 </div>
-                <button class="btn-close-modal" onclick="closeNewModal()"><i class="fas fa-times"></i></button>
+                <button type="button" class="btn-close-modal" aria-label="Cerrar" onclick="closeNewModal()"><i class="fas fa-times"></i></button>
             </div>
 
             <div class="modal-body">
@@ -1809,7 +1699,7 @@
                         <div class="field-wrap">
                             <i class="field-icon fas fa-heading"></i>
                             <input type="text" id="n-asunto" class="ctrl"
-                                placeholder="Ej: Falla en el acceso al servidor..." required>
+                                placeholder="Ej: Falla en el acceso al servidor..." maxlength="255" required>
                         </div>
                     </div>
 
@@ -1844,10 +1734,10 @@
                         <span><i class="fas fa-building"></i> ---</span>
                     </p>
                 </div>
-                <button class="btn-close-modal" onclick="closeTicketModal()"><i class="fas fa-times"></i></button>
+                <button type="button" class="btn-close-modal" aria-label="Cerrar" onclick="closeTicketModal()"><i class="fas fa-times"></i></button>
             </div>
 
-            <form id="ticket-form" style="display: flex; flex-direction: column; flex-grow: 1; overflow: hidden;">
+            <form id="ticket-form" style="display: flex; flex-direction: column; flex-grow: 1; min-height: 0; overflow: hidden;">
                 @csrf
                 <input type="hidden" id="p-id">
 
@@ -1919,12 +1809,12 @@
                                 <textarea id="p-desc" class="ctrl no-icon" rows="2" readonly></textarea>
                             </div>
 
-                            {{-- Bloque comentario obligatorio --}}
+                            {{-- Comentario de la gestión (obligatorio en Por Concluir y Cancelado) --}}
                             <div class="comment-block" id="p-comment-block">
                                 <div class="form-group" style="margin-bottom:0;">
-                                    <label><i class="fas fa-exclamation-circle"></i> <span
-                                            id="p-comment-label">Justificación Requerida *</span></label>
-                                    <textarea id="p-comment" class="ctrl no-icon" rows="2" placeholder="Agregue la justificación obligatoria..."></textarea>
+                                    <label for="p-comment"><i class="fas fa-comment-dots"></i> <span
+                                            id="p-comment-label">Comentario (opcional)</span></label>
+                                    <textarea id="p-comment" class="ctrl no-icon" rows="2"></textarea>
                                 </div>
                             </div>
                         </div>
@@ -1951,8 +1841,7 @@
                                 onclick="pickStatus('cancelado')">Cancelado</button>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary" id="btn-save"
-                        style="margin-left: 20px; padding: 12px 24px;">
+                    <button type="submit" class="btn btn-primary btn-save" id="btn-save">
                         <i class="fas fa-save"></i> Guardar Gestión
                     </button>
                 </div>
@@ -1993,10 +1882,134 @@
             baja: 'var(--s-done-text)',
             'sin-clasificar': 'var(--secondary-medium)',
         };
+        const FINALIZADOS = ['realizado', 'cancelado'];
+
+        // Comentario según el estado elegido (obligatorio solo si el estado cambia)
+        const COMMENT_RULES = {
+            'en-espera': {
+                label: 'Motivo de la espera',
+                placeholder: 'Qué se está esperando: refacción, proveedor, usuario...'
+            },
+            'por-concluir': {
+                label: 'Justificación técnica de "Por Concluir"',
+                placeholder: 'Detalle qué impide el cierre...',
+                required: true
+            },
+            realizado: {
+                label: 'Solución aplicada',
+                placeholder: 'Describa cómo se resolvió...'
+            },
+            cancelado: {
+                label: 'Motivo de cancelación',
+                placeholder: 'Explique el motivo de la cancelación...',
+                required: true,
+                danger: true
+            },
+        };
 
         let allTickets = [],
             filteredTickets = [],
-            page = 1;
+            page = 1,
+            originalStatus = '',
+            originalPriority = '',
+            ticketRequest = 0, // identifica la última apertura del modal
+            closeTimer = null;
+
+        /* ── HELPERS ────────────────────────────────────────────────────────────── */
+        function cap(s) {
+            s = String(s ?? '');
+            return s.charAt(0).toUpperCase() + s.slice(1);
+        }
+
+        function fmtStatus(s) {
+            return (s || '').split('-').map(cap).join(' ');
+        }
+
+        function prioOf(t) {
+            return t.priority || 'sin clasificar';
+        }
+
+        // Quita acentos y mayúsculas para que "conexion" encuentre "Conexión"
+        function norm(s) {
+            return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        }
+
+        // Todo texto que venga de la BD pasa por aquí antes de entrar a innerHTML
+        function esc(s) {
+            return String(s ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[c]);
+        }
+
+        // El historial trae <strong> del sistema: se conserva el formato y se descarta lo demás
+        function safeMessage(html) {
+            const walk = node => [...node.childNodes].map(n => {
+                if (n.nodeType === Node.TEXT_NODE) return esc(n.textContent);
+                if (n.nodeType !== Node.ELEMENT_NODE) return '';
+                const tag = n.tagName.toLowerCase();
+                if (tag === 'br') return '<br>';
+                return ['strong', 'b', 'em', 'i'].includes(tag) ? `<${tag}>${walk(n)}</${tag}>` : walk(n);
+            }).join('');
+            const doc = new DOMParser().parseFromString(String(html ?? ''), 'text/html');
+            return walk(doc.body).replace(/<br>\r?\n/g, '<br>');
+        }
+
+        // Una sola función para hablar con el servidor, con errores entendibles
+        async function api(url, options = {}) {
+            let r;
+            try {
+                r = await fetch(url, {
+                    headers: H,
+                    ...options
+                });
+            } catch {
+                throw new Error('No hay conexión con el servidor. Revisa tu red e intenta de nuevo.');
+            }
+            if (r.status === 401 || r.status === 419)
+                throw new Error('Tu sesión venció. Recarga la página e inicia sesión de nuevo.');
+
+            const data = await r.json().catch(() => null);
+            if (!r.ok || !data || data.success === false) {
+                const validation = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                throw new Error(validation || data?.message || 'El servidor no pudo completar la operación.');
+            }
+            return data;
+        }
+
+        function toast(text, icon = 'warning') {
+            Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon,
+                title: text,
+                showConfirmButton: false,
+                timer: 4000,
+                timerProgressBar: true
+            });
+        }
+
+        function alertOk(title, text, timer = 2200) {
+            Swal.fire({
+                title,
+                text,
+                icon: 'success',
+                showConfirmButton: false,
+                timer
+            });
+        }
+
+        function alertError(text) {
+            Swal.fire({
+                title: 'Error',
+                text,
+                icon: 'error',
+                confirmButtonColor: THEME_DARK
+            });
+        }
 
         /* ── INIT ───────────────────────────────────────────────────────────────── */
         document.addEventListener('DOMContentLoaded', () => {
@@ -2011,21 +2024,20 @@
         });
 
         /* ── AUTO-RESIZE TEXTAREAS ──────────────────────────────────────────────── */
+        function resizeTextarea(ta) {
+            ta.style.height = 'auto';
+            ta.style.height = ta.scrollHeight + 'px';
+        }
+
         function setupAutoResize() {
             document.querySelectorAll('textarea').forEach(ta => {
-                ta.addEventListener('input', function() {
-                    this.style.height = 'auto';
-                    this.style.height = this.scrollHeight + 'px';
-                });
+                ta.addEventListener('input', () => resizeTextarea(ta));
             });
         }
 
         function forceResizeTextareas() {
             setTimeout(() => {
-                document.querySelectorAll('.modal-overlay.open textarea').forEach(ta => {
-                    ta.style.height = 'auto';
-                    ta.style.height = ta.scrollHeight + 'px';
-                });
+                document.querySelectorAll('.modal-overlay.open textarea').forEach(resizeTextarea);
             }, 50);
         }
 
@@ -2036,109 +2048,164 @@
         /* ── CARGA DE TICKETS Y ESTADÍSTICAS ────────────────────────────────────── */
         async function loadTickets() {
             try {
-                const r = await fetch('{{ route('systems.tickets.get') }}', {
-                    headers: H
-                });
-                if (!r.ok) throw new Error();
-                allTickets = await r.json();
-                filter();
+                allTickets = await api('{{ route('systems.tickets.get') }}');
                 updateStats(allTickets);
-            } catch {
-                Swal.fire('Error', 'No se pudieron cargar los tickets.', 'error');
+                applyFilters(); // conserva la página en la que estaba el usuario
+            } catch (err) {
+                if (!allTickets.length) {
+                    document.getElementById('tickets-body').innerHTML =
+                        `<tr><td colspan="9" class="row-msg">No se pudieron cargar los tickets.
+                        <button type="button" class="btn btn-secondary" onclick="loadTickets()"><i class="fas fa-redo"></i> Reintentar</button></td></tr>`;
+                }
+                alertError(err.message);
             }
         }
 
         function updateStats(data) {
-            // Evaluamos primero si los IDs existen en el DOM (para evitar error si el usuario no tiene permisos)
-            if (document.getElementById('stat-total')) {
-                document.getElementById('stat-total').innerText = data.length;
-                document.getElementById('stat-espera').innerText = data.filter(t => t.status === 'en-espera').length;
-                document.getElementById('stat-por-concluir').innerText = data.filter(t => t.status === 'por-concluir')
-                    .length;
-                document.getElementById('stat-realizado').innerText = data.filter(t => t.status === 'realizado').length;
-                document.getElementById('stat-cancelado').innerText = data.filter(t => t.status === 'cancelado').length;
-            }
+            // Las tarjetas solo existen si el usuario tiene permiso
+            if (!document.getElementById('stat-total')) return;
+
+            document.getElementById('stat-total').innerText = data.length;
+            Object.keys(STATUS_COLORS).forEach(st => {
+                document.getElementById(`stat-${st}`).innerText = data.filter(t => t.status === st).length;
+            });
         }
 
         /* ── FILTRADO Y TABLA ───────────────────────────────────────────────────── */
-        document.getElementById('buscador').addEventListener('keyup', filter);
+        const filEstado = document.getElementById('fil-estado');
+        const filPrioridad = document.getElementById('fil-prioridad');
+        let searchTimer = null;
 
-        // Verificamos si los filtros existen antes de agregar los event listeners
-        if (document.getElementById('fil-estado')) {
-            document.getElementById('fil-estado').addEventListener('change', filter);
-            document.getElementById('fil-prioridad').addEventListener('change', filter);
-            document.getElementById('mostrar').addEventListener('change', () => {
-                page = 1;
-                renderTable();
+        function filter() {
+            page = 1;
+            applyFilters();
+        }
+
+        document.getElementById('buscador').addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(filter, 200);
+        });
+
+        document.getElementById('mostrar').addEventListener('change', () => {
+            page = 1;
+            renderTable();
+        });
+
+        // Los filtros y las tarjetas dependen de los permisos del usuario
+        filEstado?.addEventListener('change', filter);
+        filPrioridad?.addEventListener('change', filter);
+
+        if (filEstado) {
+            document.querySelectorAll('.stat-card').forEach(card => {
+                card.addEventListener('click', () => {
+                    // Un segundo clic en la misma tarjeta quita el filtro
+                    filEstado.value = filEstado.value === card.dataset.status ? '' : card.dataset.status;
+                    filter();
+                });
             });
         }
 
-        function filter() {
-            const q = document.getElementById('buscador').value.toLowerCase();
-            const est = document.getElementById('fil-estado') ? document.getElementById('fil-estado').value : '';
-            const pri = document.getElementById('fil-prioridad') ? document.getElementById('fil-prioridad').value : '';
+        function applyFilters() {
+            const q = norm(document.getElementById('buscador').value.trim());
+            const est = filEstado?.value || '';
+            const pri = filPrioridad?.value || '';
 
             filteredTickets = allTickets.filter(t => {
-                if (q && !`${t.display_id} ${t.folio} ${t.subject} ${t.user_name}`.toLowerCase().includes(q))
+                if (q && !norm(`${t.display_id} ${t.folio} ${t.subject} ${t.user_name}`).includes(q))
                     return false;
                 if (est && t.status !== est) return false;
-                if (pri && t.priority !== pri) return false;
+                if (pri && prioOf(t) !== pri) return false;
                 return true;
             });
-            page = 1;
+
+            document.querySelectorAll('.stat-card').forEach(card => {
+                card.classList.toggle('on', !!est && card.dataset.status === est);
+            });
             renderTable();
         }
 
         function renderTable() {
             const tbody = document.getElementById('tickets-body');
-            tbody.innerHTML = '';
 
             if (!filteredTickets.length) {
-                tbody.innerHTML =
-                    `<tr><td colspan="9" style="text-align:center;padding:20px;color:var(--secondary-medium);">No hay tickets que coincidan.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="9" class="row-msg">${allTickets.length ?
+                    'No hay tickets que coincidan.' : 'Aún no hay tickets registrados.'}</td></tr>`;
                 document.getElementById('pager').style.display = 'none';
                 return;
             }
 
-            const perPage = document.getElementById('mostrar') ?
-                (document.getElementById('mostrar').value === 'todos' ? filteredTickets.length : parseInt(document
-                    .getElementById('mostrar').value)) :
-                7; // Valor por defecto si no están los filtros
-
+            const mostrar = document.getElementById('mostrar').value;
+            const perPage = mostrar === 'todos' ? filteredTickets.length : parseInt(mostrar);
             const totalPages = Math.max(1, Math.ceil(filteredTickets.length / perPage));
             if (page > totalPages) page = totalPages;
 
             const start = (page - 1) * perPage;
-            filteredTickets.slice(start, start + perPage).forEach((t, i) => {
+            tbody.innerHTML = filteredTickets.slice(start, start + perPage).map((t, i) => {
+                const prio = prioOf(t);
+                const btnAttend = CAN_ATTEND && !FINALIZADOS.includes(t.status) ?
+                    `<button type="button" class="btn-attend" title="Atender Ticket" aria-label="Atender ticket ${esc(t.display_id)}" onclick="openTicketModal('atender',${t.id})"><i class="fas fa-tools"></i></button>` :
+                    '';
 
-                // CONDICIONAL PARA MOSTRAR/OCULTAR BOTÓN ATENDER
-                let btnAttend = '';
-                const isFinalized = ['realizado', 'cancelado'].includes(t.status);
+                return `
+            <tr style="animation-delay:${Math.min(i, 15) * .04}s">
+                <td data-label="No."><span class="tk-num">${esc(t.display_id)}</span></td>
+                <td data-label="Folio"><span class="tk-folio">${esc(t.folio)}</span></td>
+                <td data-label="Fecha">${esc(t.created_at)}</td>
+                <td data-label="Asunto" class="col-asunto">${esc(t.subject)}</td>
+                <td data-label="Usuario">${esc(t.user_name)}</td>
+                <td data-label="Dpto.">${esc(t.department_name)}</td>
+                <td data-label="Prioridad"><span class="ptag ${esc(prio.replace(' ', '-'))}">${esc(cap(prio))}</span></td>
+                <td data-label="Estado"><span class="stag ${esc(t.status)}">${esc(fmtStatus(t.status))}</span></td>
+                <td>
+                    <div class="tbl-actions">
+                        <button type="button" class="btn-view" title="Ver Detalles" aria-label="Ver ticket ${esc(t.display_id)}" onclick="openTicketModal('ver',${t.id})"><i class="fas fa-eye"></i></button>
+                        ${btnAttend}
+                    </div>
+                </td>
+            </tr>`;
+            }).join('');
 
-                if (CAN_ATTEND && !isFinalized) {
-                    btnAttend =
-                        `<button class="btn-attend" title="Atender Ticket" onclick="openTicketModal('atender',${t.id})"><i class="fas fa-tools"></i></button>`;
-                }
-
-                const tr = document.createElement('tr');
-                tr.style.animationDelay = `${i * .04}s`;
-                tr.innerHTML = `
-            <td><span class="tk-num">${t.display_id}</span></td>
-            <td><span class="tk-folio">${t.folio}</span></td>
-            <td>${t.created_at}</td>
-            <td>${t.subject}</td>
-            <td>${t.user_name}</td>
-            <td>${t.department_name}</td>
-            <td><span class="ptag ${t.priority.replace(' ', '-')}">${cap(t.priority)}</span></td>
-            <td><span class="stag ${t.status}">${fmtStatus(t.status)}</span></td>
-            <td class="tbl-actions">
-                <button class="btn-view"   title="Ver Detalles"    onclick="openTicketModal('ver',${t.id})"><i class="fas fa-eye"></i></button>
-                ${btnAttend}
-            </td>`;
-                tbody.appendChild(tr);
-            });
+            // La animación de entrada solo corre la primera vez
+            setTimeout(() => tbody.classList.remove('animar'), 1000);
 
             renderPager(totalPages, start, Math.min(start + perPage, filteredTickets.length));
+        }
+
+        /* ── EXPORTAR (CSV QUE ABRE EN EXCEL) ───────────────────────────────────── */
+        function exportarTabla() {
+            if (!filteredTickets.length) {
+                toast('No hay tickets para exportar con los filtros actuales.', 'info');
+                return;
+            }
+
+            // El apóstrofo evita que Excel ejecute como fórmula un texto que empiece con = + - @
+            const cell = v => {
+                let s = String(v ?? '');
+                if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+                return `"${s.replace(/"/g, '""')}"`;
+            };
+            const rows = [
+                ['No.', 'Folio', 'Fecha', 'Asunto', 'Usuario', 'Departamento', 'Prioridad', 'Estado'],
+                ...filteredTickets.map(t => [
+                    t.display_id, t.folio, t.created_at, t.subject, t.user_name, t.department_name,
+                    cap(prioOf(t)), fmtStatus(t.status)
+                ])
+            ];
+
+            // \ufeff (BOM) hace que Excel respete los acentos
+            const blob = new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {
+                type: 'text/csv;charset=utf-8'
+            });
+            const hoy = new Date();
+            const fecha = [hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate()]
+                .map(n => String(n).padStart(2, '0')).join('-');
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `tickets_${fecha}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         }
 
         /* ── PAGINACIÓN ─────────────────────────────────────────────────────────── */
@@ -2156,16 +2223,18 @@
             const btns = document.getElementById('pager-btns');
             btns.innerHTML = '';
 
-            const addBtn = (content, disabled, active, onClick) => {
+            const addBtn = (content, label, disabled, active, onClick) => {
                 const b = document.createElement('button');
+                b.type = 'button';
                 b.className = `pager-btn${active ? ' on' : ''}`;
                 b.innerHTML = content;
+                b.setAttribute('aria-label', label);
                 b.disabled = disabled;
                 b.onclick = onClick;
                 btns.appendChild(b);
             };
 
-            addBtn('<i class="fas fa-chevron-left"></i>', page === 1, false, () => {
+            addBtn('<i class="fas fa-chevron-left"></i>', 'Página anterior', page === 1, false, () => {
                 page--;
                 renderTable();
             });
@@ -2179,12 +2248,12 @@
                     }
                     continue;
                 }
-                addBtn(i, false, i === page, () => {
+                addBtn(i, `Página ${i}`, false, i === page, () => {
                     page = i;
                     renderTable();
                 });
             }
-            addBtn('<i class="fas fa-chevron-right"></i>', page === totalPages, false, () => {
+            addBtn('<i class="fas fa-chevron-right"></i>', 'Página siguiente', page === totalPages, false, () => {
                 page++;
                 renderTable();
             });
@@ -2217,32 +2286,28 @@
             const btn = document.getElementById('btn-new-submit');
             const payload = {
                 area_code: document.getElementById('n-area').value,
-                subject: document.getElementById('n-asunto').value,
-                description: document.getElementById('n-desc').value
+                subject: document.getElementById('n-asunto').value.trim(),
+                description: document.getElementById('n-desc').value.trim()
             };
+
+            if (!payload.subject || !payload.description) {
+                toast('Escribe el asunto y la descripción del ticket.');
+                return;
+            }
 
             try {
                 btn.disabled = true;
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...';
-                const r = await fetch('{{ route('systems.tickets.store') }}', {
+                const res = await api('{{ route('systems.tickets.store') }}', {
                     method: 'POST',
-                    headers: H,
                     body: JSON.stringify(payload)
                 });
-                const res = await r.json();
-                if (r.ok && res.success) {
-                    Swal.fire({
-                        title: '¡Ticket Generado!',
-                        text: `Folio asignado: ${res.folio}.`,
-                        icon: 'success',
-                        confirmButtonColor: THEME_DARK
-                    }).then(() => {
-                        closeNewModal();
-                        loadTickets();
-                    });
-                } else throw new Error(res.message);
+                closeNewModal();
+                page = 1;
+                loadTickets();
+                alertOk('¡Ticket Generado!', `Folio asignado: ${res.folio}.`, 3500);
             } catch (err) {
-                Swal.fire('Error', err.message, 'error');
+                alertError(err.message);
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fas fa-paper-plane"></i> Generar Ticket';
@@ -2250,189 +2315,153 @@
         });
 
         /* ── MODAL INTELIGENTE — VER / ATENDER TICKET ───────────────────────────── */
+        async function fetchTicket(id) {
+            return (await api(`{{ url('/systems/tickets/show') }}/${id}`)).ticket;
+        }
+
+        function updateTicket(id, payload) {
+            return api(`{{ url('/systems/tickets/update-status') }}/${id}`, {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            });
+        }
+
+        function setModalMode(action) {
+            const modal = document.getElementById('modal-ticket');
+            modal.classList.toggle('mode-view', action === 'ver');
+            modal.classList.toggle('mode-edit', action !== 'ver');
+            document.getElementById('modal-ticket-title').innerHTML = action === 'ver' ?
+                '<i class="fas fa-eye"></i> Detalles del Ticket' :
+                '<i class="fas fa-tools"></i> Atendiendo Ticket';
+        }
+
+        function resetTicketModal() {
+            document.getElementById('ticket-form').reset();
+            document.getElementById('p-estado').className = 'ctrl';
+            document.getElementById('p-prioridad').className = 'ctrl';
+            document.querySelector('#modal-ticket .modal-body').scrollTop = 0;
+            resetTextareas();
+        }
+
         async function openTicketModal(action, id) {
             const modal = document.getElementById('modal-ticket');
             const loader = document.getElementById('modal-ticket-loader');
 
-            modal.classList.remove('mode-view', 'mode-edit');
-            modal.classList.add(action === 'ver' ? 'mode-view' : 'mode-edit');
+            // Si se abre otro ticket o se cierra el modal, esta apertura deja de ser válida
+            const request = ++ticketRequest;
+            clearTimeout(closeTimer);
+            resetTicketModal();
 
+            setModalMode(action);
             loader.style.display = 'flex';
-            loader.style.opacity = '1';
             modal.classList.add('open');
 
-            document.getElementById('modal-ticket-title').innerHTML = action === 'ver' ?
-                '<i class="fas fa-eye"></i> Detalles del Ticket' :
-                '<i class="fas fa-tools"></i> Atendiendo Ticket';
-
             try {
-                const r = await fetch(`{{ url('/systems/tickets/show') }}/${id}`, {
-                    headers: H
-                });
-                const data = await r.json();
-                if (!data.success) throw new Error('No se pudieron cargar los detalles.');
+                let d = await fetchTicket(id);
+                if (request !== ticketRequest) return;
 
-                let d = data.ticket;
-
-                if (action === 'atender' && ['realizado', 'cancelado'].includes(d.status)) {
+                // Alguien más pudo cerrarlo mientras la tabla seguía abierta
+                if (action === 'atender' && FINALIZADOS.includes(d.status)) {
                     action = 'ver';
-                    modal.classList.replace('mode-edit', 'mode-view');
+                    setModalMode(action);
+                    toast('Este ticket ya fue cerrado; se muestra solo para consulta.', 'info');
+                    loadTickets();
                 }
 
                 // Lógica de "Tomar Ticket" automático
                 if (action === 'atender' && d.status === 'nuevo') {
-                    const upd = await fetch(`{{ url('/systems/tickets/update-status') }}/${id}`, {
-                        method: 'PUT',
-                        headers: H,
-                        body: JSON.stringify({
-                            status: 'abierto',
-                            priority: d.priority,
-                            comentario: 'El ticket ha sido tomado para su atención.'
-                        })
+                    await updateTicket(id, {
+                        status: 'abierto',
+                        priority: prioOf(d),
+                        comentario: 'El ticket ha sido tomado para su atención.'
                     });
-                    if (upd.ok) {
-                        d.status = 'abierto';
-                        loadTickets();
-                        if (!d.trackings) d.trackings = [];
-
-                        d.trackings.push({
-                            created_at: new Date().toISOString(),
-                            user: {
-                                name: '{{ auth()->user()->name ?? 'Sistema' }}'
-                            },
-                            status_after: 'abierto',
-                            message: 'El estado del ticket ha cambiado de <strong>NUEVO</strong> a <strong>ABIERTO</strong>.'
-                        });
-                        d.trackings.push({
-                            created_at: new Date().toISOString(),
-                            user: {
-                                name: '{{ auth()->user()->name ?? 'Sistema' }}'
-                            },
-                            status_after: 'abierto',
-                            message: 'El ticket ha sido tomado para su atención.'
-                        });
-                    }
+                    loadTickets();
+                    d = await fetchTicket(id); // trae el historial real que guardó el servidor
+                    if (request !== ticketRequest) return;
                 }
 
-                // Guardamos el estado y prioridad para comparar cambios después
-                window.currentTicketOriginalStatus = d.status;
-                window.currentTicketOriginalPriority = d.priority;
-
-                document.getElementById('p-id').value = d.id;
-                document.getElementById('p-folio').innerText = d.folio;
-                document.getElementById('p-num').innerText = d.display_id;
-                document.getElementById('p-fecha').innerText = d.created_at;
-
-                const selEst = document.getElementById('p-estado');
-                selEst.value = d.status;
-                setSelectColor(selEst, 's');
-
-                const selPri = document.getElementById('p-prioridad');
-                selPri.value = d.priority;
-                setSelectColor(selPri, 'p');
-
-                document.getElementById('p-asunto').value = d.subject;
-                document.getElementById('p-desc').value = d.description;
-                document.getElementById('p-comment').value = '';
-                document.getElementById('p-comment-block').classList.remove('show', 'danger');
-
-                document.getElementById('modal-ticket-sub').innerHTML =
-                    `<span><i class="fas fa-user"></i> ${d.user_name}</span>
-                     <span><i class="fas fa-building"></i> ${d.department_name}</span>`;
-
-                renderTimeline(d.trackings);
-                forceResizeTextareas();
-
-                // Bloqueos de Seguridad
-                document.querySelectorAll('#ticket-form .ctrl').forEach(el => {
-                    if (action === 'ver') {
-                        el.tagName === 'SELECT' ? (el.disabled = true) : (el.readOnly = true);
-                    } else {
-                        if (el.id === 'p-estado') el.disabled = true;
-                        else if (el.id === 'p-asunto' || el.id === 'p-desc') el.readOnly = true;
-                        else if (el.tagName === 'SELECT') el.disabled = false;
-                        else el.readOnly = false;
-                    }
-                });
-
-                if (action === 'atender') {
-                    const btns = document.querySelectorAll('.status-btn');
-                    btns.forEach(b => {
-                        b.style.display = 'inline-block';
-                        b.classList.remove('on');
-                    });
-
-                    if (d.status === 'por-concluir') {
-                        btns.forEach(b => {
-                            if (!['realizado', 'cancelado'].includes(b.dataset.v)) b.style.display = 'none';
-                        });
-                    }
-
-                    const cur = document.querySelector(`.status-btn[data-v="${d.status}"]`);
-                    if (cur) cur.classList.add('on');
-                }
-
-                setTimeout(() => {
-                    loader.style.opacity = '0';
-                    setTimeout(() => loader.style.display = 'none', 300);
-                }, 400);
-
+                fillTicketModal(d, action);
+                loader.style.display = 'none';
             } catch (err) {
-                Swal.fire('Error', err.message, 'error');
+                if (request !== ticketRequest) return;
                 closeTicketModal();
+                alertError(err.message);
             }
         }
 
+        function fillTicketModal(d, action) {
+            // Guardamos el estado y prioridad para comparar cambios después
+            originalStatus = d.status;
+            originalPriority = prioOf(d);
+
+            document.getElementById('p-id').value = d.id;
+            document.getElementById('p-folio').innerText = d.folio;
+            document.getElementById('p-num').innerText = d.display_id;
+            document.getElementById('p-fecha').innerText = d.created_at;
+            document.getElementById('p-asunto').value = d.subject;
+            document.getElementById('p-desc').value = d.description;
+
+            const selPri = document.getElementById('p-prioridad');
+            selPri.value = originalPriority;
+            selPri.disabled = action === 'ver'; // lo demás ya viene bloqueado desde el HTML
+            setSelectColor(selPri, 'p');
+
+            document.getElementById('modal-ticket-sub').innerHTML =
+                `<span><i class="fas fa-user"></i> ${esc(d.user_name)}</span>
+                 <span><i class="fas fa-building"></i> ${esc(d.department_name)}</span>`;
+
+            // Un ticket "Por Concluir" solo puede pasar a Realizado o Cancelado
+            document.querySelectorAll('.status-btn').forEach(b => {
+                b.style.display = d.status === 'por-concluir' && !FINALIZADOS.includes(b.dataset.v) ? 'none' : '';
+            });
+
+            showStatus(d.status);
+            renderTimeline(d.trackings);
+            forceResizeTextareas();
+        }
+
         function closeTicketModal() {
-            const modal = document.getElementById('modal-ticket');
-            modal.classList.remove('open');
-            setTimeout(() => {
-                modal.classList.remove('mode-view', 'mode-edit');
-                document.getElementById('ticket-form').reset();
-                document.getElementById('p-comment-block').classList.remove('show', 'danger');
-                document.getElementById('p-estado').className = 'ctrl';
-                document.getElementById('p-prioridad').className = 'ctrl';
-                resetTextareas();
-            }, 300);
+            ticketRequest++;
+            document.getElementById('modal-ticket').classList.remove('open');
+            clearTimeout(closeTimer);
+            closeTimer = setTimeout(resetTicketModal, 300);
         }
 
         /* ── BOTONES DE ESTADO ──────────────────────────────────────────────────── */
         function pickStatus(val) {
+            // Un segundo clic en el botón marcado regresa al estado original
+            const current = document.getElementById('p-estado').value;
+            showStatus(current === val ? originalStatus : val);
+        }
+
+        function showStatus(val) {
             const sel = document.getElementById('p-estado');
             sel.value = val;
             setSelectColor(sel, 's');
 
-            document.querySelectorAll('.status-btn').forEach(b => b.classList.remove('on'));
-            const btn = document.querySelector(`.status-btn[data-v="${val}"]`);
-            if (btn) btn.classList.add('on');
-
-            checkCommentBlock(val);
+            document.querySelectorAll('.status-btn').forEach(b => {
+                b.classList.toggle('on', b.dataset.v === val);
+            });
+            updateCommentBlock(val);
         }
 
-        function checkCommentBlock(val) {
+        function isCommentRequired(val) {
+            return !!COMMENT_RULES[val]?.required && val !== originalStatus;
+        }
+
+        function updateCommentBlock(val) {
+            const changed = val !== originalStatus;
+            const rule = (changed && COMMENT_RULES[val]) || {
+                label: 'Comentario',
+                placeholder: 'Agregue un avance o nota para el historial...'
+            };
+            const required = isCommentRequired(val);
             const block = document.getElementById('p-comment-block');
-            const label = document.getElementById('p-comment-label');
-            const field = document.getElementById('p-comment');
 
-            const isChangingStatus = val !== window.currentTicketOriginalStatus;
-
-            if (val === 'por-concluir') {
-                block.classList.add('show');
-                block.classList.remove('danger');
-                label.textContent = isChangingStatus ? 'Justificación técnica de "Por Concluir" *' :
-                    'Agregar comentario (Opcional)';
-                field.placeholder = 'Detalle qué impide el cierre...';
-                forceResizeTextareas();
-            } else if (val === 'cancelado') {
-                block.classList.add('show', 'danger');
-                label.textContent = isChangingStatus ? 'Motivo de cancelación *' : 'Agregar comentario (Opcional)';
-                field.placeholder = 'Explique el motivo de la cancelación...';
-                forceResizeTextareas();
-            } else {
-                block.classList.remove('show', 'danger');
-                field.value = '';
-                field.style.height = 'auto';
-            }
+            block.classList.toggle('required', required);
+            block.classList.toggle('danger', required && !!rule.danger);
+            document.getElementById('p-comment-label').textContent = `${rule.label} ${required ? '*' : '(opcional)'}`;
+            document.getElementById('p-comment').placeholder = rule.placeholder;
         }
 
         /* ── GUARDAR GESTIÓN DE TICKET ──────────────────────────────────────────── */
@@ -2441,81 +2470,39 @@
             const id = document.getElementById('p-id').value;
             const estado = document.getElementById('p-estado').value;
             const prioridad = document.getElementById('p-prioridad').value;
-            const comentario = document.getElementById('p-comment').value;
-
-            if (estado === 'nuevo') {
-                Swal.fire({
-                    title: 'Estado Requerido',
-                    text: 'Debes cambiar el estado del ticket (ej. Abierto, En Espera) para poder clasificarlo y guardarlo.',
-                    icon: 'warning',
-                    confirmButtonColor: THEME_DARK
-                });
-                return;
-            }
+            const comentario = document.getElementById('p-comment').value.trim();
 
             if (prioridad === 'sin clasificar') {
-                Swal.fire({
-                    title: 'Prioridad Requerida',
-                    text: 'Debes asignar una prioridad (Alta, Media o Baja).',
-                    icon: 'warning',
-                    confirmButtonColor: THEME_DARK
-                });
+                toast('Asigna una prioridad: Alta, Media o Baja.');
+                document.getElementById('p-prioridad').focus();
                 return;
             }
 
-            const isStatusChanged = estado !== window.currentTicketOriginalStatus;
-            const isPriorityChanged = prioridad !== window.currentTicketOriginalPriority;
-
-            if (!isStatusChanged && !isPriorityChanged && !comentario.trim()) {
-                Swal.fire({
-                    title: 'Sin cambios',
-                    text: 'No has realizado ninguna modificación en el estado, prioridad o comentario.',
-                    icon: 'info',
-                    confirmButtonColor: THEME_DARK
-                });
+            if (estado === originalStatus && prioridad === originalPriority && !comentario) {
+                toast('No has cambiado el estado, la prioridad ni agregado un comentario.', 'info');
                 return;
             }
 
-            if (['por-concluir', 'cancelado'].includes(estado) && isStatusChanged && !comentario.trim()) {
-                Swal.fire({
-                    title: 'Justificación obligatoria',
-                    text: 'Debe agregar un comentario justificando el cambio a este estado.',
-                    icon: 'warning',
-                    confirmButtonColor: THEME_DARK
-                });
+            if (isCommentRequired(estado) && !comentario) {
+                toast('Escribe la justificación para cambiar a este estado.');
+                document.getElementById('p-comment').focus();
                 return;
             }
 
-            const payload = {
-                status: estado,
-                priority: prioridad,
-                comentario: comentario,
-            };
             const btn = document.getElementById('btn-save');
-
             try {
                 btn.disabled = true;
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Guardando...';
-                const r = await fetch(`{{ url('/systems/tickets/update-status') }}/${id}`, {
-                    method: 'PUT',
-                    headers: H,
-                    body: JSON.stringify(payload)
+                const res = await updateTicket(id, {
+                    status: estado,
+                    priority: prioridad,
+                    comentario
                 });
-                const res = await r.json();
-                if (r.ok && res.success) {
-                    Swal.fire({
-                            title: '¡Gestión guardada!',
-                            text: res.message,
-                            icon: 'success',
-                            confirmButtonColor: THEME_DARK
-                        })
-                        .then(() => {
-                            closeTicketModal();
-                            loadTickets();
-                        });
-                } else throw new Error(res.message);
+                closeTicketModal();
+                loadTickets();
+                alertOk('¡Gestión guardada!', res.message);
             } catch (err) {
-                Swal.fire('Error', err.message, 'error');
+                alertError(err.message);
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fas fa-save"></i> Guardar Gestión';
@@ -2541,25 +2528,17 @@
                     .toLocaleString('es-ES', {
                         day: '2-digit',
                         month: 'short',
+                        year: 'numeric',
                         hour: '2-digit',
                         minute: '2-digit'
                     });
                 return `
                 <div class="tl-item">
                     <div class="tl-date">${date}</div>
-                    <div class="tl-user">${t.user?.name ?? 'Sistema'} <span class="tl-badge">${fmtStatus(t.status_after)}</span></div>
-                    <div class="tl-msg">${t.message}</div>
+                    <div class="tl-user">${esc(t.user?.name ?? 'Sistema')} <span class="tl-badge">${esc(fmtStatus(t.status_after))}</span></div>
+                    <div class="tl-msg">${safeMessage(t.message)}</div>
                 </div>`;
             }).join('');
-        }
-
-        /* ── HELPERS ────────────────────────────────────────────────────────────── */
-        function cap(s) {
-            return s.charAt(0).toUpperCase() + s.slice(1);
-        }
-
-        function fmtStatus(s) {
-            return (s || '').split('-').map(cap).join(' ');
         }
     </script>
 @endpush
