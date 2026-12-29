@@ -21,6 +21,8 @@ use App\Http\Controllers\Administration\ExpenseClaims\ReimbursementStoreControll
 use App\Http\Controllers\Administration\ExpenseClaims\SatRequestsController;
 
 /* CONTROLADORES DE OPERACIONES */
+/* Módulo: Orden de Servicios */
+use App\Http\Controllers\Operations\ServiceOrders\ServiceOrderController;
 
 /* Módulo: FLEET */
 use App\Http\Controllers\Operations\Fleet\FleetController;
@@ -41,6 +43,7 @@ use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStatusController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolMaintenanceStoreController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolCatalogController;
 use App\Http\Controllers\Laboratory\ToolRoom\ToolReportController;
+
 
 /* CONTROLADORES DE QHSE */
 /* Módulo: Incidents */
@@ -134,8 +137,8 @@ Route::get('/', function () {
 // Mantiene viva la sesión y entrega un token CSRF fresco (lo usa sessionTimer.js)
 Route::match(['get', 'post'], '/session-ping', function () {
     return response()->json([
-        'status'   => 'ok',
-        'csrf'     => csrf_token(),
+        'status' => 'ok',
+        'csrf' => csrf_token(),
         'lifetime' => (int) config('session.lifetime'),
     ]);
 })->middleware('auth')->name('session.ping');
@@ -160,7 +163,6 @@ Route::get('/splash', function () {
     return view('components.ui.splash');
 })->name('splash')->middleware('auth');
 
-
 // ===================================================
 // TARJETAS DE CONTACTO PÚBLICAS (sin login)
 // ===================================================
@@ -177,7 +179,7 @@ Route::middleware('throttle:30,1')->group(function () {
 // ===================================================
 // RUTAS PROTEGIDAS POR VERIFICACIÓN DE SESIÓN
 // ===================================================
- Route::middleware(['web', 'auth'])->group(function () {
+Route::middleware(['web', 'auth'])->group(function () {
     // Ruta principal del panel
     Route::get('/home', function () {
         return view('home');
@@ -311,14 +313,13 @@ Route::middleware('throttle:30,1')->group(function () {
             // SUBSISTEMA 1: INVENTARIO TI (it-inventory)
             // Prefijo: /systems/inventory-it
             // ===================================================
-          Route::prefix('inventory-it')->group(function () {
+            Route::prefix('inventory-it')->group(function () {
 
                 Route::get('/', function () {
                     return redirect()->route('systems.inventory-it.equipment');
                 })
                     ->name('systems.inventory-it')
                     ->middleware('check.permission:systems,inventory-it');
-
 
                 Route::controller(EquipmentController::class)->group(function () {
                     Route::get('/equipment', 'index')
@@ -337,9 +338,7 @@ Route::middleware('throttle:30,1')->group(function () {
                         ->name('systems.inventory-it.assignments');
                 });
 
-
             });
-
 
             // ===================================================
             // SUBSISTEMA 2: GESTIÓN DE TICKETS (SOPORTE TI)
@@ -381,7 +380,7 @@ Route::middleware('throttle:30,1')->group(function () {
                 });
             });
 
-           // ===================================================
+            // ===================================================
             // SUBSISTEMA 3: GESTIÓN DE USUARIOS (user-management)
             // Prefijo: /systems/user-management
             // Vistas (nav del layout, data-route):
@@ -432,18 +431,19 @@ Route::middleware('throttle:30,1')->group(function () {
                     Route::resource('users', UserManagementController::class)
                         ->only(['index', 'store', 'update', 'destroy'])
                         ->names([
-                            'index'   => 'systems.users.index',
-                            'store'   => 'systems.users.store',
-                            'update'  => 'systems.users.update',
+                            'index' => 'systems.users.index',
+                            'store' => 'systems.users.store',
+                            'update' => 'systems.users.update',
                             'destroy' => 'systems.users.destroy',
                         ]);
-                });});
+                });
+        });
 
     // ===================================================
     // MÓDULO: SISTEMAS Y SUBSISTEMAS QHSE
     // ===================================================
     Route::prefix('qhse')
-        ->middleware(['auth', 'check.permission:qhse'])  // Agregamos 'auth' aquí por seguridad global
+        ->middleware(['auth', 'check.permission:qhse']) // Agregamos 'auth' aquí por seguridad global
         ->group(function () {
             // ===================================================
             // GRUPO GERENCIAMIENTO DE VIAJES
@@ -470,7 +470,7 @@ Route::middleware('throttle:30,1')->group(function () {
                     Route::get('/autorizadores/{nivel}', 'getAutorizadores')->name('management.autorizadores');
                 });
 
-               // ---------------------------------------------------
+                // ---------------------------------------------------
                 // 3. GUARDADO Y EDICIÓN DE VIAJES (Transaccional)
                 // Controlador: JourneyStoreController
                 // ---------------------------------------------------
@@ -484,11 +484,9 @@ Route::middleware('throttle:30,1')->group(function () {
                         ->name('management.update');
 
                     Route::post('/journeys/demo/notify', 'demoNotify')
-                      ->middleware('throttle:10,1')
-                      ->name('management.demo_notify');
+                        ->middleware('throttle:10,1')
+                        ->name('management.demo_notify');
                 });
-
-
 
                 Route::controller(JourneyQueryController::class)->group(function () {
                     Route::get('/journeys', 'index')->name('management.list');
@@ -507,12 +505,9 @@ Route::middleware('throttle:30,1')->group(function () {
                         ->where('id', '[0-9]+')
                         ->name('management.pdf');
 
-
                     Route::get('/destinations', 'getDestinations')->name('management.destinations');
                     Route::get('/evidencia/{path}', 'showEvidence')->where('path', '.*')->name('management.evidencia');
                 });
-
-
 
                 // ---------------------------------------------------
                 // 5. ACTUALIZACIÓN DE ESTADOS Y BITÁCORA EN RUTA
@@ -562,7 +557,7 @@ Route::middleware('throttle:30,1')->group(function () {
                 // VISTAS Y CATÁLOGOS (Dropdowns, categorías, matrices de riesgo)
                 // ---------------------------------------------------
                 Route::controller(IncidentController::class)->group(function () {
-                    Route::get('/records', 'index')->name('incidents.records');  // Listado principal
+                    Route::get('/records', 'index')->name('incidents.records'); // Listado principal
                 });
             });
         });
@@ -697,73 +692,54 @@ Route::middleware('throttle:30,1')->group(function () {
         ->group(function () {
 
             // ===================================================
-            // SUBSISTEMA 1: SGC VES
+            // SUBSISTEMA 1: ORDEN DE SERVICIOS VES
+            // Prefijo: /operations/service-orders
             // ===================================================
-            Route::prefix('sgc')->group(function () {
+            Route::prefix('service-orders')
+                ->middleware('check.permission:operations,service-orders')
+                ->group(function () {
+
+                    // 1. Redirección / Vista principal del subsistema
+                    Route::get('/', function () {
+                        return redirect()->route('operations.service-orders.orders');
+                    })->name('operations.service-orders');
+
+                    // 2. Vistas hijas: Órdenes y sAprobaciones
+                    Route::controller(ServiceOrderController::class)->group(function () {
+                        Route::get('/orders', 'index')
+                            ->name('operations.service-orders.orders');
+
+                        Route::get('/approvals', 'approvals')
+                            ->name('operations.service-orders.approvals');
+                    });
+                });
+
+            // ===================================================
+            // SUBSISTEMA 2: FLOTA VES (Unidades y Cabinas)
+            // ===================================================
+            // Va dentro del Route::prefix('operations')->group(...) existente,
+            // justo después del bloque de SGC.
+            Route::prefix('fleet')->group(function () {
 
                 // 1. Redirección / Vista principal del subsistema
                 Route::get('/', function () {
-                    return redirect()->route('operations.sgc.index');
+                    return redirect()->route('operations.fleet.index');
                 })
-                    ->name('operations.sgc')
-                    ->middleware('check.permission:operations,sgc');
+                    ->name('operations.fleet')
+                    ->middleware('check.permission:operations,fleet');
 
-                // 2. Vistas y Dashboard principal
-                Route::controller(SgcController::class)->group(function () {
-                    Route::get('/dashboard', 'index')
-                        ->name('operations.sgc.index');
+                // 2. Programa de mantenimiento (vista hija con la tabla)
+                Route::controller(FleetController::class)->group(function () {
+                    Route::get('/program', 'index')
+                        ->name('operations.fleet.index');
 
-                    Route::get('/stats', 'stats')
-                        ->name('operations.sgc.stats');
-                });
-
-                // 3. Servicios
-                Route::controller(SgcServicesController::class)->group(function () {
-                    Route::get('/services', 'index')
-                        ->name('operations.sgc.services');
-                });
-
-                // 4. Mantenimientos
-                Route::controller(SgcMaintenanceController::class)->group(function () {
-                    Route::get('/maintenance', 'index')
-                        ->name('operations.sgc.maintenance');
-                });
-
-                // 5. Operaciones
-                Route::controller(SgcOperationsController::class)->group(function () {
-                    Route::get('/operations', 'index')
-                        ->name('operations.sgc.operations');
+                    // 3. Parámetros de Mtt (por unidad / cabina)
+                    Route::get('/parameters', 'parameters')
+                        ->name('operations.fleet.parameters');
                 });
             });
 
-
             // ===================================================
-    // SUBSISTEMA 2: FLOTA VES (Unidades y Cabinas)
-    // ===================================================
-    // Va dentro del Route::prefix('operations')->group(...) existente,
-    // justo después del bloque de SGC.
-    Route::prefix('fleet')->group(function () {
-
-        // 1. Redirección / Vista principal del subsistema
-        Route::get('/', function () {
-            return redirect()->route('operations.fleet.index');
-        })
-            ->name('operations.fleet')
-            ->middleware('check.permission:operations,fleet');
-
-        // 2. Programa de mantenimiento (vista hija con la tabla)
-        Route::controller(FleetController::class)->group(function () {
-            Route::get('/program', 'index')
-                ->name('operations.fleet.index');
-
-            // 3. Parámetros de Mtt (por unidad / cabina)
-            Route::get('/parameters', 'parameters')
-                ->name('operations.fleet.parameters');
-        });
-    });
-
-
-                // ===================================================
             // SUBSISTEMA 3: CONTROL ECP (Certificación de equipo de control de presión)
             // Prefijo: /operations/ecp
             // ===================================================
@@ -805,12 +781,9 @@ Route::middleware('throttle:30,1')->group(function () {
                 //     });
                 // });
             });
-});
+        });
 
-
-
-
-// ===================================================
+    // ===================================================
 // MÓDULO: LABORATORIO (LABORATORY)
 // ===================================================
 Route::prefix('laboratory')
@@ -845,6 +818,7 @@ Route::prefix('laboratory')
                         Route::controller(ToolMaintenanceQueryController::class)->group(function () {
                             Route::get('/data', 'data')->name('data');
                             Route::get('/requests/{maintenance}/report', 'report')->name('report');
+                            Route::get('/requests/{maintenance}/evidence', 'evidence')->name('evidence');
                             Route::get('/requests/{maintenance}/failure-report', 'failureReport')->name('failure-report');
                             Route::get('/logs/{log}/file', 'logFile')->name('log-file');
                             Route::get('/notifications/{notification}/file', 'notificationFile')->name('notification-file');
@@ -901,4 +875,5 @@ Route::prefix('laboratory')
                     Route::get('/reports/data', 'data')->name('laboratory.toolroom.reports.data');
                 });
             });
-    });    });
+    });
+});

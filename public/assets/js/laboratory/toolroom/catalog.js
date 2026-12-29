@@ -366,7 +366,8 @@
     const REPAIR_STATUSES = Object.keys(REPAIR_TONE);
 
     const CERT_WARNING_DAYS = 30;   // días antes del vencimiento para marcar "Por vencer"
-    const MAX_FILE_MB = 10;         // tamaño máximo de los PDF (certificados y especificaciones)
+    const MAX_FILE_MB = 10;         // tamaño máximo de los PDF de especificaciones
+    const MAX_CERT_MB = 35;         // los certificados pueden traer escaneos pesados
     const MAX_MANUAL_MB = 100;      // los manuales pueden ser muy pesados
     const VIEW_KEY = 'toolroom.catalog.view'; // vista preferida de categorías (lista | cuadros)
 
@@ -926,7 +927,7 @@
 
     const manualDrop = setupDropzone(els.toolManual, MAX_MANUAL_MB, () => renderDocHint('manual'));
     const specDrop = setupDropzone(els.toolSpec, MAX_FILE_MB, () => renderDocHint('spec'));
-    const certDrop = setupDropzone(els.certFile);
+    const certDrop = setupDropzone(els.certFile, MAX_CERT_MB);
 
     // ======================================================
     // PARÁMETROS DE MANTENIMIENTO

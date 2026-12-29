@@ -73,6 +73,12 @@ class ToolMaintenanceQueryController extends Controller
         return ToolRoomFiles::response($maintenance->report_path, $maintenance->report_name);
     }
 
+    /** PDF de evidencias del mantenimiento */
+    public function evidence(ToolMaintenance $maintenance): StreamedResponse
+    {
+        return ToolRoomFiles::response($maintenance->evidence_path, $maintenance->evidence_name);
+    }
+
     /** PDF del reporte de falla de la solicitud (el vigente) */
     public function failureReport(ToolMaintenance $maintenance): StreamedResponse
     {

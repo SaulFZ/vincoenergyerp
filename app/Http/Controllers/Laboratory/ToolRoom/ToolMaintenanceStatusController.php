@@ -94,6 +94,7 @@ class ToolMaintenanceStatusController extends Controller
             'hold_reason' => [Rule::requiredIf($request->input('status') === ToolMaintenance::STATUS_ON_HOLD
                 && $maintenance->status !== ToolMaintenance::STATUS_ON_HOLD), 'nullable', 'string', 'max:300'],
             'report' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'evidence' => ['nullable', 'file', 'mimes:pdf', 'max:20480'],
             'assigned_to' => ['nullable', 'integer'],
             // Reemplazar el reporte de falla (Excel o PDF; solo solicitudes abiertas que lo tienen)
             'failure_report' => ['nullable', 'file', 'extensions:xlsx,xls,pdf', 'max:10240'],
@@ -110,6 +111,9 @@ class ToolMaintenanceStatusController extends Controller
             'failure_report.max' => 'El reporte de falla pesa más de 10 MB.',
             'failure_report.uploaded' => 'El reporte de falla no se pudo subir: el servidor rechazó el archivo por su tamaño.',
             'report.uploaded' => 'El PDF no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
+            'evidence.mimes' => 'Las evidencias deben ser un PDF.',
+            'evidence.max' => 'El PDF de evidencias pesa más de 20 MB.',
+            'evidence.uploaded' => 'Las evidencias no se pudieron subir: el servidor rechazó el archivo por su tamaño.',
         ]);
 
         // Cambio de responsable: solo quien tiene permiso de asignar mantenimientos,
@@ -139,6 +143,7 @@ class ToolMaintenanceStatusController extends Controller
             || $newAssignee
             || $replacingFailure
             || $request->hasFile('report')
+            || $request->hasFile('evidence')
             || $data['tool_state'] !== $tool->status
             || $data['location'] !== $tool->location;
         if (! $changes) {
@@ -180,6 +185,20 @@ class ToolMaintenanceStatusController extends Controller
                     'file_name' => $upload->getClientOriginalName(),
                 ];
                 $maintenance->fill(['report_path' => $file['file_path'], 'report_name' => $file['file_name']]);
+            }
+
+            // PDF de evidencias: el anterior NO se borra (queda en la bitácora para consulta)
+            if ($request->hasFile('evidence')) {
+                $upload = $request->file('evidence');
+                $before = $maintenance->evidence_name;
+                $evidence = [
+                    'file_path' => ToolRoomFiles::store($upload, ToolRoomFiles::evidenceFolder($maintenance->folio), $maintenance->folio . '-evidencias'),
+                    'file_name' => $upload->getClientOriginalName(),
+                ];
+                $maintenance->log(ToolMaintenanceLog::KIND_MOVEMENT,
+                    $before ? "Evidencias reemplazadas: {$before} → {$evidence['file_name']}" : 'Evidencias del mantenimiento cargadas',
+                    $evidence);
+                $maintenance->fill(['evidence_path' => $evidence['file_path'], 'evidence_name' => $evidence['file_name']]);
             }
 
             // Estatus de reparación

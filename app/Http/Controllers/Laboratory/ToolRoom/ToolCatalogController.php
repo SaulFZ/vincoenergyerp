@@ -416,7 +416,7 @@ class ToolCatalogController extends Controller
         abort_unless(PermissionHelper::hasDirectPermission('gestionar_catalogo_toolroom'), 403, 'No tienes permiso para modificar el inventario.');
 
         $data = $request->validate([
-            'file' => ['required', 'file', 'mimes:pdf', 'max:10240'],
+            'file' => ['required', 'file', 'mimes:pdf', 'max:35840'],   // hasta 35 MB
             'issue_date' => ['required', 'date'],
             'expiry_date' => ['required', 'date', 'after_or_equal:issue_date'],
             'notes' => ['nullable', 'string', 'max:160'],
@@ -424,7 +424,7 @@ class ToolCatalogController extends Controller
         ], [
             'file.required' => 'Adjunta el PDF del certificado.',
             'file.mimes' => 'El certificado debe ser PDF.',
-            'file.max' => 'El certificado pesa más de 10 MB.',
+            'file.max' => 'El certificado pesa más de 35 MB.',
             'file.uploaded' => 'El certificado no se pudo subir: el servidor rechazó el archivo por su tamaño (revisa upload_max_filesize de PHP).',
             'expiry_date.after_or_equal' => 'El vencimiento no puede ser antes de la fecha del certificado.',
         ]);

@@ -765,6 +765,11 @@
     color: var(--mnt-unrepairable-text);
 }
 
+/* PDF de evidencias (fotos del trabajo) */
+.mnt-icon-btn.is-evidence {
+    color: var(--primary-dark);
+}
+
 /* ── Modal: actualizar solicitud ────────────────────────── */
 .mnt-update-summary {
     display: grid;
@@ -1838,8 +1843,9 @@
    MODAL DE SEGUIMIENTO (más ancho, alto fijo; solo la bitácora hace scroll)
    ====================================================== */
 .mnt-modal-manage {
-    max-width: 1280px;
-    height: min(720px, calc(100vh - 32px));
+    max-width: 1320px;
+    /* Más alto para que la solicitud quepa sin scroll (la bitácora sí hace scroll) */
+    height: min(860px, calc(100vh - 32px));
 }
 
 .mnt-manage-heading {
@@ -1997,6 +2003,7 @@
     line-height: 1.4;
     color: var(--primary-darker);
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
 }
 
@@ -2237,6 +2244,7 @@
     /* Observaciones en una línea (texto completo al pasar el mouse) */
     .mnt-summary-notes p {
         -webkit-line-clamp: 1;
+        line-clamp: 1;
     }
 
     .mnt-dropzone.is-compact .mnt-dropzone-empty {

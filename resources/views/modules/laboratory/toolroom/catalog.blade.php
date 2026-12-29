@@ -360,7 +360,7 @@
                                     <span class="cat-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
                                     <strong>Arrastra el certificado aquí</strong>
                                     <span>o <span class="cat-dropzone-link">haz clic para seleccionarlo</span></span>
-                                    <small>Solo PDF · máximo 10 MB</small>
+                                    <small>Solo PDF · máximo 35 MB</small>
                                 </div>
                                 <div class="cat-dropzone-file" hidden>
                                     <span class="cat-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>

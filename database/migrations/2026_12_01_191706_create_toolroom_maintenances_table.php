@@ -33,6 +33,8 @@ return new class extends Migration
             $table->string('failure_report_name')->nullable();
             $table->string('report_path')->nullable();                // PDF del mantenimiento
             $table->string('report_name')->nullable();
+            $table->string('evidence_path')->nullable();              // PDF de evidencias (fotos del trabajo)
+            $table->string('evidence_name')->nullable();
             $table->timestamps();
 
             $table->index(['tool_id', 'status']);

@@ -59,6 +59,12 @@ class ToolRoomFiles
         return self::ROOT . '/maintenances/' . $folio . '/pdf';
     }
 
+    /** Evidencias del mantenimiento: maintenances/{folio}/evidencias */
+    public static function evidenceFolder(string $folio): string
+    {
+        return self::ROOT . '/maintenances/' . $folio . '/evidencias';
+    }
+
     /**
      * Reportes de falla: failure-reports/{servicio o folio}/{excel|pdf}
      * $key = código del servicio (notificación) o folio de la solicitud (MNT-0001).

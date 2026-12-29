@@ -73,6 +73,8 @@ class ToolMaintenance extends Model
         'failure_report_name',
         'report_path',
         'report_name',
+        'evidence_path',
+        'evidence_name',
     ];
 
     protected $casts = [
@@ -180,6 +182,10 @@ class ToolMaintenance extends Model
             'report' => $this->report_path ? [
                 'name' => $this->report_name,
                 'url' => route('laboratory.toolroom.maintenance.report', $this),
+            ] : null,
+            'evidence' => $this->evidence_path ? [
+                'name' => $this->evidence_name,
+                'url' => route('laboratory.toolroom.maintenance.evidence', $this),
             ] : null,
             'history' => $this->logs->map->toFrontend()->values(),
         ];

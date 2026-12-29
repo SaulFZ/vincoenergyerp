@@ -459,8 +459,9 @@
                                 <span class="mnt-hint">El anterior no se borra: queda en la bitácora para consulta.</span>
                             </div>
 
-                            <div class="mnt-form-group mnt-span-all">
-                                <label for="mnt-report">PDF del mantenimiento</label>
+                            {{-- PDF del mantenimiento y evidencias: lado a lado --}}
+                            <div class="mnt-form-group mnt-span-2">
+                                <label for="mnt-report"><i class="fas fa-file-pdf"></i> PDF del mantenimiento</label>
                                 <div class="mnt-dropzone is-compact" data-dropzone>
                                     <input type="file" id="mnt-report" class="mnt-dropzone-input" accept="application/pdf,.pdf">
                                     <div class="mnt-dropzone-empty">
@@ -477,6 +478,26 @@
                                     </div>
                                 </div>
                                 <span class="mnt-hint" id="mnt-report-current"></span>
+                            </div>
+
+                            <div class="mnt-form-group mnt-span-2">
+                                <label for="mnt-evidence"><i class="fas fa-images"></i> Evidencias (PDF)</label>
+                                <div class="mnt-dropzone is-compact" data-dropzone>
+                                    <input type="file" id="mnt-evidence" class="mnt-dropzone-input" accept="application/pdf,.pdf">
+                                    <div class="mnt-dropzone-empty">
+                                        <span class="mnt-dropzone-icon"><i class="fas fa-cloud-arrow-up"></i></span>
+                                        <span><strong>Arrastra el PDF aquí</strong> o <span class="mnt-dropzone-link">haz clic para seleccionarlo</span></span>
+                                        <small>Fotos del trabajo · máx. 20 MB</small>
+                                    </div>
+                                    <div class="mnt-dropzone-file" hidden>
+                                        <span class="mnt-dropzone-file-icon"><i class="fas fa-file-pdf"></i></span>
+                                        <span class="mnt-dropzone-file-info"><strong data-file-name></strong><small data-file-size></small></span>
+                                        <button type="button" class="mnt-dropzone-remove" data-file-remove aria-label="Quitar archivo">
+                                            <i class="fas fa-xmark"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <span class="mnt-hint" id="mnt-evidence-current"></span>
                             </div>
                         </div>
 

@@ -507,6 +507,8 @@
         holdGroup: document.getElementById('mnt-hold-group'),
         holdComment: document.getElementById('mnt-hold-comment'),
         report: document.getElementById('mnt-report'),
+        evidence: document.getElementById('mnt-evidence'),
+        evidenceCurrent: document.getElementById('mnt-evidence-current'),
         // Reporte de falla: manual al crear y reemplazo al dar seguimiento
         failureBox: document.getElementById('mnt-failure-box'),
         isFailure: document.getElementById('mnt-is-failure'),
@@ -606,6 +608,7 @@
     // ======================================================
     /** Tipos de archivo: el reporte de falla es Excel (también se acepta PDF) */
     const PDF_ONLY = { exts: ['pdf'], label: 'PDF' };
+    const EVIDENCE_FILES = { exts: ['pdf'], label: 'PDF', maxMb: 20 };
     const FAILURE_FILES = { exts: ['xlsx', 'xls', 'pdf'], label: 'Excel o PDF' };
 
     const isExcel = (name = '') => /\.(xlsx|xls)$/i.test(name);
@@ -645,8 +648,9 @@
                 reset();
                 return;
             }
-            if (file.size > MAX_FILE_MB * 1024 * 1024) {
-                toast(`El archivo pesa más de ${MAX_FILE_MB} MB`, 'error');
+            const maxMb = types.maxMb || MAX_FILE_MB;
+            if (file.size > maxMb * 1024 * 1024) {
+                toast(`El archivo pesa más de ${maxMb} MB`, 'error');
                 reset();
                 return;
             }
@@ -678,6 +682,7 @@
     }
 
     const reportDrop = setupDropzone(els.report);
+    const evidenceDrop = setupDropzone(els.evidence, EVIDENCE_FILES);
     const failureDrop = setupDropzone(els.failureFile, FAILURE_FILES);
     const failureReplaceDrop = setupDropzone(els.failureReplace, FAILURE_FILES);
 
@@ -731,6 +736,11 @@
                        <i class="fas fa-file-pdf"></i>
                    </a>`
                 : '';
+            const evidence = item.evidence
+                ? `<a class="mnt-icon-btn is-evidence" href="${fileUrl(item.evidence)}" target="_blank" rel="noopener" title="Ver evidencias: ${escapeHtml(item.evidence.name)}">
+                       <i class="fas fa-images"></i>
+                   </a>`
+                : '';
 
             return `
                 <tr data-key="m${item.id}">
@@ -744,7 +754,7 @@
                     <td>${escapeHtml(item.createdBy)}</td>
                     <td>${escapeHtml(item.assignedTo)}</td>
                     <td>${statusBadge(item.status)}</td>
-                    <td class="mnt-actions-cell">${pdf}${actionButton(item)}</td>
+                    <td class="mnt-actions-cell">${pdf}${evidence}${actionButton(item)}</td>
                 </tr>`;
         }).join(''));
     }
@@ -1374,7 +1384,10 @@
             </div>
             ${item.report
                 ? `<a class="mnt-log-file" href="${fileUrl(item.report)}" target="_blank" rel="noopener"><i class="fas fa-file-pdf"></i>${escapeHtml(item.report.name)}</a>`
-                : '<p class="mnt-hint">Sin PDF del mantenimiento</p>'}`;
+                : '<p class="mnt-hint">Sin PDF del mantenimiento</p>'}
+            ${item.evidence
+                ? `<a class="mnt-log-file" href="${fileUrl(item.evidence)}" target="_blank" rel="noopener"><i class="fas fa-images"></i>${escapeHtml(item.evidence.name)}</a>`
+                : '<p class="mnt-hint">Sin evidencias</p>'}`;
     }
 
     /** Estado con el que quedó la herramienta al cerrar (se guarda en la bitácora) */
@@ -1409,6 +1422,7 @@
         state.manageId = id;
         els.mForm.reset();
         reportDrop.reset();
+        evidenceDrop.reset();
         failureReplaceDrop.reset();
         // Reporte de falla: se ve el vigente y se puede reemplazar mientras esté abierta
         const hasFailure = Boolean(item.failureReport) || item.origin.kind === 'failure';
@@ -1458,6 +1472,9 @@
             }
             els.reportCurrent.innerHTML = item.report
                 ? `Actual: <a href="${fileUrl(item.report)}" target="_blank" rel="noopener">${escapeHtml(item.report.name)}</a> · arrastra otro para reemplazarlo`
+                : '';
+            els.evidenceCurrent.innerHTML = item.evidence
+                ? `Actual: <a href="${fileUrl(item.evidence)}" target="_blank" rel="noopener">${escapeHtml(item.evidence.name)}</a> · arrastra otro para reemplazarlo (el anterior queda en la bitácora)`
                 : '';
             syncManage();
         }
@@ -1570,6 +1587,7 @@
         const closing = CLOSED_STATUSES.includes(status);
         const closeDate = closing ? els.closeDate.value : null;
         const file = reportDrop.getFile();
+        const evidenceFile = evidenceDrop.getFile();
         const failureFile = els.failureManage.hidden ? null : failureReplaceDrop.getFile();
         const location = els.mLocation.value;
         const toolState = els.mToolState.value;
@@ -1593,7 +1611,7 @@
             els.closeDate.focus();
             return;
         }
-        if (status === item.status && !file && !failureFile && location === tool.location && toolState === tool.status && !reassigning) {
+        if (status === item.status && !file && !evidenceFile && !failureFile && location === tool.location && toolState === tool.status && !reassigning) {
             toast('No hay cambios para guardar', 'error');
             return;
         }
@@ -1619,6 +1637,7 @@
         body.append('location', location);
         if (holdReason) body.append('hold_reason', holdReason);
         if (file) body.append('report', file);
+        if (evidenceFile) body.append('evidence', evidenceFile);
         if (failureFile) body.append('failure_report', failureFile);
         if (reassigning) body.append('assigned_to', assignedTo);
 
