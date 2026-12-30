@@ -38,6 +38,8 @@ return new class extends Migration {
             $table->string('vis_main_lights', 15);       // vis_luces_gral
             $table->string('vis_stop_reverse_lights', 15); // vis_luces_stop
             $table->string('vis_horn', 15);              // vis_claxon
+            $table->string('vis_reverse_alarm', 15)->nullable();  // vis_alarma_reversa (nueva; NULL en inspecciones anteriores)
+            $table->string('vis_reverse_camera', 15)->nullable(); // vis_camara_reversa (nueva; NULL en inspecciones anteriores)
             $table->string('vis_company_logos', 15);     // vis_logos
             $table->string('vis_seats_condition', 15);   // vis_asientos
             $table->string('vis_dashboard_panel', 15);   // vis_panel
