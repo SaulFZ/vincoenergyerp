@@ -94,7 +94,7 @@
 
 .stats-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 12px;
     /* Reducido de 16px */
 }
@@ -161,7 +161,32 @@
     font-weight: 700;
 }
 
+.stat-card[data-filtro] {
+    cursor: pointer;
+    user-select: none;
+}
+
+.stat-card[data-filtro]:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+.stat-card.stat-activa {
+    box-shadow: 0 0 0 3px #ffffff, 0 6px 14px rgba(0, 0, 0, 0.18);
+    transform: translateY(-2px);
+}
+
 /* Colores de las tarjetas con variables (respeta tu estructura base) */
+.stat-por-iniciar {
+    background-color: #ecfeff;
+    border-left: 4px solid #0891b2;
+}
+
+.stat-por-iniciar-icon {
+    background-color: #0891b2;
+    color: var(--surface);
+}
+
 .stat-active {
     background-color: var(--stat-active-bg, #eff6ff);
     border-left: 4px solid var(--stat-active-color, #2563eb);
@@ -829,12 +854,6 @@
     100% {
         stroke-dashoffset: -125;
     }
-}
-
-.is-loading-table {
-    opacity: 0.5;
-    pointer-events: none;
-    transition: opacity 0.3s ease-in-out;
 }
 
 /* =========================================
@@ -2349,6 +2368,15 @@
 .unidades-table td .hour-input-group label {
     justify-content: center;
     width: 100%;
+}
+
+#modalFormulario .unidades-table td .hour-input-group > label {
+    color: var(--primary-dark);
+}
+
+#modalFormulario .unidades-table .table-input.conductor-sin-validar {
+    border-color: #dc3545;
+    background-color: #fff5f5;
 }
 
 .hour-input-group:last-of-type {
@@ -3930,6 +3958,11 @@
     transition: all 0.3s ease;
 }
 
+/* Mientras carga, el mensaje de "sin viajes" / error se oculta para que no se encime con el spinner */
+.is-loading-table .tabla-sin-datos {
+    visibility: hidden;
+}
+
 /* Spinner Moderno Flotante */
 .modern-spinner-container {
     position: absolute;
@@ -3987,7 +4020,7 @@
 /* ─── Tablet ───────────────────────────────────────────── */
 @media (max-width: 1024px) {
     .stats-grid {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 8px;
     }
 
@@ -4030,8 +4063,9 @@
         gap: 12px;
     }
 
+    /* 4 contadores: en celular van de 2 en 2 */
     .stats-grid {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 8px;
         width: 100%;
     }
@@ -4287,9 +4321,9 @@
         padding: 10px 8px;
     }
 
-    /* Stats: 3 columnas apretadas */
+    /* Stats: 2 columnas */
     .stats-grid {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 6px;
     }
 
@@ -6738,6 +6772,7 @@
         word-break: break-word;
     }
 
+    .stat-por-iniciar,
     .stat-active,
     .stat-pending,
     .stat-completed {
@@ -8218,6 +8253,127 @@ textarea.swal-cancelar-campo { resize: vertical; }
 
 }
 
+/* ── Historial en dos columnas: resumen (izq.) | movimientos (der.) ─────── */
+#modalHistorialActividad .modal-content.hist-modal {
+    max-width: 1100px;
+}
+
+#modalHistorialActividad .hist-body {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 1.5fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.hist-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* El resumen se queda a la vista mientras se recorren los movimientos */
+.hist-col-resumen {
+    position: sticky;
+    top: 0;
+}
+
+.hist-col-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--primary-mid);
+}
+
+.hist-col-titulo i {
+    color: var(--secondary-medium);
+}
+
+/* Tablet y celular: una sola columna, primero el resumen y luego los movimientos */
+@media (max-width: 860px) {
+    #modalHistorialActividad .hist-body {
+        grid-template-columns: 1fr;
+    }
+
+    .hist-col-resumen {
+        position: static;
+    }
+}
+
+/* Siluetas de carga (mientras llega el historial) */
+.hist-esq {
+    background: #e9eef5;
+    border-radius: 8px;
+    position: relative;
+    overflow: hidden;
+}
+
+.hist-esq::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: rgba(255, 255, 255, 0.65);
+    animation: hist-esq-brillo 1.2s ease-in-out infinite;
+}
+
+@keyframes hist-esq-brillo {
+    to { transform: translateX(100%); }
+}
+
+.hist-esq-fila {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.hist-esq-caja,
+.hist-esq-barra { height: 58px; border-radius: 10px; }
+.hist-esq-bloque { height: 170px; border-radius: 10px; }
+
+.hist-esq-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.hist-esq-item {
+    display: flex;
+    gap: 12px;
+}
+
+.hist-esq-punto {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+}
+
+.hist-esq-tarjeta {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.hist-esq-linea { height: 10px; width: 85%; }
+.hist-esq-linea.corta { width: 40%; height: 12px; }
+.hist-esq-linea.mini { width: 28%; }
+
+@media (prefers-reduced-motion: reduce) {
+    .hist-esq::after { animation: none; }
+}
+
+
 /* Que ningún bloque se comprima dentro de los cuerpos con scroll */
 #modalHistorialActividad .hist-body > *,
 #modalSeguimientoRuta .ruta-body > * {
@@ -8377,6 +8533,7 @@ textarea.swal-cancelar-campo { resize: vertical; }
 
 .hist-tray-linea b.ok { color: #15803d; }
 .hist-tray-linea b.pend { color: #94a3b8; font-weight: 600; }
+.hist-tray-linea b.tarde { color: #b91c1c; }
 
 .hist-duracion {
     margin-top: 12px;
@@ -8424,11 +8581,13 @@ textarea.swal-cancelar-campo { resize: vertical; }
 
 .hist-duracion-fila.real .hist-barra i { background: var(--primary-mid); }
 .hist-duracion-fila.real.anticipado .hist-barra i { background: #059669; }
-.hist-duracion-fila.real.retraso .hist-barra i { background: #dc2626; }
+.hist-duracion-fila.real.retraso .hist-barra i,
+.hist-duracion-fila.real.irregular .hist-barra i { background: #dc2626; }
 
 .hist-duracion .hist-diferencia {
     margin: 2px 0 0;
     justify-content: center;
+    text-align: center;
 }
 
 .hist-duracion-nota {
@@ -8598,6 +8757,8 @@ textarea.swal-cancelar-campo { resize: vertical; }
 .hist-diferencia.anticipado { background: #ecfdf5; color: #047857; }
 .hist-diferencia.retraso { background: #fef2f2; color: #b91c1c; }
 .hist-diferencia.exacto { background: #eff6ff; color: #1d4ed8; }
+.hist-diferencia.irregular { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.hist-diferencia.atencion { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
 
 /* ========================================================================== */
 /* TABLA: COLUMNA APROBADOR + BOTÓN COMPARTIR GV                              */

@@ -19,7 +19,19 @@
                 </div>
 
                 <div class="header-stats stats-grid">
-                    <div class="stat-card stat-active">
+                    <div class="stat-card stat-por-iniciar" data-filtro="por_iniciar" role="button" tabindex="0"
+                        aria-pressed="false" title="Clic para filtrar · clic otra vez para quitar el filtro">
+                        <div class="stat-icon stat-por-iniciar-icon">
+                            <i class="fas fa-hourglass-start"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-number" id="not-started-count">0</span>
+                            <span class="stat-label">Por Iniciar</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card stat-active" data-filtro="activos" role="button" tabindex="0"
+                        aria-pressed="false" title="Clic para filtrar · clic otra vez para quitar el filtro">
                         <div class="stat-icon stat-active-icon">
                             <i class="fas fa-truck-moving"></i>
                         </div>
@@ -29,7 +41,8 @@
                         </div>
                     </div>
 
-                    <div class="stat-card stat-pending">
+                    <div class="stat-card stat-pending" data-filtro="pendientes" role="button" tabindex="0"
+                        aria-pressed="false" title="Clic para filtrar · clic otra vez para quitar el filtro">
                         <div class="stat-icon stat-pending-icon">
                             <i class="fas fa-clock"></i>
                         </div>
@@ -39,7 +52,8 @@
                         </div>
                     </div>
 
-                    <div class="stat-card stat-completed">
+                    <div class="stat-card stat-completed" data-filtro="completados" role="button" tabindex="0"
+                        aria-pressed="false" title="Clic para filtrar · clic otra vez para quitar el filtro">
                         <div class="stat-icon stat-completed-icon">
                             <i class="fas fa-check-circle"></i>
                         </div>
@@ -188,18 +202,15 @@
     </div>
 
     <div id="emptyTemplate" style="display: none;">
-        <div style="text-align: center; padding: 60px 20px;">
+        <div class="tabla-sin-datos" style="text-align: center; padding: 60px 20px;">
             <i class="fas fa-road" style="font-size: 60px; color: #cbd5e1; margin-bottom: 20px;"></i>
             <h3 style="color: #334155;">No hay viajes registrados</h3>
-            <p style="color: #64748b; margin-bottom: 25px;">No se encontraron resultados para tu búsqueda.</p>
-            <button class="btn-viajes btn-primary" onclick="gestionarModalFormulario(true)">
-                <i class="fas fa-plus-circle"></i> Nueva Solicitud
-            </button>
+            <p style="color: #64748b; margin: 0;">No se encontraron resultados para tu búsqueda.</p>
         </div>
     </div>
 
     <div id="errorTemplate" style="display: none;">
-        <div style="text-align: center; padding: 60px 20px;">
+        <div class="tabla-sin-datos" style="text-align: center; padding: 60px 20px;">
             <i class="fas fa-exclamation-circle" style="font-size: 60px; color: #dc3545; margin-bottom: 20px;"></i>
             <h3 style="color: #334155;">Error al cargar los datos</h3>
             <p id="errorMensaje" style="color: #64748b; margin-bottom: 25px;"></p>
@@ -364,7 +375,7 @@
     </div>
 
     <div id="modalHistorialActividad" class="modal-overlay">
-        <div class="modal-content" style="max-width: 680px;">
+        <div class="modal-content hist-modal">
             <div class="form-header-modal header-history">
                 <div class="form-header-info">
                     <div class="form-header-title">
@@ -379,11 +390,17 @@
             </div>
 
             <div class="form-body hist-body">
-                {{-- Resumen (estado, conteo de eventos, tiempos) — lo llena journey.js --}}
-                <div class="hist-resumen" id="historialResumen"></div>
+                {{-- IZQUIERDA: resumen (estados, contadores, trayectoria y tiempos) — lo llena journey.js --}}
+                <aside class="hist-col hist-col-resumen">
+                    <h4 class="hist-col-titulo"><i class="fas fa-chart-simple"></i> Resumen del viaje</h4>
+                    <div class="hist-resumen" id="historialResumen"></div>
+                </aside>
 
-                {{-- Eventos agrupados por día --}}
-                <div class="hist-lista" id="timelineHistorialGlobal"></div>
+                {{-- DERECHA: registro completo de movimientos, agrupado por día (lo llena journey.js) --}}
+                <section class="hist-col hist-col-movimientos">
+                    <h4 class="hist-col-titulo"><i class="fas fa-list-ul"></i> Movimientos del viaje</h4>
+                    <div class="hist-lista" id="timelineHistorialGlobal"></div>
+                </section>
             </div>
         </div>
     </div>
@@ -1467,6 +1484,19 @@
                     </div>
                     <div class="inspeccion-item">
                         <div class="inspeccion-item-label">
+                            <i class="fas fa-volume-up"></i> <span>Revisión de alarma de reversa</span>
+                        </div>
+                        <div class="inspeccion-radio-group">
+                            <label class="si"><input type="radio" name="vis_alarma_reversa" value="si"
+                                    required> Sí</label>
+                            <label class="no"><input type="radio" name="vis_alarma_reversa" value="no">
+                                No</label>
+                            <label class="na"><input type="radio" name="vis_alarma_reversa" value="na">
+                                N/A</label>
+                        </div>
+                    </div>
+                    <div class="inspeccion-item">
+                        <div class="inspeccion-item-label">
                             <i class="fas fa-copyright"></i> <span>Logotipos (Compañía y No. Eco)</span>
                         </div>
                         <div class="inspeccion-radio-group">
@@ -1474,6 +1504,19 @@
                                 Sí</label>
                             <label class="no"><input type="radio" name="vis_logos" value="no"> No</label>
                             <label class="na"><input type="radio" name="vis_logos" value="na"> N/A</label>
+                        </div>
+                    </div>
+                    <div class="inspeccion-item">
+                        <div class="inspeccion-item-label">
+                            <i class="fas fa-video"></i> <span>Revisión de cámara de reversa</span>
+                        </div>
+                        <div class="inspeccion-radio-group">
+                            <label class="si"><input type="radio" name="vis_camara_reversa" value="si"
+                                    required> Sí</label>
+                            <label class="no"><input type="radio" name="vis_camara_reversa" value="no">
+                                No</label>
+                            <label class="na"><input type="radio" name="vis_camara_reversa" value="na">
+                                N/A</label>
                         </div>
                     </div>
                     <div class="inspeccion-item">
@@ -2086,7 +2129,7 @@
                     </div>
                     <div class="inspeccion-item">
                         <div class="inspeccion-item-label">
-                            <i class="fas fa-volume-up"></i> <span>Alarma de reversa</span>
+                            <i class="fas fa-volume-up"></i> <span>Revisión de alarma de reversa</span>
                         </div>
                         <div class="inspeccion-radio-group">
                             <label class="si"><input type="radio" name="vis_alarma_reversa" value="si"
@@ -2095,17 +2138,6 @@
                                 No</label>
                             <label class="na"><input type="radio" name="vis_alarma_reversa" value="na">
                                 N/A</label>
-                        </div>
-                    </div>
-                    <div class="inspeccion-item">
-                        <div class="inspeccion-item-label">
-                            <i class="fas fa-copyright"></i> <span>Logotipos (compañía y num. económico)</span>
-                        </div>
-                        <div class="inspeccion-radio-group">
-                            <label class="si"><input type="radio" name="vis_logos" value="si" required>
-                                Sí</label>
-                            <label class="no"><input type="radio" name="vis_logos" value="no"> No</label>
-                            <label class="na"><input type="radio" name="vis_logos" value="na"> N/A</label>
                         </div>
                     </div>
                     <div class="inspeccion-item">
@@ -2119,6 +2151,17 @@
                                 No</label>
                             <label class="na"><input type="radio" name="vis_asientos" value="na">
                                 N/A</label>
+                        </div>
+                    </div>
+                    <div class="inspeccion-item">
+                        <div class="inspeccion-item-label">
+                            <i class="fas fa-copyright"></i> <span>Logotipos (compañía y num. económico)</span>
+                        </div>
+                        <div class="inspeccion-radio-group">
+                            <label class="si"><input type="radio" name="vis_logos" value="si" required>
+                                Sí</label>
+                            <label class="no"><input type="radio" name="vis_logos" value="no"> No</label>
+                            <label class="na"><input type="radio" name="vis_logos" value="na"> N/A</label>
                         </div>
                     </div>
                     <div class="inspeccion-item">

@@ -14,21 +14,14 @@ class JourneyQueryController extends Controller
 {
 
 /**
- * Obtener lista de viajes con filtros y paginación
+- Obtener lista de viajes con filtros y paginación
  */
     public function index(Request $request)
     {
         try {
-            $user = auth()->user();
-
-            // Obtener el employee_id del usuario autenticado
+            $user       = auth()->user();
             $employeeId = $user->employee_id;
-
-            $canSeeAll = PermissionHelper::hasDirectPermission('ver_gv_todos') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_bajo') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_medio') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_alto') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_muy_alto');
+            $canSeeAll  = $this->puedeVerTodos();
 
             $perPage        = $request->get('per_page', 10);
             $search         = $request->get('search', '');
@@ -50,29 +43,8 @@ class JourneyQueryController extends Controller
                 ->withCount('logs') // <--- NUEVO: Cuenta los eventos automáticamente
                 ->orderBy('created_at', 'desc');
 
-            if (! $canSeeAll) {
-                $query->where(function ($q) use ($user, $employeeId) {
-                    // Es el creador del viaje
-                    $q->where('created_by', $user->id)
-                    // O es uno de los aprobadores (1, 2, 3 o quien lo aprobó)
-                        ->orWhere('approver_id', $user->id)
-                        ->orWhere('first_approver_id', $user->id)
-                        ->orWhere('second_approver_id', $user->id)
-                        ->orWhere('third_approver_id', $user->id);
-
-                    // O es conductor principal (driver_id guarda employee_id)
-                    if ($employeeId) {
-                        $q->orWhereHas('units', function ($uq) use ($employeeId) {
-                            $uq->where('driver_id', $employeeId)
-                            // O es pasajero/segundo conductor en el JSON
-                                ->orWhereRaw(
-                                    "JSON_SEARCH(passengers, 'one', ?) IS NOT NULL",
-                                    [(string) $employeeId]
-                                );
-                        });
-                    }
-                });
-            }
+            // Solo los GV que el usuario puede ver (misma regla que los contadores)
+            $this->soloVisibles($query, $user);
 
             if (! empty($search)) {
                 $query->where(function ($q) use ($search) {
@@ -91,7 +63,10 @@ class JourneyQueryController extends Controller
             }
 
             if ($statusViaje !== 'all') {
-                if (in_array($statusViaje, ['not_started', 'in_progress', 'completed', 'cancelled', 'dismissed'])) {
+                if ($statusViaje === 'in_progress') {
+                    // "En Curso" incluye las unidades detenidas (siguen en ruta)
+                    $query->whereIn('journey_status', ['in_progress', 'stopped']);
+                } elseif (in_array($statusViaje, ['not_started', 'completed', 'cancelled', 'dismissed'])) {
                     $query->where('journey_status', $statusViaje);
                 }
             }
@@ -255,7 +230,7 @@ class JourneyQueryController extends Controller
     }
 
 /**
- * Obtener la fecha de la última inspección de un vehículo específico
+- Obtener la fecha de la última inspección de un vehículo específico
  */
     public function getLastInspectionDate(Request $request, $economic_number)
     {
@@ -480,27 +455,24 @@ public function showEvidence($path)
             ], 404);
         }
     }
+    /**
+     * Contadores del encabezado. Usan la MISMA regla de visibilidad que la tabla,
+     * así lo que dice cada tarjeta coincide con lo que aparece al filtrar por ella.
+     *  - por_iniciar : aprobados que todavía no salen
+     *  - activos     : en curso (incluye detenidos)
+     *  - pendientes  : en espera de aprobación
+     *  - completados : finalizados
+     */
     public function getStats()
     {
         try {
-            $user = auth()->user();
-
-            // Replicamos la regla de visibilidad para que los contadores coincidan con lo que ve el usuario
-            $canSeeAll = PermissionHelper::hasDirectPermission('ver_gv_todos') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_bajo') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_medio') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_alto') ||
-            PermissionHelper::hasDirectPermission('aprobar_gv_muy_alto');
-
             $query = Journey::query();
-
-            // Si no puede ver todo, filtramos las estadísticas solo para sus viajes
-            if (! $canSeeAll) {
-                $query->where('created_by', $user->id);
-            }
+            $this->soloVisibles($query, auth()->user());
 
             $stats = [
-                'activos'         => (clone $query)->where('journey_status', 'in_progress')->count(),
+                'por_iniciar'     => (clone $query)->where('approval_status', 'approved')
+                    ->where('journey_status', 'not_started')->count(),
+                'activos'         => (clone $query)->whereIn('journey_status', ['in_progress', 'stopped'])->count(),
                 'pendientes'      => (clone $query)->where('approval_status', 'pending')->count(),
                 'completados'     => (clone $query)->where('journey_status', 'completed')->count(),
                 'total'           => (clone $query)->count(),
@@ -513,6 +485,53 @@ public function showEvidence($path)
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Error al obtener estadísticas'], 500);
         }
+    }
+
+    /**
+     * ¿Puede ver todos los GV? (permiso de ver todo o de aprobar algún nivel)
+     */
+    private function puedeVerTodos(): bool
+    {
+        return PermissionHelper::hasDirectPermission('ver_gv_todos') ||
+            PermissionHelper::hasDirectPermission('aprobar_gv_bajo') ||
+            PermissionHelper::hasDirectPermission('aprobar_gv_medio') ||
+            PermissionHelper::hasDirectPermission('aprobar_gv_alto') ||
+            PermissionHelper::hasDirectPermission('aprobar_gv_muy_alto');
+    }
+
+    /**
+     * Limita la consulta a los GV que el usuario puede ver: los suyos, los que aprueba
+     * y en los que viaja (conductor, relevo o pasajero). Con permiso de ver todo, no filtra.
+     */
+    private function soloVisibles($query, $user): void
+    {
+        if ($this->puedeVerTodos()) {
+            return;
+        }
+
+        $employeeId = $user->employee_id;
+
+        $query->where(function ($q) use ($user, $employeeId) {
+            // Es el creador del viaje
+            $q->where('created_by', $user->id)
+            // O es uno de los aprobadores (1, 2, 3 o quien lo aprobó)
+                ->orWhere('approver_id', $user->id)
+                ->orWhere('first_approver_id', $user->id)
+                ->orWhere('second_approver_id', $user->id)
+                ->orWhere('third_approver_id', $user->id);
+
+            // O es conductor principal (driver_id guarda employee_id)
+            if ($employeeId) {
+                $q->orWhereHas('units', function ($uq) use ($employeeId) {
+                    $uq->where('driver_id', $employeeId)
+                    // O es pasajero/segundo conductor en el JSON
+                        ->orWhereRaw(
+                            "JSON_SEARCH(passengers, 'one', ?) IS NOT NULL",
+                            [(string) $employeeId]
+                        );
+                });
+            }
+        });
     }
 
     public function getDestinations()
@@ -600,7 +619,7 @@ public function showEvidence($path)
     }
 
     /**
-     * Prepara TODO lo que la plantilla necesita (textos ya listos para imprimir)
+- Prepara TODO lo que la plantilla necesita (textos ya listos para imprimir)
      */
     private function armarDatosPdf(Journey $journey, $user): array
     {
@@ -738,7 +757,7 @@ public function showEvidence($path)
     }
 
     /**
-     * Inspección de una unidad: secciones con Sí / No / N/A, anomalías y fotos
+- Inspección de una unidad: secciones con Sí / No / N/A, anomalías y fotos
      */
     private function armarInspeccionPdf($unit, bool $esPesada): ?array
     {
@@ -904,8 +923,8 @@ public function showEvidence($path)
     }
 
     /**
-     * Imagen del disco "public" (o ruta absoluta) como data URI, reducida para el PDF.
-     * Regresa ['src' => data URI, 'w' => ancho px, 'h' => alto px] o null.
+- Imagen del disco "public" (o ruta absoluta) como data URI, reducida para el PDF.
+- Regresa ['src' => data URI, 'w' => ancho px, 'h' => alto px] o null.
      */
     private function imagenPdf(string $ruta, int $maxLado = 1100, bool $esAbsoluta = false): ?array
     {
@@ -975,7 +994,7 @@ public function showEvidence($path)
     }
 
     /**
-     * Logo convertido a blanco (conserva la forma) para ir sobre la banda azul del encabezado
+- Logo convertido a blanco (conserva la forma) para ir sobre la banda azul del encabezado
      */
     private function logoBlancoPdf(string $ruta): ?string
     {
@@ -1089,6 +1108,8 @@ public function showEvidence($path)
             'vis_main_lights'         => 'Luces (altas, bajas, direccionales)',
             'vis_stop_reverse_lights' => 'Luces de stop y reversa',
             'vis_horn'                => 'Claxon',
+            'vis_reverse_alarm'       => 'Revisión de alarma de reversa',
+            'vis_reverse_camera'      => 'Revisión de cámara de reversa',
             'vis_company_logos'       => 'Logotipos (compañía y No. económico)',
             'vis_seats_condition'     => 'Asientos',
             'vis_dashboard_panel'     => 'Panel de control (indicadores)',
@@ -1130,7 +1151,7 @@ public function showEvidence($path)
             'vis_air_bags_suspension' => 'Bolsas de aire de suspensión',
             'vis_general_lights'      => 'Luces en general',
             'vis_horn'                => 'Claxon',
-            'vis_reverse_alarm'       => 'Alarma de reversa',
+            'vis_reverse_alarm'       => 'Revisión de alarma de reversa',
             'vis_logos'               => 'Logotipos (compañía y No. económico)',
             'vis_seats'               => 'Asientos',
             'vis_seatbelts'           => 'Cinturones de seguridad en buen estado',

@@ -5,6 +5,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\Qhse\Management\AnomalyNotificationMail;
 use App\Mail\Qhse\Management\JourneyApprovalMail;
 use App\Models\Auth\User;
+use App\Models\Employee;
 use App\Models\Qhse\Management\HeavyInspection;
 use App\Models\Qhse\Management\Journey;
 use App\Models\Qhse\Management\JourneyLog;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Storage;
 class JourneyStoreController extends Controller
 {
     /**
-     * Guardar un viaje completo con todas sus relaciones
+- Guardar un viaje completo con todas sus relaciones
      */
     public function store(Request $request)
     {
@@ -196,12 +197,12 @@ class JourneyStoreController extends Controller
     // =====================================================================
 
     /**
-     * Regla de quién puede editar un GV:
-     *  - PENDIENTE: el solicitante (creador), los participantes (conductores / pasajeros / relevos)
-     *               y los aprobadores elegidos (1 a 3; pueden corregir antes de aprobar).
-     *  - APROBADO : solo quien lo aprobó (approver_id).
-     *  - Nunca si el viaje ya terminó (Finalizado, Cancelado, No Procede) o fue rechazado/cancelado.
-     * Requiere que $journey tenga cargada la relación 'units'.
+- Regla de quién puede editar un GV:
+-  - PENDIENTE: el solicitante (creador), los participantes (conductores / pasajeros / relevos)
+-               y los aprobadores elegidos (1 a 3; pueden corregir antes de aprobar).
+-  - APROBADO : solo quien lo aprobó (approver_id).
+-  - Nunca si el viaje ya terminó (Finalizado, Cancelado, No Procede) o fue rechazado/cancelado.
+- Requiere que $journey tenga cargada la relación 'units'.
      */
     public static function userCanEdit(Journey $journey, $user): bool
     {
@@ -234,8 +235,8 @@ class JourneyStoreController extends Controller
     // =====================================================================
 
     /**
-     * IDs de los aprobadores elegidos (sin repetidos ni vacíos).
-     * GV anteriores sin first_approver_id usan approver_id.
+- IDs de los aprobadores elegidos (sin repetidos ni vacíos).
+- GV anteriores sin first_approver_id usan approver_id.
      */
     public static function idsAprobadores(Journey $journey): array
     {
@@ -249,9 +250,9 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * ¿El usuario puede actuar como aprobador de este GV?
-     *  - Pendiente: cualquiera de los elegidos.
-     *  - Ya resuelto: solo quien lo aprobó o rechazó.
+- ¿El usuario puede actuar como aprobador de este GV?
+-  - Pendiente: cualquiera de los elegidos.
+-  - Ya resuelto: solo quien lo aprobó o rechazó.
      */
     public static function esAprobadorDelGv(Journey $journey, $user): bool
     {
@@ -268,10 +269,10 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Datos de los aprobadores para pantalla: nombre, puesto, orden y estado.
-     * estado: pendiente | aprobo | rechazo | cancelo | aprobo_cancelo | no_intervino
-     * Para saber quién canceló se usa el historial (relación logs) si está cargado.
-     * Si se pasan $usuarios (ya cargados por id) no se hace otra consulta.
+- Datos de los aprobadores para pantalla: nombre, puesto, orden y estado.
+- estado: pendiente | aprobo | rechazo | cancelo | aprobo_cancelo | no_intervino
+- Para saber quién canceló se usa el historial (relación logs) si está cargado.
+- Si se pasan $usuarios (ya cargados por id) no se hace otra consulta.
      */
     public static function infoAprobadores(Journey $journey, $usuarios = null): array
     {
@@ -329,8 +330,8 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Normaliza los aprobadores que llegan del formulario: [aprobador1, aprobador2|null, aprobador3|null]
-     * Se quitan vacíos y repetidos, y se recorren (si solo llega el 3, pasa a ser el 2).
+- Normaliza los aprobadores que llegan del formulario: [aprobador1, aprobador2|null, aprobador3|null]
+- Se quitan vacíos y repetidos, y se recorren (si solo llega el 3, pasa a ser el 2).
      */
     private function aprobadoresDelFormulario(array $data): array
     {
@@ -344,7 +345,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Envía el correo de "Solicitud de Viaje por Autorizar" a los usuarios indicados
+- Envía el correo de "Solicitud de Viaje por Autorizar" a los usuarios indicados
      */
     private function notificarAprobadores(Journey $journey, array $ids): void
     {
@@ -365,7 +366,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * ¿El empleado es conductor principal, relevo o pasajero en alguna unidad del viaje?
+- ¿El empleado es conductor principal, relevo o pasajero en alguna unidad del viaje?
      */
     public static function isParticipant(Journey $journey, $employeeId): bool
     {
@@ -396,7 +397,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Actualizar un GV existente (lo llama el formulario en modo edición)
+- Actualizar un GV existente (lo llama el formulario en modo edición)
      */
     public function update(Request $request, $id)
     {
@@ -563,7 +564,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Foto de los datos "legibles" del GV para comparar antes / después
+- Foto de los datos "legibles" del GV para comparar antes / después
      */
     private function snapshotJourney(Journey $journey): array
     {
@@ -612,7 +613,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Compara dos snapshots y regresa líneas tipo "Campo: antes → después"
+- Compara dos snapshots y regresa líneas tipo "Campo: antes → después"
      */
     private function diffSnapshots(array $antes, array $despues): array
     {
@@ -668,7 +669,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Correo de práctica (HTML en línea para no crear archivos nuevos)
+- Correo de práctica (HTML en línea para no crear archivos nuevos)
      */
     private function htmlCorreoDemo(array $d, $aprobador, $usuario): string
     {
@@ -715,7 +716,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Crear el viaje principal
+- Crear el viaje principal
      */
     private function createJourney($data)
     {
@@ -769,13 +770,16 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Crear las unidades y sus inspecciones
+- Crear las unidades y sus inspecciones
      */
     private function createUnits($journey, $unidades)
     {
         foreach ($unidades as $index => $unidadData) {
             // Extraer datos del conductor
             $conductorData = $this->extractDriverData($unidadData);
+
+            // Respaldo: si las vigencias llegaron vacías, se toman de las licencias del conductor
+            $conductorData = $this->completarVigencias($conductorData, $unidadData);
 
             // Crear la unidad
             $journeyUnit = JourneyUnit::create([
@@ -814,7 +818,48 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Extraer datos del conductor principal
+- Completar vigencias vacías con las licencias registradas del conductor
+     */
+    private function completarVigencias(array $conductorData, array $unidadData): array
+    {
+        // Vacío o con el texto de relleno de la vista ("No registrada") cuenta como faltante
+        $vacia    = fn($v) => blank($v) || preg_match('/^no registrad[ao]$/i', trim((string) $v));
+        $faltaLic = $vacia($conductorData['vigencia_lic']);
+        $faltaMan = $vacia($conductorData['vigencia_man']);
+
+        if ((!$faltaLic && !$faltaMan) || empty($conductorData['conductor_id'])) {
+            return $conductorData;
+        }
+
+        $license = optional(Employee::with('license')->find($conductorData['conductor_id']))->license;
+        if (!$license) {
+            return $conductorData;
+        }
+
+        $fecha    = fn($f) => $f ? \Carbon\Carbon::parse($f)->format('j/n/Y') : null;
+        $tipo     = $unidadData['tipo_vehiculo'] ?? $this->determineUnitType($unidadData['vehiculo'] ?? '');
+        $esPesada = stripos((string) $tipo, 'pesada') !== false;
+
+        if ($esPesada) {
+            $lic = $fecha($license->federal_license_expires_at);
+            $man = $fecha($license->heavy_defensive_course_expires_at);
+        } else {
+            $lic = $license->driver_license_is_permanent ? 'Permanente' : $fecha($license->driver_license_expires_at);
+            $man = $fecha($license->light_defensive_course_expires_at);
+        }
+
+        if ($faltaLic && $lic) {
+            $conductorData['vigencia_lic'] = $lic;
+        }
+        if ($faltaMan && $man) {
+            $conductorData['vigencia_man'] = $man;
+        }
+
+        return $conductorData;
+    }
+
+    /**
+- Extraer datos del conductor principal
      */
     private function extractDriverData($unidadData)
     {
@@ -839,7 +884,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Extraer datos de pasajeros
+- Extraer datos de pasajeros
      */
     private function extractPassengersData($unidadData)
     {
@@ -884,7 +929,7 @@ class JourneyStoreController extends Controller
         return $passengers;
     }
 /**
- * Crear inspección ligera
+- Crear inspección ligera
  */
     private function createLightInspection($journeyUnit, $inspectionData)
     {
@@ -916,6 +961,8 @@ class JourneyStoreController extends Controller
             'vis_main_lights'         => $inspectionData['vis_luces_gral'] ?? 'na',
             'vis_stop_reverse_lights' => $inspectionData['vis_luces_stop'] ?? 'na',
             'vis_horn'                => $inspectionData['vis_claxon'] ?? 'na',
+            'vis_reverse_alarm'       => $inspectionData['vis_alarma_reversa'] ?? 'na',
+            'vis_reverse_camera'      => $inspectionData['vis_camara_reversa'] ?? 'na',
             'vis_company_logos'       => $inspectionData['vis_logos'] ?? 'na',
             'vis_seats_condition'     => $inspectionData['vis_asientos'] ?? 'na',
             'vis_dashboard_panel'     => $inspectionData['vis_panel'] ?? 'na',
@@ -935,7 +982,7 @@ class JourneyStoreController extends Controller
     }
 
 /**
- * Crear inspección pesada
+- Crear inspección pesada
  */
     private function createHeavyInspection($journeyUnit, $inspectionData)
     {
@@ -1006,8 +1053,8 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Si la inspección viene de la BD (modo edición) trae su created_at original:
-     * lo respetamos para no "mover" la fecha de inspección.
+- Si la inspección viene de la BD (modo edición) trae su created_at original:
+- lo respetamos para no "mover" la fecha de inspección.
      */
     private function preservarFechaInspeccion($inspection, $inspectionData)
     {
@@ -1022,7 +1069,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Crear evaluación de riesgo
+- Crear evaluación de riesgo
      */
     private function createRiskAssessment($journey, $riskData)
     {
@@ -1060,7 +1107,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Crear reunión pre-convoy
+- Crear reunión pre-convoy
      */
     private function createPreConvoyMeeting($journey, $meetingData)
     {
@@ -1080,13 +1127,13 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Procesar fotos y guardarlas en storage
+- Procesar fotos y guardarlas en storage
      */
 /**
- * Procesar fotos y guardarlas en carpetas organizadas por Folio
- * @param array $fotos Arreglo de fotos en base64 o archivos
- * @param string $typeSuffix 'L' para Ligera, 'P' para Pesada
- * @param string $folio Folio del viaje (ej. GV-00001)
+- Procesar fotos y guardarlas en carpetas organizadas por Folio
+- @param array $fotos Arreglo de fotos en base64 o archivos
+- @param string $typeSuffix 'L' para Ligera, 'P' para Pesada
+- @param string $folio Folio del viaje (ej. GV-00001)
  */
     private function processPhotos($fotos, $typeSuffix, $folio)
     {
@@ -1125,7 +1172,7 @@ class JourneyStoreController extends Controller
     }
 
 /**
- * Guardar imagen en base64 con nombre corto y carpeta de Folio
+- Guardar imagen en base64 con nombre corto y carpeta de Folio
  */
     private function saveBase64Image($base64String, $typeSuffix, $folio)
     {
@@ -1154,7 +1201,7 @@ class JourneyStoreController extends Controller
     }
 
 /**
- * Generar folio único seguro
+- Generar folio único seguro
  */
     private function generateFolio()
     {
@@ -1174,7 +1221,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Calcular duración estimada
+- Calcular duración estimada
      */
     private function calculateEstimatedDuration($startTime, $endTime)
     {
@@ -1198,7 +1245,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Parsear fecha de formato d/m/Y a Y-m-d para MySQL
+- Parsear fecha de formato d/m/Y a Y-m-d para MySQL
      */
     private function parseDate($dateString)
     {
@@ -1245,7 +1292,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Determinar tipo de unidad por número económico
+- Determinar tipo de unidad por número económico
      */
     private function determineUnitType($economicNumber)
     {
@@ -1255,7 +1302,7 @@ class JourneyStoreController extends Controller
     }
 
     /**
-     * Traduce las columnas de la BD al texto exacto que el usuario vio en la pantalla
+- Traduce las columnas de la BD al texto exacto que el usuario vio en la pantalla
      */
     private function translateInspectionField($field)
     {
@@ -1290,6 +1337,7 @@ class JourneyStoreController extends Controller
             'vis_bumpers'             => 'Defensas',
             'vis_main_lights'         => 'Luces (Altas, Bajas, Direccionales)',
             'vis_stop_reverse_lights' => 'Luces de Stop y Reversa',
+            'vis_reverse_camera'      => 'Revisión de cámara de reversa',
             'vis_company_logos'       => 'Logotipos (Compañía y No. Eco)',
             'vis_seats_condition'     => 'Estado de Asientos',
             'vis_dashboard_panel'     => 'Panel de control (Indicadores)',
@@ -1304,7 +1352,7 @@ class JourneyStoreController extends Controller
             'vis_springs_suspension'  => 'Resortes y muelles',
             'vis_air_bags_suspension' => 'Bolsas de aire de suspensión',
             'vis_general_lights'      => 'Luces en general',
-            'vis_reverse_alarm'       => 'Alarma de reversa',
+            'vis_reverse_alarm'       => 'Revisión de alarma de reversa',
             'vis_logos'               => 'Logotipos (Compañía y Num. Económico)',
             'vis_seats'               => 'Asientos',
             'vis_beacon_light'        => 'Torreta',

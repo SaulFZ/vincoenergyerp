@@ -371,7 +371,8 @@ const _DEMO_CAMPOS_LIGERA = {
     vis_flashlight: "vis_linterna", vis_mirrors: "vis_espejos", vis_spare_tire: "vis_refaccion",
     vis_tires_condition: "vis_neumaticos", vis_paint_condition: "vis_pintura", vis_windshield_wipers: "vis_parabrisas",
     vis_bumpers: "vis_defensas", vis_main_lights: "vis_luces_gral", vis_stop_reverse_lights: "vis_luces_stop",
-    vis_horn: "vis_claxon", vis_company_logos: "vis_logos", vis_seats_condition: "vis_asientos",
+    vis_horn: "vis_claxon", vis_reverse_alarm: "vis_alarma_reversa", vis_reverse_camera: "vis_camara_reversa",
+    vis_company_logos: "vis_logos", vis_seats_condition: "vis_asientos",
     vis_dashboard_panel: "vis_panel", vis_seatbelts: "vis_cinturones", maint_leaks_check: "mant_fugas",
     maint_fluid_levels: "mant_niveles", maint_belts_condition: "mant_bandas",
 };
@@ -948,13 +949,23 @@ let currentFechaSolicitud = "";
 // ====================================================================
 // CARGA DINÁMICA DE LA TABLA DE VIAJES (CON RECARGA SILENCIOSA MODERNA)
 // ====================================================================
+// Cada carga lleva un turno: si llega la respuesta de una carga vieja (p. ej. el
+// refresco automático) después de una más nueva (p. ej. un filtro), se descarta.
+let _turnoCargaViajes = 0;
+let _cargasViajesEnCurso = 0;
+
 async function cargarViajes(page = 1, isSilent = false) {
+    // El refresco automático no se encima con una carga que ya está en camino
+    if (isSilent && _cargasViajesEnCurso > 0) return;
+    const turno = ++_turnoCargaViajes;
+
     const container = document.getElementById("tablaViajesContainer");
     const paginationContainer = document.getElementById("paginationContainer");
     const wrapper = container.parentElement;
 
     currentPage = page;
     actualizarIndicadorFiltros();
+    _marcarTarjetaActiva();
 
     // 1. Instanciar el Spinner Moderno (Secundario) si no existe
     let spinner = document.getElementById("modernSpinnerOverlay");
@@ -983,6 +994,7 @@ async function cargarViajes(page = 1, isSilent = false) {
         }
     }
 
+    _cargasViajesEnCurso++;
     try {
         let url = `/qhse/management/journeys?page=${currentPage}&per_page=${currentPerPage}`;
 
@@ -993,8 +1005,11 @@ async function cargarViajes(page = 1, isSilent = false) {
         if (currentDestination !== "all") url += `&destination=${currentDestination}`;
         if (currentFechaSolicitud) url += `&fecha_solicitud=${encodeURIComponent(currentFechaSolicitud)}`;
 
-        const response = await fetch(url);
+        const response = await fetch(url, { headers: { Accept: "application/json" } });
         const result = await response.json();
+
+        // Llegó tarde: ya hay una carga más nueva, esta respuesta no se pinta
+        if (turno !== _turnoCargaViajes) return;
 
         // 3. Quitar efecto visual al terminar
         if (!isSilent) {
@@ -1018,14 +1033,79 @@ async function cargarViajes(page = 1, isSilent = false) {
             if (!isSilent) mostrarError(result.message || "Error al cargar los datos");
         }
     } catch (error) {
+        if (turno !== _turnoCargaViajes) return;
         if (!isSilent) {
             wrapper.classList.remove("is-loading-table");
             if (spinner) spinner.style.display = "none";
             mostrarError("Error de conexión al servidor");
         }
         console.error("Error silencioso:", error);
+    } finally {
+        _cargasViajesEnCurso--;
     }
 }
+
+// ====================================================================
+// 🔢 TARJETAS DE CONTADORES COMO FILTRO
+// --------------------------------------------------------------------
+// Clic en una tarjeta → filtra la tabla con ese estado.
+// Clic otra vez en la misma → quita el filtro.
+// Si se cambian los filtros a mano, la tarjeta se marca/desmarca sola.
+// ====================================================================
+const FILTROS_TARJETA = {
+    por_iniciar: { gv: "approved", viaje: "not_started" },
+    activos: { gv: "all", viaje: "in_progress" },
+    pendientes: { gv: "pending", viaje: "all" },
+    completados: { gv: "all", viaje: "completed" },
+};
+
+function _tarjetaDelFiltroActual() {
+    return (
+        Object.keys(FILTROS_TARJETA).find(
+            (k) => FILTROS_TARJETA[k].gv === currentStatusGv && FILTROS_TARJETA[k].viaje === currentStatusViaje
+        ) || null
+    );
+}
+
+function _marcarTarjetaActiva() {
+    const activa = _tarjetaDelFiltroActual();
+    document.querySelectorAll(".stat-card[data-filtro]").forEach((card) => {
+        const on = card.dataset.filtro === activa;
+        card.classList.toggle("stat-activa", on);
+        card.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+}
+
+function filtrarPorTarjeta(clave) {
+    const filtro = FILTROS_TARJETA[clave];
+    if (!filtro) return;
+
+    // Segundo clic en la misma tarjeta → se quita el filtro
+    const destino = _tarjetaDelFiltroActual() === clave ? { gv: "all", viaje: "all" } : filtro;
+
+    currentStatusGv = destino.gv;
+    currentStatusViaje = destino.viaje;
+
+    const selGv = document.getElementById("status-gv-filter");
+    const selViaje = document.getElementById("status-viaje-filter");
+    if (selGv) selGv.value = destino.gv;
+    if (selViaje) selViaje.value = destino.viaje;
+
+    currentPage = 1;
+    cargarViajes(1);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".stat-card[data-filtro]").forEach((card) => {
+        card.addEventListener("click", () => filtrarPorTarjeta(card.dataset.filtro));
+        card.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                filtrarPorTarjeta(card.dataset.filtro);
+            }
+        });
+    });
+});
 // ====================================================================
 // 📱 FILTROS EN CELULAR: se muestran / ocultan con el botón "Filtros"
 // ====================================================================
@@ -1997,7 +2077,12 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
         const conductorInput = document.getElementById(`conductor-${num}`);
         if (conductorInput) {
             conductorInput.value = u.driver_name || "";
-            if (u.driver_id) conductorInput.dataset.conductorId = u.driver_id;
+            conductorInput.classList.remove("conductor-sin-validar");
+            const conductorBD = buscarConductorExacto(u.driver_name);
+            const idConductor = u.driver_id || conductorBD?.id;
+            if (idConductor) conductorInput.dataset.conductorId = idConductor;
+            else delete conductorInput.dataset.conductorId;
+            if (u.driver_name) conductorInput.dataset.conductorSeleccionado = u.driver_name; // guardado: cuenta como elegido
         }
 
         _setVal(`alcohol-pct-${num}`, u.alcohol_pct || "0.0");
@@ -2020,7 +2105,7 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
         }
         if (labelMan) {
             labelMan.innerHTML = esPesada ? `<i class="fas fa-calendar-alt"></i> Vigencia Man. Def. Pesada` : `<i class="fas fa-calendar-alt"></i> Vigencia Man. Def. Ligera`;
-            labelMan.style.color = "#0056b3";
+            labelMan.style.color = "";
         }
 
         const inputLic = document.getElementById(`vigencia-lic-${num}`);
@@ -2038,6 +2123,15 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
             inputMan.style.fontWeight = "bold";
         }
 
+        // Al editar, si el GV se guardó sin vigencias se recuperan de las licencias del conductor
+        if (esEdicion && (_vigenciaVacia(inputLic?.value) || _vigenciaVacia(inputMan?.value))) {
+            const vig = vigenciasDelConductor(u.driver_name, esPesada);
+            if (vig) {
+                if (inputLic && _vigenciaVacia(inputLic.value)) inputLic.value = vig.lic;
+                if (inputMan && _vigenciaVacia(inputMan.value)) inputMan.value = vig.man;
+            }
+        }
+
         _setFlatpickrValor(`dormir-${num}`, u.sleep_at || "");
         _setFlatpickrValor(`levantar-${num}`, u.wake_up_at || "");
         _setVal(`total-hrs-dormidas-${num}`, u.total_sleep_hours || "0:00");
@@ -2052,6 +2146,7 @@ async function cargarModalEnModoLectura(viaje, authData, esEdicion = false) {
             if (!pInput) return;
             pInput.value = p.name || p.nombre || "";
             if (p.id || p.driver_id) pInput.dataset.conductorId = p.id || p.driver_id;
+            if (pInput.value) pInput.dataset.conductorSeleccionado = pInput.value; // guardado: no se pierde al editar
 
             const esRelevo = p.is_relay || p.role === "second_driver";
             if (esRelevo) {
@@ -3056,6 +3151,8 @@ function _mapearInspeccionLigera(insp) {
         vis_luces_gral: insp.vis_main_lights || "na",
         vis_luces_stop: insp.vis_stop_reverse_lights || "na",
         vis_claxon: insp.vis_horn || "na",
+        vis_alarma_reversa: insp.vis_reverse_alarm || "na",
+        vis_camara_reversa: insp.vis_reverse_camera || "na",
         vis_logos: insp.vis_company_logos || "na",
         vis_asientos: insp.vis_seats_condition || "na",
         vis_panel: insp.vis_dashboard_panel || "na",
@@ -3255,13 +3352,20 @@ function llenarModalEvaluacionLectura(assessment) {
         }
     }
 }
+let _turnoEstadisticas = 0;
+
 async function actualizarEstadisticas() {
+    const turno = ++_turnoEstadisticas;
     try {
-        // 👇 AQUÍ ESTÁ EL CAMBIO: Actualizamos la URL a /journeys/stats
-        const response = await fetch("/qhse/management/journeys/stats");
+        const response = await fetch("/qhse/management/journeys/stats", { headers: { Accept: "application/json" } });
         const result = await response.json();
 
+        // Solo se pinta la respuesta más reciente
+        if (turno !== _turnoEstadisticas) return;
+
         if (result.success) {
+            document.getElementById("not-started-count").textContent =
+                result.data.por_iniciar || 0;
             document.getElementById("active-count").textContent =
                 result.data.activos || 0;
             document.getElementById("pending-count").textContent =
@@ -4401,7 +4505,7 @@ function generarHTMLUnidad(numeroUnidad) {
             </div>
         </div>
         <div class="hour-input-group" style="margin-top: 5px;">
-            <label style="font-weight: 700; color: #0056b3;"><i class="fas fa-hourglass-half"></i> Hrs Dormidas</label>
+            <label style="font-weight: 700;"><i class="fas fa-hourglass-half"></i> Hrs Dormidas</label>
             <input type="text" class="table-input small unidad-total-dormidas hour-input-result" id="total-hrs-dormidas-${numeroUnidad}" name="unidad[${numeroUnidad}][total_dormidas]" placeholder="0:00" readonly>
         </div>
     </td>
@@ -4416,7 +4520,7 @@ function generarHTMLUnidad(numeroUnidad) {
                 <input type="text" class="table-input small unidad-horas-viaje" id="horas-viaje-${numeroUnidad}" name="unidad[${numeroUnidad}][horas_viaje]" placeholder="0:00" required onchange="calcularTotalHoras(${numeroUnidad}); actualizarBotonReunionConvoy()" readonly>
             </div>
             <div class="hour-input-group" style="margin-top: 5px;">
-                <label style="font-weight: 700; color: #0056b3;"><i class="fas fa-clock"></i> Total Hrs</label>
+                <label style="font-weight: 700;"><i class="fas fa-clock"></i> Total Hrs</label>
                 <input type="text" class="table-input small unidad-total-finalizar hour-input-result" id="total-hrs-finalizar-${numeroUnidad}" name="unidad[${numeroUnidad}][total_finalizar]" placeholder="0:00" readonly>
             </div>
         </div>
@@ -4795,6 +4899,49 @@ function validarPersonaDuplicada(inputActual, nombreSeleccionado) {
 // ====================================================================
 // AUTOCOMPLETE DE CONDUCTORES
 // ====================================================================
+// ====================================================================
+// CONDUCTOR: búsqueda tolerante (sin importar acentos, mayúsculas ni espacios dobles)
+// ====================================================================
+function _normalizarNombre(texto) {
+    return (texto || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toUpperCase();
+}
+
+function buscarConductorExacto(nombre) {
+    const buscado = _normalizarNombre(nombre);
+    if (!buscado) return null;
+    return conductoresGlobales.find((c) => _normalizarNombre(c.nombre) === buscado) || null;
+}
+
+// El conductor solo cuenta si se eligió de la lista (o es el que ya venía guardado en el GV)
+function conductorValidado(unidadNumero) {
+    const input = document.getElementById(`conductor-${unidadNumero}`);
+    return !!(
+        input &&
+        input.value.trim() &&
+        input.dataset.conductorSeleccionado === input.value &&
+        !input.classList.contains("conductor-sin-validar")
+    );
+}
+
+// Vigencias que corresponden al conductor (desde sus licencias), sin mostrar alertas
+function vigenciasDelConductor(nombre, esPesada) {
+    const c = buscarConductorExacto(nombre);
+    const datos = c ? datosConductoresGlobales[c.nombre] : null;
+    if (!datos) return null;
+    const val = validarDocumentacionConductor(datos, esPesada);
+    return { lic: val.licencia.mensaje, man: val.curso.mensaje };
+}
+
+function _vigenciaVacia(valor) {
+    const v = (valor || "").trim();
+    return !v || /^no registrad[ao]$/i.test(v);
+}
+
 function inicializarAutocompleteConductor(
     unidadNumero,
     esPasajero = false,
@@ -4842,6 +4989,15 @@ function inicializarAutocompleteConductor(
         });
 
         currentFocus = -1;
+        input.classList.remove("conductor-sin-validar");
+        input.title = "";
+
+        // Lo que se teclea solo sirve para buscar: si cambia el nombre elegido, deja de contar
+        if (input.dataset.conductorSeleccionado && input.dataset.conductorSeleccionado !== val) {
+            delete input.dataset.conductorSeleccionado;
+            delete input.dataset.conductorId;
+            if (!esPasajero) actualizarDatosConductor(unidadNumero, "");
+        }
 
         if (!val) {
             listContainer.style.display = "none";
@@ -4852,16 +5008,19 @@ function inicializarAutocompleteConductor(
             return;
         }
 
-        // Filtramos usando la propiedad 'nombre' del objeto
+        // Filtramos sin importar acentos ni mayúsculas
+        const buscado = _normalizarNombre(val);
         const filtered = conductoresGlobales.filter((c) =>
-            c.nombre.toUpperCase().includes(val.toUpperCase())
+            _normalizarNombre(c.nombre).includes(buscado)
         );
+
 
         listContainer.style.display = "block";
         listContainer.innerHTML = "";
 
         if (filtered.length === 0) {
-            if (!esPasajero) actualizarDatosConductor(unidadNumero, "");
+            // Si es el conductor ya guardado (aunque ya no esté en la lista) no se tocan sus vigencias
+            if (!esPasajero && !input.dataset.conductorSeleccionado) actualizarDatosConductor(unidadNumero, "");
             listContainer.innerHTML = `<div class="autocomplete-item" style="color: red; cursor: default;">No encontrado</div>`;
         } else {
             filtered.forEach((c) => {
@@ -4923,30 +5082,11 @@ function inicializarAutocompleteConductor(
                 });
                 items[currentFocus].dispatchEvent(event);
             } else if (e.key === "Enter") {
+                // El nombre solo se llena eligiéndolo: Enter marca el primero de la lista
                 e.preventDefault();
-                const exactMatch = conductoresGlobales.find(
-                    (c) => c.nombre.toUpperCase() === input.value.toUpperCase()
-                );
-
-                if (exactMatch) {
-                    if (validarPersonaDuplicada(input, exactMatch.nombre)) {
-                        listContainer.style.display = "none";
-                        input.value = "";
-                        return;
-                    }
-
-                    input.value = exactMatch.nombre;
-                    input.dataset.conductorId = exactMatch.id; // GUARDA ID
-                    input.dataset.conductorSeleccionado = exactMatch.nombre;
-                    listContainer.innerHTML = "";
-                    listContainer.style.display = "none";
-                    if (!esPasajero) {
-                        actualizarDatosConductor(unidadNumero, exactMatch.nombre);
-                        actualizarBotonReunionConvoy();
-                        actualizarBotonEvaluacion();
-                    }
-                } else {
-                    listContainer.style.display = "none";
+                if (items.length && !items[0].textContent.includes("No encontrado")) {
+                    currentFocus = 0;
+                    addActive(items);
                 }
             }
         }
@@ -4954,33 +5094,22 @@ function inicializarAutocompleteConductor(
 
     input.addEventListener("blur", function () {
         const val = input.value.trim();
+        const elegido = !!val && input.dataset.conductorSeleccionado === input.value;
 
-        if (val) {
-            // Buscamos si el usuario lo tecleó a mano pero existe en la BD
-            const conductorEncontrado = conductoresGlobales.find(
-                (c) => c.nombre.toUpperCase() === val.toUpperCase()
-            );
-
-            if (conductorEncontrado) {
-                if (validarPersonaDuplicada(input, val)) {
-                    input.value = "";
-                    if (!esPasajero) {
-                        actualizarDatosConductor(unidadNumero, "");
-                        actualizarBotonReunionConvoy();
-                    }
-                } else {
-                    // Si existe y no está duplicado, forzamos a guardar su ID
-                    input.dataset.conductorId = conductorEncontrado.id;
-                }
-            } else {
-                // Si el nombre no existe en la base de datos, lo borramos
-                input.value = "";
-                delete input.dataset.conductorId;
-                if (!esPasajero) {
-                    actualizarDatosConductor(unidadNumero, "");
-                    actualizarBotonReunionConvoy();
-                }
+        if (!val || elegido) {
+            if (!esPasajero) {
+                input.classList.remove("conductor-sin-validar");
+                input.title = "";
             }
+        } else if (esPasajero) {
+            // Pasajero escrito sin elegirlo de la lista: se borra
+            input.value = "";
+            delete input.dataset.conductorId;
+        } else {
+            // Conductor escrito sin elegirlo: se deja lo tecleado en rojo para que lo elija de la lista
+            delete input.dataset.conductorId;
+            input.classList.add("conductor-sin-validar");
+            input.title = "Elija el conductor de la lista";
         }
 
         setTimeout(() => {
@@ -5039,7 +5168,7 @@ function actualizarDatosConductor(unidadNumero, nombreConductor) {
         } else {
             labelCursoElement.innerHTML = `<i class="fas fa-calendar-alt"></i> Vigencia Man. Def. Ligera`;
         }
-        labelCursoElement.style.color = "#0056b3";
+        labelCursoElement.style.color = "";
     }
 
     limpiarInputsVigencia(inputVigenciaLic);
@@ -5284,8 +5413,9 @@ function actualizarTipoVehiculoCustom(unidadNumero, valorVehiculo) {
     }
 
     const inputConductor = document.getElementById(`conductor-${unidadNumero}`);
-    if (inputConductor?.value) {
-        actualizarDatosConductor(unidadNumero, inputConductor.value);
+    const conductorLista = conductorValidado(unidadNumero) ? buscarConductorExacto(inputConductor.value) : null;
+    if (conductorLista) {
+        actualizarDatosConductor(unidadNumero, conductorLista.nombre);
     }
 }
 
@@ -5890,6 +6020,16 @@ function abrirInspeccion(unidadNumero) {
         return;
     }
 
+    if (!conductorValidado(unidadNumero)) {
+        Swal.fire({
+            title: "Verifique el Conductor",
+            html: `El conductor se debe <strong>elegir de la lista</strong>.<br>Escriba parte del nombre y selecciónelo antes de realizar la inspección.`,
+            icon: "warning",
+            confirmButtonColor: "#0056b3",
+        }).then(() => inputConductor?.focus());
+        return;
+    }
+
     const hiddenInput = document.getElementById(`vehicle-hidden-${unidadNumero}`);
     const vehiculo = hiddenInput?.value || "";
 
@@ -6215,6 +6355,8 @@ function gestionarModalInspeccionLigera(
             "vis_luces_gral",
             "vis_luces_stop",
             "vis_claxon",
+            "vis_alarma_reversa",
+            "vis_camara_reversa",
             "vis_logos",
             "vis_asientos",
             "vis_panel",
@@ -6425,6 +6567,8 @@ async function procederGuardadoLigera(comentarios, anomaliasValor) {
         "vis_luces_gral",
         "vis_luces_stop",
         "vis_claxon",
+        "vis_alarma_reversa",
+        "vis_camara_reversa",
         "vis_logos",
         "vis_asientos",
         "vis_panel",
@@ -8976,6 +9120,38 @@ function validarSolicitudCompleta() {
             return false;
         }
 
+        if (!conductorValidado(i)) {
+            mostrarError({
+                titulo: `Verifique el Conductor de la Unidad #${i}`,
+                texto: `El conductor se debe elegir de la lista. Escriba parte del nombre y selecciónelo.`,
+                elementoFocus: conductorInput,
+                elementoScroll: fila,
+            });
+            return false;
+        }
+
+        // 5C-2. Vigencias del conductor (licencia y manejo defensivo)
+        const vigLic = document.getElementById(`vigencia-lic-${i}`);
+        const vigMan = document.getElementById(`vigencia-man-${i}`);
+        if (_vigenciaVacia(vigLic?.value) || _vigenciaVacia(vigMan?.value)) {
+            // Se intentan cargar de nuevo desde las licencias del conductor
+            const conductorLista = buscarConductorExacto(conductorInput.value);
+            if (conductorLista) {
+                actualizarDatosConductor(i, conductorLista.nombre);
+                if (Swal.isVisible()) return false; // salió la alerta de documentación vencida/no registrada
+            }
+
+            if (_vigenciaVacia(vigLic?.value) || _vigenciaVacia(vigMan?.value)) {
+                mostrarError({
+                    titulo: `Vigencias sin cargar en Unidad #${i}`,
+                    texto: `No se pudieron cargar las vigencias de licencia y manejo defensivo del conductor. Vuelva a elegirlo de la lista.`,
+                    elementoFocus: conductorInput,
+                    elementoScroll: fila,
+                });
+                return false;
+            }
+        }
+
         // 5D. Registro de Alcoholimetría
         const alcoholPct = document.getElementById(`alcohol-pct-${i}`);
         if (!alcoholPct?.value.trim()) {
@@ -9363,8 +9539,8 @@ function recolectarUnidad(numero) {
 
     const conductorInput = document.getElementById(`conductor-${numero}`);
     unidad.conductor = conductorInput?.value || "";
-    // AQUI AGREGAMOS LA LÍNEA PARA EL ID:
-    unidad.conductor_id = conductorInput?.dataset.conductorId || null;
+    const conductorBD = buscarConductorExacto(unidad.conductor);
+    unidad.conductor_id = conductorInput?.dataset.conductorId || conductorBD?.id || null;
 
     unidad.alcohol_pct =
         document.getElementById(`alcohol-pct-${numero}`)?.value || "0.0";
@@ -9379,6 +9555,15 @@ function recolectarUnidad(numero) {
         document.getElementById(`vigencia-lic-${numero}`)?.value || "";
     unidad.vigencia_man =
         document.getElementById(`vigencia-man-${numero}`)?.value || "";
+
+    // Respaldo: si por algún flujo el campo quedó vacío, se toman de los datos del conductor
+    if (_vigenciaVacia(unidad.vigencia_lic) || _vigenciaVacia(unidad.vigencia_man)) {
+        const vig = vigenciasDelConductor(unidad.conductor, unidad.tipo_vehiculo.includes("Pesada"));
+        if (vig) {
+            if (_vigenciaVacia(unidad.vigencia_lic)) unidad.vigencia_lic = vig.lic;
+            if (_vigenciaVacia(unidad.vigencia_man)) unidad.vigencia_man = vig.man;
+        }
+    }
 
     unidad.hora_dormir = document.getElementById(`dormir-${numero}`)?.value || "";
     unidad.hora_levantar =
@@ -10508,8 +10693,10 @@ async function abrirModalHistorial(folioViaje) {
     const resumen = document.getElementById("historialResumen");
 
     document.getElementById("lblHistorialViaje").innerText = folioReal;
-    resumen.innerHTML = "";
-    lista.innerHTML = `<div class="hist-vacio"><i class="fas fa-spinner fa-spin"></i> Cargando historial...</div>`;
+    // Mientras carga: siluetas del resumen y de los movimientos (no se ve el modal vacío)
+    resumen.innerHTML = _esqueletoResumenHistorial();
+    lista.innerHTML = _esqueletoListaHistorial();
+    modal.querySelector(".hist-body")?.setAttribute("aria-busy", "true");
     modal.style.display = "flex";
     setTimeout(() => modal.classList.add("active"), 10);
 
@@ -10531,8 +10718,35 @@ async function abrirModalHistorial(folioViaje) {
         _pintarListaHistorial();
     } catch (e) {
         console.error(e);
+        resumen.innerHTML = "";
         lista.innerHTML = `<div class="hist-vacio hist-error"><i class="fas fa-triangle-exclamation"></i> Error al cargar el historial.</div>`;
+    } finally {
+        modal.querySelector(".hist-body")?.removeAttribute("aria-busy");
     }
+}
+
+// Siluetas de carga del historial
+function _esqueletoResumenHistorial() {
+    return `
+        <div class="hist-esq-fila">
+            <div class="hist-esq hist-esq-caja"></div>
+            <div class="hist-esq hist-esq-caja"></div>
+        </div>
+        <div class="hist-esq hist-esq-barra"></div>
+        <div class="hist-esq hist-esq-bloque"></div>`;
+}
+
+function _esqueletoListaHistorial() {
+    const item = `
+        <div class="hist-esq-item">
+            <div class="hist-esq hist-esq-punto"></div>
+            <div class="hist-esq-tarjeta">
+                <div class="hist-esq hist-esq-linea corta"></div>
+                <div class="hist-esq hist-esq-linea"></div>
+                <div class="hist-esq hist-esq-linea mini"></div>
+            </div>
+        </div>`;
+    return `<div class="hist-esq-lista" aria-label="Cargando historial">${item.repeat(5)}</div>`;
 }
 
 function _pintarResumenHistorial(viaje, logs) {
@@ -10578,17 +10792,119 @@ function _pintarResumenHistorial(viaje, logs) {
     const minutosEstimados = viaje.estimated_duration ? (parseInt(partes[0]) || 0) * 60 + (parseInt(partes[1]) || 0) : null;
     const minutosReales = inicioReal && finReal ? Math.max(0, Math.floor((finReal - inicioReal) / 60000)) : null;
 
+    // ── Lo que realmente pasó (sin maquillar) ──
+    const TOLERANCIA_MIN = 15; // minutos de gracia antes de marcar algo como tarde
+    const salidaProg = _fechaProgramadaHist(viaje.start_date, viaje.start_time);
+    const llegadaProg = _fechaProgramadaHist(viaje.end_date, viaje.end_time);
+    const minutosEntre = (a, b) => Math.floor((b - a) / 60000);
+
+    const retrasoSalida = salidaProg && inicioReal ? minutosEntre(salidaProg, inicioReal) : null;
+    const retrasoLlegada = llegadaProg && finReal ? minutosEntre(llegadaProg, finReal) : null;
+    const salidaTarde = retrasoSalida !== null && retrasoSalida > TOLERANCIA_MIN;
+    const llegadaTarde = retrasoLlegada !== null && retrasoLlegada > TOLERANCIA_MIN;
+
+    // Aún sin iniciar y ya pasó la hora programada
+    const sinIniciarTarde =
+        !inicioReal && salidaProg && ["not_started"].includes(estadoViaje) && viaje.approval_status === "approved"
+            ? minutosEntre(salidaProg, new Date())
+            : null;
+
+    // ── Viaje en curso: ¿ya debió llegar? ¿cuándo fue el último reporte? ──
+    const ahora = new Date();
+    const enCurso = ["in_progress", "stopped"].includes(estadoViaje) && !!inicioReal && !finReal;
+    const minutosTranscurridos = enCurso ? Math.max(0, minutosEntre(inicioReal, ahora)) : null;
+    const retrasoSinCerrar = enCurso && llegadaProg ? minutosEntre(llegadaProg, ahora) : null;
+    const sinCerrar = retrasoSinCerrar !== null && retrasoSinCerrar > TOLERANCIA_MIN;
+
+    const ultimoLog = logs.length ? logs[logs.length - 1] : null;
+    const fechaUltimo = ultimoLog ? _fechaLogRuta(ultimoLog) : null;
+    const minutosSinReporte = enCurso && fechaUltimo ? minutosEntre(fechaUltimo, ahora) : null;
+    const LIMITE_SIN_REPORTE = 60; // minutos en curso sin ningún movimiento
+    const sinReportes = minutosSinReporte !== null && minutosSinReporte > LIMITE_SIN_REPORTE;
+
+    // Eventos del camino reportados juntos (varios en el mismo par de minutos)
+    const fechasEventos = logs
+        .filter((l) => ["parada", "detencion", "relevo"].includes(l.event_type))
+        .map(_fechaLogRuta)
+        .filter(Boolean)
+        .sort((x, y) => x - y);
+    let rafaga = { cantidad: 0, fecha: null };
+    for (let i = 0; i < fechasEventos.length; i++) {
+        let j = i;
+        while (j + 1 < fechasEventos.length && fechasEventos[j + 1] - fechasEventos[i] <= 2 * 60000) j++;
+        const cantidad = j - i + 1;
+        if (cantidad > rafaga.cantidad) rafaga = { cantidad, fecha: fechasEventos[i] };
+    }
+    const eventosJuntos = rafaga.cantidad >= 2;
+
+    // Todo reportado de golpe: inicio, eventos y cierre en un par de minutos
+    const reporteDeGolpe = minutosReales !== null && minutosReales <= 2;
+    // Duración que no es creíble frente a lo estimado
+    const duracionIrreal =
+        minutosReales !== null && minutosEstimados ? minutosReales < Math.max(15, minutosEstimados * 0.25) : false;
+
+    const avisos = [];
+    if (reporteDeGolpe) {
+        avisos.push({
+            clase: "irregular",
+            icono: "fa-triangle-exclamation",
+            texto: `Registro irregular: ${eventos ? "el inicio, los eventos y el cierre" : "el inicio y el cierre"} se reportaron al mismo tiempo (${_horaRuta(inicioReal)})`,
+        });
+    } else if (duracionIrreal) {
+        avisos.push({
+            clase: "irregular",
+            icono: "fa-triangle-exclamation",
+            texto: `Duración no creíble: el viaje se cerró en ${_duracionHist(minutosReales)} y se estimaban ${_duracionHist(minutosEstimados)}`,
+        });
+    }
+    if (sinCerrar) {
+        avisos.push({
+            clase: "irregular",
+            icono: "fa-flag-checkered",
+            texto: `Sin cerrar: debió llegar el ${fechaHora(llegadaProg)} y lleva ${_duracionHist(retrasoSinCerrar)} de retraso`,
+        });
+    }
+    if (sinReportes) {
+        avisos.push({
+            clase: "atencion",
+            icono: "fa-tower-broadcast",
+            texto: `Sin reportes desde hace ${_duracionHist(minutosSinReporte)} (último: ${fechaHora(fechaUltimo)})`,
+        });
+    }
+    if (eventosJuntos && !reporteDeGolpe) {
+        avisos.push({
+            clase: "atencion",
+            icono: "fa-layer-group",
+            texto: `${rafaga.cantidad} eventos se reportaron al mismo tiempo (${fechaHora(rafaga.fecha)}): posiblemente no se reportaron a tiempo`,
+
+        });
+    }
+    if (salidaTarde) {
+        avisos.push({ clase: "retraso", icono: "fa-clock", texto: `Inició ${_duracionHist(retrasoSalida)} después de lo programado` });
+    }
+    if (llegadaTarde && !reporteDeGolpe && !duracionIrreal) {
+        avisos.push({ clase: "retraso", icono: "fa-flag-checkered", texto: `Llegó ${_duracionHist(retrasoLlegada)} después de lo programado` });
+    }
+    if (sinIniciarTarde !== null && sinIniciarTarde > TOLERANCIA_MIN) {
+        avisos.push({ clase: "retraso", icono: "fa-hourglass-half", texto: `Sin iniciar: lleva ${_duracionHist(sinIniciarTarde)} de retraso` });
+    }
+    const avisosHtml = avisos.map((a) => `<div class="hist-diferencia ${a.clase}"><i class="fas ${a.icono}"></i> ${a.texto}</div>`).join("");
+
     let comparativa = "";
     if (minutosEstimados && minutosReales !== null) {
         const diferencia = minutosReales - minutosEstimados;
         let clase = "exacto", texto = "Llegó en el tiempo estimado", icono = "fa-circle-check";
-        if (diferencia < -5) {
+        if (reporteDeGolpe || duracionIrreal) {
+            // No se puede decir que "llegó antes": los tiempos no se reportaron en el momento
+            clase = "irregular";
+            texto = "";
+        } else if (diferencia < -5) {
             clase = "anticipado";
-            texto = `Llegó ${formatearMinutosAString(Math.abs(diferencia))} antes de lo estimado`;
+            texto = `Llegó ${_duracionHist(Math.abs(diferencia))} antes de lo estimado`;
             icono = "fa-gauge-high";
         } else if (diferencia > 5) {
             clase = "retraso";
-            texto = `Tardó ${formatearMinutosAString(diferencia)} más de lo estimado`;
+            texto = `Tardó ${_duracionHist(diferencia)} más de lo estimado`;
             icono = "fa-clock";
         }
         const pct = Math.min(100, Math.round((minutosReales / Math.max(minutosEstimados, minutosReales)) * 100));
@@ -10598,18 +10914,53 @@ function _pintarResumenHistorial(viaje, logs) {
                 <div class="hist-duracion-fila">
                     <span>Estimado</span>
                     <div class="hist-barra"><i style="width:${pctEst}%"></i></div>
-                    <b>${formatearMinutosAString(minutosEstimados)}</b>
+                    <b>${_duracionHist(minutosEstimados)}</b>
                 </div>
                 <div class="hist-duracion-fila real ${clase}">
                     <span>Real</span>
                     <div class="hist-barra"><i style="width:${pct}%"></i></div>
-                    <b>${formatearMinutosAString(minutosReales)}</b>
+                    <b>${_duracionHist(minutosReales)}</b>
                 </div>
-                <div class="hist-diferencia ${clase}"><i class="fas ${icono}"></i> ${texto}</div>
+                ${texto ? `<div class="hist-diferencia ${clase}"><i class="fas ${icono}"></i> ${texto}</div>` : ""}
+                ${avisosHtml}
+            </div>`;
+    } else if (minutosEstimados && minutosTranscurridos !== null) {
+        // En curso: lo que lleva contra lo estimado
+        const excedido = minutosTranscurridos > minutosEstimados;
+        const tope = Math.max(minutosEstimados, minutosTranscurridos);
+        comparativa = `
+            <div class="hist-duracion">
+                <div class="hist-duracion-fila">
+                    <span>Estimado</span>
+                    <div class="hist-barra"><i style="width:${Math.round((minutosEstimados / tope) * 100)}%"></i></div>
+                    <b>${_duracionHist(minutosEstimados)}</b>
+                </div>
+                <div class="hist-duracion-fila real ${excedido ? "retraso" : ""}">
+                    <span>Lleva</span>
+                    <div class="hist-barra"><i style="width:${Math.round((minutosTranscurridos / tope) * 100)}%"></i></div>
+                    <b>${_duracionHist(minutosTranscurridos)}</b>
+                </div>
+                ${avisosHtml}
             </div>`;
     } else if (minutosEstimados) {
-        comparativa = `<div class="hist-duracion-nota"><i class="far fa-clock"></i> Duración estimada: <b>${formatearMinutosAString(minutosEstimados)}</b></div>`;
+        comparativa = `<div class="hist-duracion-nota"><i class="far fa-clock"></i> Duración estimada: <b>${_duracionHist(minutosEstimados)}</b></div>
+            ${avisosHtml ? `<div class="hist-duracion">${avisosHtml}</div>` : ""}`;
+    } else if (avisosHtml) {
+        comparativa = `<div class="hist-duracion">${avisosHtml}</div>`;
     }
+
+    // Color de la hora real: verde a tiempo, rojo si fue tarde o el registro es irregular
+    const claseSalida = !inicioReal ? "pend" : salidaTarde || reporteDeGolpe ? "tarde" : "ok";
+    const claseLlegada = !finReal ? (sinCerrar ? "tarde" : "pend") : llegadaTarde || reporteDeGolpe || duracionIrreal ? "tarde" : "ok";
+    const textoLlegada = finReal
+        ? fechaHora(finReal)
+        : !inicioReal
+          ? "—"
+          : sinCerrar
+            ? "Sin cerrar"
+            : estadoViaje === "stopped"
+              ? "Detenido"
+              : "En camino";
 
     cont.innerHTML = `
         <div class="hist-estados">
@@ -10636,17 +10987,38 @@ function _pintarResumenHistorial(viaje, logs) {
                 <div class="hist-tray-punto">
                     <span class="hist-tray-tag salida"><i class="fas fa-circle-dot"></i> Salida</span>
                     <div class="hist-tray-linea"><small>Programada</small><b>${programada(viaje.start_date, viaje.start_time)}</b></div>
-                    <div class="hist-tray-linea"><small>Real</small><b class="${inicioReal ? "ok" : "pend"}">${inicioReal ? fechaHora(inicioReal) : "Sin iniciar"}</b></div>
+                    <div class="hist-tray-linea"><small>Real</small><b class="${claseSalida}">${inicioReal ? fechaHora(inicioReal) : "Sin iniciar"}</b></div>
                 </div>
                 <div class="hist-tray-punto">
                     <span class="hist-tray-tag llegada"><i class="fas fa-flag-checkered"></i> Llegada</span>
                     <div class="hist-tray-linea"><small>Programada</small><b>${programada(viaje.end_date, viaje.end_time)}</b></div>
-                    <div class="hist-tray-linea"><small>Real</small><b class="${finReal ? "ok" : "pend"}">${finReal ? fechaHora(finReal) : inicioReal ? "En camino" : "—"}</b></div>
+                    <div class="hist-tray-linea"><small>Real</small><b class="${claseLlegada}">${textoLlegada}</b></div>
                 </div>
             </div>
             ${comparativa}
         </div>
     `;
+}
+
+// Duración para el historial: con días cuando pasa de 24 h (ej. "11d 2h 34m")
+function _duracionHist(totalMinutos) {
+    if (isNaN(totalMinutos) || totalMinutos < 0) return "0m";
+    const dias = Math.floor(totalMinutos / 1440);
+    const horas = Math.floor((totalMinutos % 1440) / 60);
+    const minutos = totalMinutos % 60;
+    const r = [];
+    if (dias) r.push(`${dias}d`);
+    if (horas) r.push(`${horas}h`);
+    if (minutos || !r.length) r.push(`${minutos}m`);
+    return r.join(" ");
+}
+
+// Fecha + hora programada del GV como Date (start_date "AAAA-MM-DD" y start_time "HH:MM")
+function _fechaProgramadaHist(fecha, hora) {
+    const f = String(fecha || "").match(/(\d{4})-(\d{2})-(\d{2})/);
+    const h = String(hora || "").match(/(\d{1,2}):(\d{2})/);
+    if (!f || !h) return null;
+    return new Date(+f[1], +f[2] - 1, +f[3], +h[1], +h[2]);
 }
 
 function _diaHistorial(fecha) {
@@ -10885,31 +11257,45 @@ function confirmarReanudacion() {
 // ====================================================================
 // SMART POLLING: AUTO-RECARGA INTELIGENTE (Optimizado)
 // ====================================================================
+// • Cada 30 s, programado en cadena (setTimeout): el siguiente refresco se agenda
+//   al terminar el anterior, así nunca se enciman.
+// • Si están escribiendo en la búsqueda o llenando el formulario no se recarga la
+//   tabla, pero los contadores SÍ se actualizan.
+// • Al regresar a la pestaña se refresca al momento.
+const POLLING_MS = 30000;
 let pollingTimer = null;
 
-function iniciarPolling() {
-    if (!pollingTimer) {
-        // Consultamos cada 30 segundos, sin importar si está en otra pestaña
-        pollingTimer = setInterval(() => {
-            const searchInput = document.getElementById("searchViajes");
-            if (searchInput && document.activeElement === searchInput) return;
+async function _refrescoAutomatico() {
+    const searchInput = document.getElementById("searchViajes");
+    const escribiendo = searchInput && document.activeElement === searchInput;
 
-            const modalForm = document.getElementById("modalFormulario");
-            if (modalForm && modalForm.classList.contains("active") && !modoLectura) return;
+    const modalForm = document.getElementById("modalFormulario");
+    const llenandoFormulario = modalForm && modalForm.classList.contains("active") && !modoLectura;
 
-            // Actualizamos silenciosamente
-            cargarViajes(currentPage, true);
-        }, 30000);
+    if (escribiendo || llenandoFormulario) {
+        await actualizarEstadisticas(); // la tabla espera, los números no
+    } else {
+        await cargarViajes(currentPage, true); // también actualiza los contadores
     }
 }
 
-// Escuchar cuando el usuario cambia de pestaña para forzar una recarga inmediata al volver
+function iniciarPolling() {
+    clearTimeout(pollingTimer);
+    pollingTimer = setTimeout(async () => {
+        try {
+            await _refrescoAutomatico();
+        } finally {
+            iniciarPolling();
+        }
+    }, POLLING_MS);
+}
+
+// Al regresar a la pestaña: refresco inmediato y se reinicia el conteo de 30 s
 document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === 'visible') {
-        // El usuario regresó a la pestaña: Recargamos de inmediato para tener lo más fresco
-        cargarViajes(currentPage, true);
+    if (document.visibilityState === "visible") {
+        _refrescoAutomatico();
+        iniciarPolling();
     }
-    // Ya NO detenemos el polling cuando se va a otra pestaña.
 });
 
 // Arrancamos el motor
@@ -10959,6 +11345,3 @@ function enviarNotificacionPush(titulo, mensaje) {
         notif.close();
     };
 }
-
-// Arrancamos el motor por primera vez
-iniciarPolling();
